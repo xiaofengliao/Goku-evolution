@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>龟仙岛 · 步态观察室</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><span>龟仙岛</span> 步态观察室</h1>
+        <small>实机动作采样 &nbsp; / &nbsp; 60 帧每秒</small>
+      </header>
+      <nav aria-label="动作片段" id="cases"></nav>
+      <div class="layout">
+        <section>
+          <div id="stage">
+            <canvas id="model"></canvas>
+            <canvas id="lines"></canvas>
+            <div class="views toolbar">
+              <button>斜视</button><button>侧视</button><button>正面</button><button>俯视</button>
+            </div>
+            <label><input type="checkbox" id="skeleton" checked /> 骨架</label>
+            <div class="legend"><b>左侧</b> <b>右侧</b></div>
+            <output id="frame"></output>
+          </div>
+          <div id="player">
+            <input type="range" min="0" id="progress" aria-label="逐帧定位" />
+            <div class="controls">
+              <button id="prev" title="上一帧（←）">−1 帧</button>
+              <button id="play" title="空格键">播放</button>
+              <button id="next" title="下一帧（→）">+1 帧</button>
+              <select id="speed" aria-label="播放速度">
+                <option value="0.1">0.1 ×</option>
+                <option value="0.25" selected>0.25 ×</option>
+                <option value="0.5">0.5 ×</option>
+                <option value="1">1 ×</option>
+              </select>
+              <button id="focus">回到关键帧</button>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div class="analysis">
+            <small id="moment"></small>
+            <h2 id="title"></h2>
+            <p id="note"></p>
+          </div>
+          <div class="track">
+            <canvas id="path" width="340" height="308" aria-label="俯视脚尖轨迹"></canvas>
+            <div>
+              <strong>脚尖轨迹</strong>
+              <p>最近 0.2 秒</p>
+              <p><b>左脚</b><br /><b>右脚</b></p>
+              <small>虚线为本帧位移<br />箭头为骨盆朝向</small>
+            </div>
+          </div>
+          <div id="readings"></div>
+        </aside>
+      </div>
+      <section class="reference">
+        <details id="joints">
+          <summary>查看这一帧各关节相对骨盆的位置　<span id="joint-frame"></span></summary>
+          <p>
+            以骨盆中心为零点，按角色朝向计算。正值表示向前、向右或向上。所有距离以腿长为单位。头部取骨骼转轴，手腕和靴底为估计点。
+          </p>
+          <div class="columns">
+            <table>
+              <thead>
+                <tr>
+                  <th>部位</th>
+                  <th>前后</th>
+                  <th>左右</th>
+                  <th>上下</th>
+                </tr>
+              </thead>
+              <tbody id="left"></tbody>
+            </table>
+            <table>
+              <thead>
+                <tr>
+                  <th>部位</th>
+                  <th>前后</th>
+                  <th>左右</th>
+                  <th>上下</th>
+                </tr>
+              </thead>
+              <tbody id="right"></tbody>
+            </table>
+          </div>
+          <p id="bends"></p>
+        </details>
+        <h2>怎么看这一步</h2>
+        <div class="guide">
+          <div>
+            <strong>01　先看脚下</strong>
+            <p>
+              直走时着地脚承重，另一侧膝盖弯曲向前送。折返可以提踵转脚，但先要能看出支点。对照脚尖轨迹和落脚事件，检查是否突然换了几次脚。
+            </p>
+          </div>
+          <div>
+            <strong>02　再看肩、髋和手</strong>
+            <p>
+              右脚在前时左手通常更靠前。过支撑脚时骨盆略升，摆动脚从身下通过。绕圈时注意内外脚的落点，观察头有没有先看向弯内。
+            </p>
+          </div>
+          <div>
+            <strong>03　对比同一个弯</strong>
+            <p>
+              八方向和连续弧线都用两秒转一圈。前者每次转
+              45°，后者把方向变化均摊到每次更新。连续弧线只用于诊断，游戏的键盘操作不变。
+            </p>
+          </div>
+        </div>
+        <details>
+          <summary>真人动捕参考与读数说明</summary>
+          <p>
+            同一位表演者的 13,878 帧行走样本中，移动较少的脚尖每帧位移的第 99 百分位为腿长的 0.70%，骨盆每
+            100 毫秒转角绝对值的第 99 百分位为 34.9°。转弯片段中，头朝弯内领先骨盆的角度中位数约为
+            30°。速度和角色比例不同，这些数字只作量级对照。
+          </p>
+          <p>
+            在 27 个近直行周期中，右脚进入稳定支撑时，右踝在骨盆前方约 0.28 条腿长，左踝在后方约 0.55
+            条腿长。左腕比右腕靠前约 0.36 条腿长。下一个半周期左右互换。
+          </p>
+          <p>
+            游戏以 120 Hz 更新，按 60 Hz
+            回放。腿长等于大腿加小腿的骨长。脚尖和脚跟取靴底标记，位移取相邻两帧的世界距离。脚踝横距是右踝相对左踝在骨盆横轴上的投影，负数表示投影次序反转。落脚事件是程序发出的信号，不能单凭它判断脚是否离地。前六帧的转角从起始帧算起。
+          </p>
+          <p>
+            参考来源为 Ubisoft La Forge 的 LAFAN1（Harvey 等，2020，CC BY-NC-ND 4.0），采用 Daniel Holden 的
+            Motion-Matching 项目中处理过的 walk1_subject5
+            非镜像片段。页面仅列汇总统计，回放完全由项目的角色和行走代码生成。
+          </p>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./view.ts"></script>
+  </body>
+</html>

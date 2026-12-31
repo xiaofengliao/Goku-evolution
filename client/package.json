@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test test/*.test.ts",
+    "gait:audit": "tsc --noEmit && node scripts/gait/build.mjs",
     "standalone": "tsc --noEmit && node scripts/standalone.mjs"
   },
   "dependencies": {
