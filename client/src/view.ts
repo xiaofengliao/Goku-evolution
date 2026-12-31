@@ -11,9 +11,13 @@ import {
   type Fighter,
   type BattleEvent,
 } from './combat'
+import { buildTournament } from './tournament'
 import { buildCanyon } from './canyon'
+import { Treasure } from './treasure'
 import { Rig } from './rig'
 import { Effects } from './effects'
+import { pickup } from './hud'
+import { orbImages } from './relics'
 import { pi } from './shapes'
 
 const toScreen = new T.Vector3()
@@ -23,9 +27,34 @@ export class View {
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(50, 1, 0.1, 150)
   renderer: T.WebGLRenderer
-  canyon = buildCanyon(this.scene)
+  private stage = this.createStage(buildTournament)
+  private alternate?: ReturnType<View['createStage']>
+  tournament = true
+
+  private createStage(build: typeof buildCanyon) {
+    const world = new T.Scene()
+    const update = build(world)
+    return { world, update }
+  }
+
+  private mountStage() {
+    const { world } = this.stage
+    this.scene.add(world)
+    this.scene.background = world.background
+    this.scene.fog = world.fog
+  }
+
+  switchStage() {
+    this.scene.remove(this.stage.world)
+    const next = this.alternate ?? this.createStage(buildCanyon)
+    this.alternate = this.stage
+    this.stage = next
+    this.tournament = !this.tournament
+    this.mountStage()
+  }
   rigs = new Map<Fighter, Visual>()
   effects = new Effects()
+  private treasure = new Treasure()
   cameraHeading = 0
   private active = 0
   private lowResolution = false
@@ -47,7 +76,8 @@ export class View {
     depthWrite: false,
   })
   constructor(canvas: HTMLCanvasElement) {
-    this.scene.add(this.effects)
+    this.mountStage()
+    this.scene.add(this.effects, this.treasure)
     this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.BasicShadowMap
@@ -74,6 +104,7 @@ export class View {
     const label = document.createElement('div')
     label.className = 'enemy ' + f.kind
     label.innerHTML = '<i></i><b></b><span></span>'
+    if (f.orb) label.innerHTML += `<img alt="${f.orb}星球" src="${orbImages[f.orb - 1]}" />`
     if (f.kind !== 'hero') document.querySelector('#markers')!.append(label)
     const warning = new T.Mesh(this.warningGeo, this.warningMat)
     warning.rotation.x = -pi / 2
@@ -138,11 +169,19 @@ export class View {
     this.camera.rotation.set(-pitch, -this.cameraHeading, recoil * 0.017 * this.hand, 'YXZ')
     this.impulse *= Math.exp(-dt * 11)
     this.camera.updateMatrixWorld()
-    this.canyon(this.time, this.cameraHeading, pitch, this.camera)
+    this.stage.update(this.time, this.cameraHeading, pitch, this.camera)
   }
 
   effect(e: BattleEvent) {
     this.effects.trigger(e, this.camera)
+    if (e.name === 'kill' && e.value) {
+      toScreen.set(e.x, e.y + 0.9, e.z).project(this.camera)
+      pickup(
+        e.value,
+        ((1 + T.MathUtils.clamp(toScreen.x, -1, 1)) * innerWidth) / 2,
+        ((1 - T.MathUtils.clamp(toScreen.y, -1, 1)) * innerHeight) / 2,
+      )
+    }
     if (e.name === 'punch') this.hand = e.value === 2 ? -1 : 1
     if (e.name === 'hurt' || e.name === 'strike' || e.name === 'burst') {
       const power = e.heavy || e.name === 'burst' ? 1 : e.name === 'hurt' ? 0.72 : 0.43
@@ -163,6 +202,7 @@ export class View {
     const motion = b.stop > 0 ? 0 : dt
     this.time += motion
     this.follow(b, dt)
+    this.treasure.update(b, dt, this.cameraHeading)
     const fighters = [b.player, ...b.enemies, ...b.fallen]
     for (const [f, { rig, label, warning }] of this.rigs) {
       if (!fighters.includes(f)) {

@@ -1,6 +1,6 @@
 import { Battle, emptyInput, type Action, type Point } from './combat'
 import { View } from './view'
-import { byId, menu, refresh } from './hud'
+import { byId, menu, refresh, stageInfo } from './hud'
 import { icon } from './icons'
 import { sound, toggle, wake } from './sound'
 
@@ -14,6 +14,7 @@ function createView() {
   }
 }
 const view = createView()
+stageInfo(view.tournament)
 let battle = new Battle()
 let paused = false
 let stickId: number | undefined
@@ -66,6 +67,12 @@ function press(key: string, action: Action) {
 byId('pause').onclick = pause
 byId('resume').onclick = pause
 byId('retry').onclick = restart
+byId('switch').onclick = () => {
+  if (!paused) return
+  view.switchStage()
+  stageInfo(view.tournament)
+  pause()
+}
 byId('audio').onclick = () => {
   const on = toggle()
   byId('audio').innerHTML = icon(on ? 'audio' : 'mute')
@@ -172,8 +179,8 @@ function frame(now: number) {
       if (endDelay <= 0) menu(battle, false)
     }
     battle.events.length = 0
-    refresh(battle, new Set(held.values()))
     view.draw(battle, dt)
+    refresh(battle, new Set(held.values()), view.cameraHeading)
   }
   requestAnimationFrame(frame)
 }

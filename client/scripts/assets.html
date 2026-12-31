@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/wind.svg" />
+    <title>裂空 · 武道会资源</title>
+    <style>
+      body {
+        background: #0f1629;
+        color: white;
+        text-align: center;
+        font: 16px system-ui;
+        margin: 12vh auto;
+        padding: 0 5vw;
+      }
+      #art {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin: 32px auto;
+      }
+      img {
+        width: clamp(62px, 9vw, 150px);
+      }
+      button {
+        background: #ffbf1a;
+        color: #101321;
+        border: none;
+        padding: 14px 23px;
+        font: inherit;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.65;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>武道会资源</h1>
+    <p>3D 擂台与龙珠模型、场景贴图、龙珠与雷达图标</p>
+    <div id="art"></div>
+    <button id="save">导出 ZIP</button>
+    <script type="module">
+      import { pack } from './assets.ts'
+      import { orbImages, radarSVG, imageSource } from '../src/relics.ts'
+      for (const src of [...orbImages, imageSource(radarSVG)]) {
+        const img = new Image()
+        img.src = src
+        document.querySelector('#art').append(img)
+      }
+      const button = document.querySelector('#save')
+      button.onclick = async () => {
+        button.disabled = true
+        button.textContent = '正在生成模型和贴图…'
+        try {
+          const link = document.createElement('a')
+          link.href = URL.createObjectURL(await pack())
+          link.download = 'tournament-assets.zip'
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+          button.textContent = '再次导出 ZIP'
+        } catch (err) {
+          button.textContent = '导出失败，请重试'
+          console.error(err)
+        } finally {
+          button.disabled = false
+        }
+      }
+    </script>
+  </body>
+</html>

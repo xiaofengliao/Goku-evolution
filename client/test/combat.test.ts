@@ -93,6 +93,10 @@ test('can beat all three waves including ranged attackers and the chief', () => 
   }
   assert.equal(b.mode, 'won')
   assert.equal(b.kills, 9)
+  assert.deepEqual([...b.collected].sort(), [1, 2, 3, 4, 5, 6, 7])
+  const rewards = b.events.filter((e) => e.name === 'kill').map((e) => e.value)
+  assert.equal(rewards.at(-1), 7)
+  assert.deepEqual(rewards.sort(), [0, 0, 1, 2, 3, 4, 5, 6, 7])
   assert.equal(b.wave, 2)
   assert.equal(b.events.filter((e) => e.name === 'wave').length, 2)
   assert.ok(b.events.some((e) => e.name === 'enemyShot'))
@@ -209,4 +213,14 @@ test('timed dodges and melee attacks can defeat the chief without spending energ
   }
   assert.ok(perfect)
   assert.equal(b.mode, 'won')
+})
+
+test('the first opponent drops the four-star ball only once and retry starts empty', () => {
+  const { b, enemy } = closeFight()
+  assert.equal(enemy.orb, 4)
+  run(b, 1, { punch: true })
+  assert.deepEqual([...b.collected], [4])
+  run(b, 2)
+  assert.equal(b.events.filter((e) => e.name === 'kill' && e.value === 4).length, 1)
+  assert.equal(new Battle().collected.size, 0)
 })

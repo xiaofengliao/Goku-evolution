@@ -1,3 +1,5 @@
+import type { Stars } from './relics'
+
 export type Point = { x: number; z: number }
 export type Action = 'punch' | 'shot' | 'dash' | 'burst' | 'jump'
 export type Input = Point & Record<Action, boolean>
@@ -59,23 +61,24 @@ const melee = [
   { contact: 0.158, duration: 0.46, damage: 30, reach: 1.86, arc: 2.22 },
 ]
 export const cooldown = { dash: 0.85, burst: 7, shot: 0.34, punch: melee[0].duration }
-export const waves: [Kind, number, number][][] = [
+export const waves: [Kind, number, number, Stars?][][] = [
   [
-    ['guard', 0.6, -2.1],
-    ['guard', -5.6, 0.5],
-    ['guard', 5.3, 0.9],
+    ['guard', 0.6, -2.1, 4],
+    ['guard', -5.6, 0.5, 1],
+    ['guard', 5.3, 0.9, 2],
   ],
   [
     ['guard', -4, 1],
     ['guard', 4, 1],
-    ['guard', 0, 0],
-    ['archer', 4, -5],
-    ['archer', -4, -5],
+    ['guard', 0, 0, 5],
+    ['archer', 4, -5, 3],
+    ['archer', -4, -5, 6],
   ],
-  [['chief', 0, -1.5]],
+  [['chief', 0, -1.5, 7]],
 ]
 const maxHp = { hero: 100, guard: 55, archer: 40, chief: 320 }
 export class Fighter {
+  orb?: Stars
   y = 0
   vy = 0
   yaw = 0
@@ -140,6 +143,7 @@ export class Battle {
   intermission = 0
   combo = 0
   comboTime = 0
+  collected = new Set<Stars>()
   kills = 0
   target?: Fighter
   locked = false
@@ -178,8 +182,9 @@ export class Battle {
   }
 
   private spawn() {
-    this.enemies = waves[this.wave].map(([kind, x, z], i) => {
+    this.enemies = waves[this.wave].map(([kind, x, z, orb], i) => {
       const f = new Fighter(kind, x, z)
+      f.orb = orb
       f.wait = 0.55 + i * 0.32
       f.yaw = angle(f, this.player)
       return f
@@ -239,7 +244,8 @@ export class Battle {
       this.kills++
       this.fallen.push(f)
       this.stop = Math.max(this.stop, 0.07)
-      this.emit('kill', f, 0, yaw, heavy)
+      if (f.orb) this.collected.add(f.orb)
+      this.emit('kill', f, f.orb, yaw, heavy)
     }
   }
 

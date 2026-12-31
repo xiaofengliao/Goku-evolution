@@ -97,6 +97,7 @@ export function sound({ name, value, heavy }: BattleEvent) {
     case 'burst':
     case 'kill':
     case 'lost':
+      if (name === 'kill' && value) thump(1450, 2850, 0.38, 0.09)
       thump(132, 25, 0.58, 0.35)
       hiss(1700, 92, 0.61, 0.52)
       break
