@@ -99,8 +99,9 @@ export function creek(scene: T.Scene) {
     `,
     )
   }
+  // A shallow portrait view from the northern ridge can see past z = -193.
   for (let x = -128; x <= 128; x += 32)
-    for (let z = -175; z <= 49; z += 32) {
+    for (let z = -207; z <= 49; z += 32) {
       if (Math.abs(x) >= 96 || z <= -143 || z >= 17) pool(x, z, 16, 16, -0.045)
     }
   for (const [x, z, w, h] of basins) if (z < -13) pool(x, z, w + 3, h + 3, rise - 0.012)

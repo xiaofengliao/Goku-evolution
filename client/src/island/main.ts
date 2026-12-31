@@ -9,6 +9,7 @@ import { butterflies } from './wildlife'
 import { creek } from './stream'
 import { Walker } from './walker'
 import { Pace } from './pace'
+import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
 
@@ -38,8 +39,8 @@ function start() {
   sun.shadow.normalBias = 0.017
   sun.shadow.bias = -0.00019
   scene.add(sun, sun.target, new T.HemisphereLight(0xfff9ff, 0xb9bdf4, 1.65))
-  const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 85)
-  const pitch = T.MathUtils.degToRad(46)
+  const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 95)
+  const angle = pitchControl()
   const nav = new Navigation()
   const pos = { ...spawn }
   const pace = new Pace()
@@ -97,6 +98,7 @@ function start() {
     renderer.shadowMap.needsUpdate = true
   })
   function openMap() {
+    angle.close()
     keys.clear()
     taps.clear()
     map.open(route)
@@ -116,6 +118,7 @@ function start() {
     renderer.shadowMap.needsUpdate = true
   }
   function hide() {
+    angle.close()
     byId('overlay').classList.toggle('hidden')
   }
   byId('near').onclick = () => focus(zoom * 1.22)
@@ -130,6 +133,7 @@ function start() {
       return
     }
     if (map.dialog.open) return
+    if (angle.handleKey(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.code === 'KeyH' && !e.repeat) hide()
     if (e.code === 'KeyR') home()
@@ -263,12 +267,13 @@ function start() {
       advance(dt / ticks)
     }
     taps.clear()
-    landscape.update(pos)
     const y = hero.root.position.y + 1.19
+    const pitch = T.MathUtils.degToRad(angle.degrees)
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     camera.updateProjectionMatrix()
+    landscape.update(pos, groundWindow(camera, pitch, y))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),

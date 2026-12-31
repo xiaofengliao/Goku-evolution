@@ -101,23 +101,23 @@ nav {
   bottom: var(--pad);
   right: var(--pad);
 }
-nav button,
+nav > button,
 #hint {
   background: #122e2bd9;
   border-radius: 24px;
   border: 1px solid #fff0c04d;
 }
-nav button {
+nav > button {
   width: 42px;
   height: 42px;
   display: grid;
   place-items: center;
 }
-nav button:hover {
+nav > button:hover {
   color: #ffcd6b;
   background: #13322e;
 }
-nav button:active {
+nav > button:active {
   transform: scale(0.94);
 }
 svg {
@@ -149,6 +149,61 @@ svg {
 .hidden #hide:is(:focus-visible, :hover) {
   opacity: 1;
 }
+#pitchToggle {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 88px;
+  font-weight: 700;
+}
+#pitchToggle[aria-expanded='true'] {
+  border-color: #ffd382;
+  background: #13322e;
+}
+#pitchValue {
+  color: #ffd382;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#pitchPanel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: min(294px, 100vw - 2 * var(--pad));
+  padding: 12px 16px 8px;
+  background: #102f2bf5;
+  border: 1px solid #fff0c077;
+  border-radius: 18px;
+  font-size: 13px;
+  pointer-events: auto;
+}
+#pitchPanel > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#pitchPanel label {
+  font-weight: bold;
+  font-size: 15px;
+}
+#pitchReset {
+  padding: 5px 10px;
+  color: #ffd382;
+  background: #ffd38216;
+  border-radius: 16px;
+}
+#pitchReset:hover {
+  background: #ffd38230;
+}
+#pitch {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ffd382;
+}
 #loading {
   display: grid;
   place-items: center;
@@ -179,9 +234,12 @@ svg {
   #overlay {
     --chart: 94px;
   }
-  nav button {
+  nav > button {
     width: 37px;
     height: 37px;
+  }
+  nav:has(#pitchPanel:not([hidden])) + #hint {
+    display: none;
   }
   #hint {
     font-size: 12px;

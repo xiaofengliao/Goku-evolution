@@ -79,11 +79,15 @@ export function terrain(feet: T.Vector3) {
   let worker: Worker | undefined,
     busy = false
   const center = { x: 0, z: 0 }
+  let preload = 33
+  function retained(x: number, z: number) {
+    return abs(center.x - x) < 51 && abs(center.z - z) < preload + span / 2 + 6
+  }
   function prefetch() {
     if (!worker || busy) return
-    let distance = 45,
+    let distance = Infinity,
       next: Point | undefined
-    for (let j = floor((center.z - 33) / span); j <= floor((center.z + 33) / span); j++)
+    for (let j = floor((center.z - preload) / span); j <= floor((center.z + preload) / span); j++)
       for (let i = floor((center.x - 33) / span); i <= floor((center.x + 33) / span); i++) {
         const x = i * span,
           z = j * span
@@ -103,8 +107,7 @@ export function terrain(feet: T.Vector3) {
       worker.onmessage = ({ data }: MessageEvent<Prepared>) => {
         const { x, z } = data
         busy = false
-        if (cache.has(key(x, z)) || abs(center.x - x - span / 2) > 50 || abs(center.z - z - span / 2) > 50)
-          data.bitmap.close()
+        if (cache.has(key(x, z)) || !retained(x + span / 2, z + span / 2)) data.bitmap.close()
         else add(x, z, data)
         prefetch()
       }
@@ -116,9 +119,12 @@ export function terrain(feet: T.Vector3) {
       worker = undefined
     }
   }
-  function update(p: Point) {
-    Object.assign(center, p)
-    for (let j = floor((p.z - 21) / span); j <= floor((p.z + 19) / span); j++) {
+  function update(p: Point, { north, south }: { north: number; south: number }) {
+    // Center the tile cache on the visible ground, which shifts north at low pitches.
+    center.x = p.x
+    center.z = p.z + (south - north) / 2
+    preload = Math.max(33, (north + south) / 2 + 10)
+    for (let j = floor((p.z - north) / span); j <= floor((p.z + south) / span); j++) {
       for (let i = floor((p.x - 18) / span); i <= floor((p.x + 18) / span); i++) {
         const x = i * span,
           z = j * span
@@ -128,7 +134,7 @@ export function terrain(feet: T.Vector3) {
     for (const [id, mesh] of cache) {
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
       const c = mesh.geometry.boundingSphere!.center
-      if (abs(c.x - p.x) < 51 && abs(c.z - p.z) < 51) continue
+      if (retained(c.x, c.z)) continue
       group.remove(mesh)
       mesh.geometry.dispose()
       mesh.material.map?.dispose()

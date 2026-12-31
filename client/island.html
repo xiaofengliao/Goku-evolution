@@ -25,6 +25,25 @@
         >全岛地图
       </button>
       <nav>
+        <button
+          id="pitchToggle"
+          aria-controls="pitchPanel"
+          aria-expanded="false"
+          title="调整镜头俯角 ([ / ])"
+        >
+          俯角 <span id="pitchValue">46°</span>
+        </button>
+        <div id="pitchPanel" hidden>
+          <div>
+            <label for="pitch">镜头俯角</label>
+            <button id="pitchReset">恢复 46°</button>
+          </div>
+          <div>
+            <span>25°</span>
+            <input id="pitch" type="range" min="25" max="70" step="1" value="46" />
+            <span>70°</span>
+          </div>
+        </div>
         <button id="near" aria-label="拉近" title="拉近 (+)">
           <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
         </button>
