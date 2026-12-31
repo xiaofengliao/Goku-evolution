@@ -1,93 +1,43 @@
+/// <reference types="vite/client" />
 import * as T from 'three'
-import { bank, height, trail, trees, stones, house, seed } from './map'
+import Tiles from './tiles.worker?worker&inline'
+import { paint, elevations, span, steps, gap } from './surface'
+import type { Point } from './map'
 
-const { sin, cos } = Math
-const colors = ['#648d54', '#acd355', '#587d44', '#b4c546', '#618d45', '#93b958']
-
-// Paint a coarse wash first and break up the grass/soil boundary with smaller strokes.
-function surface() {
-  const canvas = document.createElement('canvas')
-  const pixels = 3072
-  canvas.width = canvas.height = pixels
-  const ctx = canvas.getContext('2d', { alpha: false })!
-  ctx.translate(pixels / 2, pixels / 2)
-  ctx.scale(pixels / 80, pixels / 80)
-  const random = seed(7644)
-  ctx.fillStyle = '#87af50'
-  ctx.fillRect(-40, -40, 80, 80)
-  const dab = (
-    x: number,
-    z: number,
-    w: number,
-    h: number,
-    c: string | CanvasGradient,
-    a: number,
-    tilt = 0,
-  ) => {
-    ctx.fillStyle = c
-    ctx.globalAlpha = a
-    ctx.beginPath()
-    ctx.ellipse(x, z, w, h, tilt, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  // Cache the expensive map lookups across multiple layers.
-  const cells = 512
-  const zones = new Float32Array(cells * cells),
-    banks = zones.slice()
-  for (let j = 0; j < cells; j++)
-    for (let i = 0; i < cells; i++) {
-      const x = ((i + 0.5) * 80) / cells - 40,
-        z = ((j + 0.5) * 80) / cells - 40
-      zones[i + j * cells] = trail(x, z)
-      banks[i + j * cells] = bank(x, z)
-    }
-  for (const [count, size, alpha] of [
-    [40000, 1.1, 0.95],
-    [113000, 0.32, 0.67],
-    [215000, 0.14, 0.48],
-    [315000, 0.067, 0.46],
-  ]) {
-    for (let i = 0; i < count; i++) {
-      const x = random() * 80 - 40,
-        z = random() * 80 - 40
-      const idx = Math.floor(((x + 40) * cells) / 80) + cells * Math.floor(((z + 40) * cells) / 80)
-      const edge = 0.14 * random() + 0.15 * sin(9 * x + 7 * z) + 0.08 * cos(x * 14 - z * 27)
-      const light = sin(x * 2 + z * 0.8) + cos(x * 4 - z * 3) + sin(2 * z - 3 * x) + 2 * random()
-      const d = banks[idx]
-      let color = light < 0 ? '#50845c' : colors[Math.floor(random() * colors.length)]
-      if (zones[idx] < edge || d < edge + 0.21)
-        color = light > 2 ? '#edcd88' : light < -0.6 ? '#c89657' : light > 0.5 ? '#e7bc78' : '#d8ad66'
-      if (d < -0.03) color = light > 1 ? '#a5c59a' : '#659a84'
-      const r = (0.4 + 0.85 * random()) * size
-      dab(x, z, r, r * (0.3 + 0.6 * random()), color, alpha, random() - 0.52)
-    }
-  }
-  function shade(x: number, z: number, r: number, opacity: number) {
-    const g = ctx.createRadialGradient(x, z, 0, x, z, r)
-    g.addColorStop(0, '#10203a')
-    g.addColorStop(0.45, '#1a3035aa')
-    g.addColorStop(1, '#2a483300')
-    dab(x, z, r, r, g, opacity)
-  }
-  for (const p of stones) shade(p.x, p.z, p.rx * 1.74, 0.89)
-  for (const p of trees) {
-    shade(p.x, p.z, p.size * 2.65, 0.78)
-    shade(p.x, p.z, p.size, 0.9)
-  }
-  for (let i = -2; i <= 2; i++) shade(house.x + i, house.z, 3.7, 0.8)
-  const tex = new T.CanvasTexture(canvas)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  return tex
+const { abs, floor } = Math
+interface Prepared extends Point {
+  bitmap: ImageBitmap
+  heights: Float32Array
 }
-export function terrain(feet: T.Vector3) {
-  const geo = new T.PlaneGeometry(80, 80, 400, 400).rotateX(-Math.PI / 2)
-  const p = geo.attributes.position
-  for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)))
-  geo.computeVertexNormals()
-  // Keep common normals and UVs at tile boundaries. Share attributes, cull indices by tile.
-  const ground = new T.Group()
-  const material = new T.MeshLambertMaterial({ map: surface() })
+function tile(x: number, z: number, feet: T.Vector3, ready?: Prepared) {
+  const canvas = document.createElement('canvas')
+  if (ready) {
+    // Copy to the same orientation as the synchronous CanvasTexture path.
+    canvas.width = ready.bitmap.width
+    canvas.height = ready.bitmap.height
+    canvas.getContext('2d', { alpha: false })!.drawImage(ready.bitmap, 0, 0)
+    ready.bitmap.close()
+  } else paint(canvas, x, z)
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  texture.anisotropy = 4
+  const geo = new T.PlaneGeometry(span, span, steps, steps).rotateX(-Math.PI / 2)
+  geo.translate(x + span / 2, 0, z + span / 2)
+  const p = geo.attributes.position,
+    normal = geo.attributes.normal
+  const heights = ready?.heights ?? elevations(x, z)
+  const dir = new T.Vector3()
+  for (let j = 0; j <= steps; j++)
+    for (let i = 0; i <= steps; i++) {
+      const k = (j + 1) * (steps + 3) + i + 1,
+        a = j * (steps + 1) + i
+      p.setY(a, heights[k])
+      dir
+        .set(heights[k - 1] - heights[k + 1], 2 * gap, heights[k - steps - 3] - heights[k + steps + 3])
+        .normalize()
+      normal.setXYZ(a, dir.x, dir.y, dir.z)
+    }
+  const material = new T.MeshLambertMaterial({ map: texture })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.feet = { value: feet }
     shader.vertexShader =
@@ -95,36 +45,97 @@ export function terrain(feet: T.Vector3) {
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
-    #include <begin_vertex>
-    offsets=position.xz-feet.xz;
-  `,
+     #include <begin_vertex>
+     offsets=position.xz-feet.xz;
+    `,
       )
     shader.fragmentShader =
       'varying vec2 offsets;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
-    #include <color_fragment>
-    float d=dot(offsets,offsets);
-    diffuseColor.rgb*=1.-.63*exp(-d*5.);
-  `,
+     #include <color_fragment>
+     float d=dot(offsets,offsets);
+     diffuseColor.rgb*=1.-.63*exp(-d*5.);
+    `,
       )
   }
-  for (let j = 0; j < 400; j += 40)
-    for (let i = 0; i < 400; i += 40) {
-      const tile = new T.BufferGeometry()
-      for (const [name, attr] of Object.entries(geo.attributes)) tile.setAttribute(name, attr)
-      const indices: number[] = []
-      for (let z = j; z < j + 40; z++)
-        for (let x = i; x < i + 40; x++) {
-          const a = z * 401 + x
-          indices.push(a, a + 401, a + 1, a + 401, a + 402, a + 1)
-        }
-      tile.setIndex(indices)
-      tile.boundingSphere = new T.Sphere(new T.Vector3((i + 20) * 0.2 - 40, 1, (j + 20) * 0.2 - 40), 7)
-      const mesh = new T.Mesh(tile, material)
-      mesh.receiveShadow = true
-      ground.add(mesh)
+  const mesh = new T.Mesh(geo, material)
+  mesh.receiveShadow = true
+  return mesh
+}
+// Keep only the visible terrain and a small rolling margin. The worker is
+// bundled into the offline HTML. Initial loads, preview jumps and browsers
+// without OffscreenCanvas always have a synchronous fallback.
+export function terrain(feet: T.Vector3) {
+  const group = new T.Group(),
+    cache = new Map<number, ReturnType<typeof tile>>()
+  const key = (x: number, z: number) => 100 * z + x
+  function add(x: number, z: number, ready?: Prepared) {
+    const mesh = tile(x, z, feet, ready)
+    cache.set(key(x, z), mesh)
+    group.add(mesh)
+  }
+  let worker: Worker | undefined,
+    busy = false
+  const center = { x: 0, z: 0 }
+  function prefetch() {
+    if (!worker || busy) return
+    let distance = 45,
+      next: Point | undefined
+    for (let j = floor((center.z - 33) / span); j <= floor((center.z + 33) / span); j++)
+      for (let i = floor((center.x - 33) / span); i <= floor((center.x + 33) / span); i++) {
+        const x = i * span,
+          z = j * span
+        const d = Math.max(abs(center.x - x - span / 2), abs(center.z - z - span / 2))
+        if (d >= distance || cache.has(key(x, z))) continue
+        distance = d
+        next = { x, z }
+      }
+    if (next) {
+      busy = true
+      worker.postMessage(next)
     }
-  return ground
+  }
+  if (typeof OffscreenCanvas !== 'undefined' && typeof Worker !== 'undefined') {
+    try {
+      worker = new Tiles()
+      worker.onmessage = ({ data }: MessageEvent<Prepared>) => {
+        const { x, z } = data
+        busy = false
+        if (cache.has(key(x, z)) || abs(center.x - x - span / 2) > 50 || abs(center.z - z - span / 2) > 50)
+          data.bitmap.close()
+        else add(x, z, data)
+        prefetch()
+      }
+      worker.onerror = () => {
+        worker?.terminate()
+        worker = undefined
+      }
+    } catch {
+      worker = undefined
+    }
+  }
+  function update(p: Point) {
+    Object.assign(center, p)
+    for (let j = floor((p.z - 21) / span); j <= floor((p.z + 19) / span); j++) {
+      for (let i = floor((p.x - 18) / span); i <= floor((p.x + 18) / span); i++) {
+        const x = i * span,
+          z = j * span
+        if (!cache.has(key(x, z))) add(x, z)
+      }
+    }
+    for (const [id, mesh] of cache) {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+      const c = mesh.geometry.boundingSphere!.center
+      if (abs(c.x - p.x) < 51 && abs(c.z - p.z) < 51) continue
+      group.remove(mesh)
+      mesh.geometry.dispose()
+      mesh.material.map?.dispose()
+      mesh.material.dispose()
+      cache.delete(id)
+    }
+    prefetch()
+  }
+  return { group, update }
 }

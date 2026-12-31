@@ -1,6 +1,23 @@
 import * as T from 'three'
 import { Batch, C, cutaway, tau, type XYZ } from './batch'
-import { bank, bridge, falls, height, house, lip, river, seed, stairsX, stones, trail, trees } from './map'
+import {
+  bank,
+  bridge,
+  falls,
+  height,
+  house,
+  lip,
+  river,
+  seed,
+  stairsX,
+  stones,
+  trail,
+  trees,
+  coast,
+  lake,
+  zone,
+  plaza,
+} from './map'
 
 const { sin, cos, PI, abs } = Math
 type Vertex = [XYZ, T.Color]
@@ -153,19 +170,74 @@ function bloom(c: T.Color) {
 function tree(kind: number) {
   const r = seed(589 + kind * 1013),
     b = new Batch()
-  const pine = kind > 5
+  const pine = kind === 6 || kind === 7
+  if (kind === 8) {
+    // Flowering cacti in the red badlands.
+    const color = '#39835a'
+    b.rod([0, -0.3, 0], [0, 3.5, 0], 0.47, 0.4, color, 12)
+    b.oval(0, 3.5, 0, 0.4, 0.45, 0.4, color)
+    for (const s of [-1, 1]) {
+      const y = 1.4 + s * 0.36
+      b.rod([0, y, 0], [s, y + 0.21, 0], 0.26, 0.26, color)
+      b.rod([s, y + 0.21, 0], [s, y + 1.24, 0], 0.26, 0.23, color)
+      b.oval(s, y + 1.24, 0, 0.23, 0.25, 0.23, color)
+      for (let j = 0; j < 5; j++)
+        b.oval(s + 0.12 * sin(1.257 * j), y + 1.52, 0.12 * cos(1.257 * j), 0.11, 0.18, 0.11, '#ff5263')
+    }
+    return b.finish()
+  }
+  if (kind === 9) {
+    for (let j = 0; j < 13; j++)
+      b.rod(
+        [j * 0.07, j * 0.31 - 0.2, 0],
+        [(j + 1) * 0.07, j * 0.31 + 0.15, 0],
+        0.31 - j * 0.009,
+        0.26 - j * 0.009,
+        j % 2 ? '#7f4a29' : '#a16740',
+      )
+    for (let j = 0; j < 14; j++) {
+      const a = j * 2.4,
+        u = sin(a),
+        v = cos(a)
+      const tip = (d: number): XYZ => [0.91 + u * d, 3.72 + (1.6 + 0.5 * (j % 2)) * d - d * d * 0.86, v * d]
+      for (let k = 0; k < 10; k++) {
+        const d = k * 0.251,
+          top = tip(d + 0.24)
+        b.rod(tip(d), top, 0.05, 0.04, '#558333', 5)
+        const w = 0.56 * sin((Math.PI * (k + 0.5)) / 10)
+        for (const side of [-1, 1]) {
+          const leaf = new T.SphereGeometry(1, 6, 4).scale(0.17, 0.065, w * 0.76)
+          b.add(
+            leaf,
+            j % 3 === 1 ? '#b5ce31' : k % 2 ? '#5f9e39' : '#428437',
+            top[0] + v * w * side * 0.56,
+            top[1] - 0.08,
+            top[2] - u * w * side * 0.56,
+            new T.Euler(0.28 * side, a + PI / 2, 0, 'YXZ'),
+          )
+        }
+      }
+    }
+    for (let i = 0; i < 5; i++)
+      b.oval(0.91 + sin(i * 1.26) * 0.31, 3.62, cos(i * 1.26) * 0.31, 0.22, 0.3, 0.22, '#be7a24')
+    return b.finish()
+  }
   const wood = '#694439'
   b.rod([0, -0.46, 0], [0.05, 0.66, 0], 0.48, 0.31, '#533836', 15)
   b.rod([0.05, 0.6, 0], [-0.08, 2.12, 0.04], 0.315, 0.24, wood, 14)
   b.rod([-0.08, 2.1, 0.04], [0.13, 3.7, 0], 0.245, 0.12, '#81523a')
   const leaf =
-    kind === 4
-      ? ['#962f4d', '#e65e68', '#ff9c86', '#ffcab1']
-      : kind % 3 === 0
-        ? ['#154349', '#267050', '#539a4d', '#99cb55']
-        : kind % 3 === 1
-          ? ['#204531', '#517729', '#91ae2e', '#d4df55']
-          : ['#1d5136', '#44803b', '#74b83b', '#bedc47']
+    kind === 10
+      ? ['#803322', '#bb4d22', '#f99524', '#ffe458']
+      : kind === 7
+        ? ['#193d54', '#245365', '#52899a', '#bbe7e7']
+        : kind === 4
+          ? ['#962f4d', '#e65e68', '#ff9c86', '#ffcab1']
+          : kind % 3 === 0
+            ? ['#154349', '#267050', '#539a4d', '#99cb55']
+            : kind % 3 === 1
+              ? ['#204531', '#517729', '#91ae2e', '#d4df55']
+              : ['#1d5136', '#44803b', '#74b83b', '#bedc47']
   for (let i = 0; i < 7; i++) {
     const a = (tau * i) / 7,
       s = sin(a),
@@ -212,6 +284,8 @@ function tree(kind: number) {
           h = 1.6 + 0.69 * i + 0.28 * r()
         b.rod([x, h, z], [0, h + 1.26, 0], 0.05, radius * 0.54, leaf[i < 2 ? 1 : 2], 8)
       }
+      if (kind === 7)
+        b.rod([0, 2.42 + 0.68 * i, 0], [0, 4.1 + 0.58 * i, 0], radius * 0.89, 0.034, '#ecf8ff', 15)
       b.rod([0, 1.96 + 0.68 * i, 0], [0, 3.78 + 0.58 * i, 0], radius * 0.92, 0.028, leaf[i < 2 ? 1 : 2], 14)
     }
   } else {
@@ -299,12 +373,37 @@ export function woodland(scene: T.Scene) {
       )
   }
   const rocks = [boulder(2), boulder(47), boulder(95, 48, 24)]
-  const conifers = Array.from({ length: 7 }, (_, i) => tree(i))
+  const conifers = Array.from({ length: 11 }, (_, i) => tree(i))
   for (const p of trees) {
-    const g = conifers[p.z < -8 && p.variety % 2 ? 6 : p.variety]
+    const g = conifers[p.z < -8 && p.variety < 6 && p.variety !== 4 && p.variety % 2 ? 6 : p.variety]
     grove.add(g, mat, p.x, p.z, p.size, p.size, p.size, tau * rand())
   }
+  // Banded sandstone stacks and glacier-polished granite share collision
+  // radii with the normal rocks but have distinct silhouettes.
+  function spire(snow: boolean) {
+    const b = new Batch()
+    const colors = snow
+      ? ['#51556a', '#686e85', '#9299a3', '#a8b0be', '#cfdfef', '#f5fbff']
+      : ['#993f2d', '#c8522b', '#e5743d', '#f7af62', '#c95a2b', '#fdc371']
+    for (let i = 0; i < 10; i++) {
+      const radius = snow ? 1.22 - 0.085 * i : 0.88 + 0.13 * sin(i * 1.71)
+      b.rod(
+        [0, i * 0.105 - 0.048, 0],
+        [0, i * 0.105 + 0.071, 0],
+        radius,
+        radius * (i === 9 ? 0.76 : 0.92),
+        colors[i === 9 ? 5 : i < 3 ? i : i < 7 ? 2 + (i % 2) : 4],
+        9,
+      )
+    }
+    return b.finish()
+  }
+  const peaks = [spire(true), spire(false)]
   for (const [i, p] of stones.entries()) {
+    if (p.h > 3.5) {
+      grove.add(peaks[zone(p.x, p.z) === 0 ? 0 : 1], mat, p.x, p.z, p.rx, p.h, p.rz, i)
+      continue
+    }
     grove.add(rocks[i % 3], understory, p.x, p.z, p.rx, p.h, p.rz, 0, height(p.x, p.z) - 0.08)
   }
   for (let x = -14.6; x < 15; x += 1.05) {
@@ -372,6 +471,40 @@ export function woodland(scene: T.Scene) {
       const z = 1.42 + side * (0.52 + 0.38 * rand())
       const s = 0.14 + rand() * 0.19
       grove.add(small, understory, x, z, s, 0.15 + rand() * 0.09, s * 0.78, rand(), -0.156)
+    }
+  }
+  // Scatter undergrowth in spatial batches. Spare the paths, snow fields,
+  // and fixed stone platforms.
+  const accents = [bloom(C('#f73872')), bloom(C('#eaf3ff')), bloom(C('#ffda3c'))]
+  for (let i = 0; i < 109000; i++) {
+    const x = rand() * 236 - 118,
+      z = rand() * 186 - 156
+    if (
+      (abs(x) < 31 && z > -28 && z < 25) ||
+      coast(x, z) < 2.4 ||
+      bank(x, z) < 0.24 ||
+      lake(x, z) < 1.22 ||
+      plaza(x, z) < 6.3
+    )
+      continue
+    const d = trail(x, z),
+      biome = zone(x, z)
+    if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
+    if (abs(d) < 0.27 || biome === 0 || biome === 2) {
+      if (i % 5 === 0) grove.add(small, understory, x, z, 0.18, 0.1, 0.11, x, height(x, z), 16)
+      if (biome !== 2 || i % 7) continue
+    }
+    const size = 0.11 + rand() * 0.27
+    if (i % 22 === 0) grove.add(fern, foliage, x, z, 0.39 + rand() * 0.61, 0.56, 0.61, x, height(x, z), 16)
+    else grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
+    if (i % (biome === 5 || biome === 3 ? 14 : 41) === 0) {
+      const bloom = accents[biome === 3 ? 0 : biome === 5 ? 2 : 1]
+      for (let j = 0; j < 6; j++) {
+        const w = 0.063 + 0.075 * rand(),
+          u = x + rand() - 0.5,
+          v = z + rand() - 0.5
+        grove.add(bloom, foliage, u, v, w, w, w, x, height(u, v), 16)
+      }
     }
   }
   grove.place(scene)

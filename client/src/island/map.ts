@@ -4,7 +4,55 @@ export interface Point {
   z: number
 }
 export const spawn = { x: 3, z: 1.05 }
-export const limits = { x: 24, z: 19 }
+// The old clearing is on the south side. Keep all its world coordinates.
+export const limits = { x: 120, z: 95 }
+export const midZ = -63
+export const sites = [
+  { x: -82, z: -128, name: '霜松雪岭' },
+  { x: 13, z: -130, name: '星泉古殿' },
+  { x: 84, z: -124, name: '赤霞石林' },
+  { x: -85, z: -62, name: '绯樱庭' },
+  { x: 15, z: -72, name: '云顶武场' },
+  { x: 83, z: -63, name: '风车原野' },
+  { x: -84, z: 5, name: '潮汐湾' },
+  { ...spawn, name: '溪畔小径' },
+  { x: 85, z: 4, name: '星海研究所' },
+]
+export function zone(x: number, z: number) {
+  const longitude = x + 5 * sin(z * 0.136)
+  const latitude = z + 6 * sin(x * 0.09)
+  return (longitude < -42 ? 0 : longitude > 43 ? 2 : 1) + (latitude < -99 ? 0 : latitude < -32 ? 3 : 6)
+}
+export const basins = [
+  [-50, -99, 21, 11],
+  [-94, -90, 10, 15],
+  [43, -98, 12, 19],
+  [91, -31, 17, 9],
+  [-60, -34, 13, 12],
+  [-6, -139, 14, 5],
+  [-99, 10, 8, 13],
+  [58, 13, 12, 8],
+  [62, -53, 8, 6],
+]
+export function lake(x: number, z: number) {
+  let d = 20
+  for (const [cx, cz, w, h] of basins) {
+    const u = abs(x - cx),
+      v = abs(z - cz)
+    if (u > 2.5 * w || v > 2.5 * h) continue
+    d = min(d, (Math.sqrt((u / w) ** 2 + (v / h) ** 2) - 1) * min(w, h))
+  }
+  return d >= 10 ? 10 : d + 0.63 * sin(0.62 * x + 0.32 * z) + 0.42 * cos(z * 0.8 - 0.13 * x)
+}
+// Positive on land. Round the headlands and carve bays into the coast.
+export function coast(x: number, z: number) {
+  const u = abs(x) - 91,
+    v = abs(z - midZ) - 66
+  const edge = 26 - min(max(u, v), 0) - Math.sqrt(max(0, u) ** 2 + max(0, v) ** 2)
+  return (
+    edge + 1.8 * sin(0.14 * x + z * 0.21) + 1.16 * cos(0.32 * z - 0.23 * x) + 0.6 * sin(x * 0.4 + z * 0.57)
+  )
+}
 export const house = { x: 9.3, z: -2.6 }
 export const stairsX = -8
 export const falls = -2
@@ -18,6 +66,7 @@ export function smooth(a: number, b: number, n: number) {
   return t * t * (3 - 2 * t)
 }
 export function river(z: number) {
+  if (z < -13) return falls + smooth(-13, -36, z) * (6.1 * sin(0.077 * z) + 2.5 * sin(0.195 * z))
   const t = max(0, z - lip)
   return (
     falls +
@@ -26,17 +75,31 @@ export function river(z: number) {
   )
 }
 export function width(z: number) {
+  if (z < -15) return 1.67 + 0.28 * cos(z * 0.55) + 0.24 * sin(z * 0.23)
   return 1.46 + 0.23 * cos(z * 1.39) + 1.13 * Math.exp(-((z + 3.45) ** 2) / 5) + 0.55 * sin(0.41 * z + 0.9)
 }
 export function bank(x: number, z: number) {
-  return abs(x - river(z)) - width(z)
+  return max(abs(x - river(z)) - width(z), -145 - z)
 }
 export function steps(z: number) {
   return clamp((-z - 1.2) / 6, 0, 1)
 }
 // A flat wading area, a plunge pool, and a dry crossing over the southern bend.
+export const bridges = [bridge, -34, -76, -126]
+export function crossing(z: number) {
+  return z > 0 ? bridge : z > -55 ? -34 : z > -101 ? -76 : -126
+}
 export function inBridge(x: number, z: number) {
-  return abs(z - bridge) <= 1.12 && abs(x - river(bridge)) < 3.82
+  const at = crossing(z)
+  return abs(z - at) <= 1.12 && abs(x - river(at)) < 3.82
+}
+export function ford(z: number) {
+  return smooth(2, 0.35, min(abs(z - 1.4), abs(z + 55), abs(z + 107)))
+}
+export function plaza(x: number, z: number) {
+  const i = zone(x, z),
+    site = sites[i]
+  return i === 7 ? 100 : Math.max(abs(x - site.x), abs(z - site.z + 2))
 }
 export function height(x: number, z: number) {
   const slope = smooth(12, 20, abs(x))
@@ -47,17 +110,41 @@ export function height(x: number, z: number) {
     (0.31 * sin(0.44 * x + 0.14 * z) * cos(0.5 * z) + 0.47 * sin(0.17 * z - 0.2 * x) + 0.26) *
     smooth(10, 17, abs(x) + 0.38 * abs(z))
   const d = bank(x, z)
-  const ford = smooth(2, 0.35, abs(z - 1.4))
+  const shallows = ford(z)
   const pool = smooth(-0.7, -2.8, z) * smooth(-6.2, -5.1, z)
-  const bed = -0.55 + 0.32 * ford - 0.7 * pool
+  const bed = -0.72 + 0.49 * shallows - 0.7 * pool + 0.17 * smooth(-12, -6, z) * (1 - shallows)
   const beach = smooth(-0.56, 0.72, d)
-  const y =
-    hill + (0.18 + rolling + 0.047 * sin(2 * x + 0.37 * z) * cos(z * 1.8)) * beach + bed * (1 - beach)
+  const outer = smooth(19, 33, max(abs(x), abs(z)))
+  const broad = 0.79 * sin(0.119 * x + 0.056 * z) * cos(z * 0.097) + 0.55 * cos(0.23 * z - 0.17 * x)
+  const hills = smooth(3, 15, d) * outer * (1.61 + broad + 0.33 * rolling)
+  const terrain =
+    hill +
+    (0.18 + rolling * (1 - 0.76 * outer) + 0.047 * sin(2 * x + 0.37 * z) * cos(z * 1.8)) * beach +
+    bed * (1 - beach)
+  let y = terrain + hills
+  if (outer > 0) {
+    const rim = lake(x, z)
+    const level = z < -13 ? rise : 0
+    if (rim < 6) y += smooth(6, 3, rim) * min(0, level + smooth(-2, 6, rim) * 4.45 - 0.85 - y)
+    const edge = coast(x, z)
+    if (edge < 10) y = min(y, -1.9 + smooth(-4, 10, edge) * 9)
+    const pad = plaza(x, z)
+    if (pad < 11) y += smooth(11, 6, pad) * (level + 1.12 - y)
+    const at = crossing(z)
+    const approach = abs(x - river(at))
+    if (at < 0 && abs(z - at) < 2.3 && approach > 2.4) {
+      const weight = smooth(2.4, 3.55, approach) * smooth(6, 4, approach) * smooth(2.3, 1.12, abs(z - at))
+      y += (rise + 0.32 - y) * weight
+    }
+  }
   const foundation = smooth(4.6, 3.1, max(abs(x - house.x), abs(z - house.z)))
   return y * (1 - foundation) + 0.19 * foundation
 }
 export function floor(x: number, z: number) {
-  if (inBridge(x, z)) return 0.32 + 0.36 * cos((x - river(bridge)) * 0.41)
+  if (inBridge(x, z)) {
+    const at = crossing(z)
+    return water(at) + 0.32 + 0.36 * cos((x - river(at)) * 0.41)
+  }
   if (abs(x - stairsX) < 1.36 && steps(z) > 0 && steps(z) < 1)
     return 0.23 + ((Math.floor(steps(z) * 18) + 1) * rise) / 18
   return height(x, z)
@@ -66,7 +153,9 @@ export function water(z: number) {
   return z <= lip ? rise : 0
 }
 export function immersed(x: number, z: number) {
-  return max(0, water(z) - floor(x, z))
+  if ((abs(x) < 12 && bank(x, z) < 0.9) || (z < -13 && lake(x, z) < 3 && coast(x, z) > 6))
+    return max(0, water(z) - floor(x, z))
+  return max(0, -floor(x, z))
 }
 export function westTrail(x: number) {
   return 1.25 + 0.57 * cos(0.52 * x) + 0.4 * sin(0.31 * x) - min(0, x + 11) * 0.24
@@ -83,9 +172,35 @@ export function trail(x: number, z: number) {
   const downhill = max(abs(x - southTrail(z)) + 0.18, 0.8 - z)
   const woods = max(abs(x + 16.6 + 1.2 * sin(0.6 * z)), z - 13, -11 - z)
   const across = max(abs(z - bridge), x - 8, -18 - x)
-  return min(crossroads, climb, downhill, woods, across, abs(z - northTrail(x)) + 0.12) - 1.07
+  const local = min(
+    max(crossroads, abs(x) - 25),
+    climb,
+    max(downhill, z - 20),
+    woods,
+    across,
+    max(abs(z - northTrail(x)) + 0.12, abs(x) - 28),
+  )
+  const west = abs(x + 84 + 3 * sin(z * 0.16) + 2 * cos(z * 0.07))
+  const east = abs(x - 84 + 4 * sin(z * 0.13))
+  const spine = abs(x - 14 - 2.3 * sin(z * 0.14))
+  const ridge = abs(x + 17 + 3 * sin(z * 0.13))
+  const lanes = max(min(west, east, spine, ridge), z + 10 - 15 * smooth(30, 55, abs(x)), -137 - z)
+  const way = min(
+    abs(z + 126 + 3 * sin(x * 0.085)),
+    abs(z + 76 + 12 * sin(x * 0.025) ** 2),
+    abs(z + 34 + 2 * sin(x * 0.17)),
+    max(abs(z - 3 - 2 * sin(0.19 * x)), 20 - abs(x)),
+  )
+  const paths = min(lanes, max(way, abs(x) - 94), local)
+  return min(paths - 1.07, plaza(x, z) - 4.7)
 }
 export function region(x: number, z: number) {
+  if (inBridge(x, z) && z < 0) return z < -100 ? '星泉桥' : z < -50 ? '云门桥' : '双松桥'
+  if (abs(x) > 27 || z < -24 || z > 20) {
+    if (coast(x, z) < 4.2) return '白沙海岸'
+    if (lake(x, z) < 2.7) return '镜湖浅滩'
+    return sites[zone(x, z)].name
+  }
   if (z < -6.7) return x < 0 ? '听瀑山径' : '云杉高地'
   if (inBridge(x, z)) return '南溪木桥'
   if (abs(x - river(z)) < width(z) + 0.6) return z < -1 ? '碧玉潭' : '浅水溪'
@@ -185,3 +300,76 @@ function landscape() {
   }
 }
 landscape()
+
+// Footprints match the structures in monuments.ts. The marked arrival points
+// are in front of the buildings, never inside their collision shapes.
+export const buildings: (Point & { w: number; d: number })[] = []
+function districtProps() {
+  const r = seed(713)
+  for (const [i, site] of sites.entries()) {
+    if (i === 7) continue
+    const { x, z } = site
+    if (i === 3 || i === 2 || i === 4) {
+      for (const sign of [-1, 1])
+        buildings.push({
+          x: x + sign * (i === 4 ? 4.5 : 3),
+          z: z - 3,
+          w: i === 2 ? 1.45 : 0.65,
+          d: i === 2 ? 1.48 : 0.68,
+        })
+    } else
+      buildings.push({
+        x,
+        z: z - 4,
+        w: i === 8 ? 3.5 : i === 1 ? 3 : 2.25,
+        d: i === 8 ? 3.3 : i === 1 ? 2.85 : 2.2,
+      })
+  }
+  // Keep the original hand-planted grove. Beyond it, use a jittered lattice
+  // so generation is linear in map area and trails stay open.
+  const outside = (x: number, z: number) => abs(x) > 26 || z < -22 || z > 20
+  for (const list of [trees, stones]) {
+    for (let i = list.length - 1; i >= 0; i--) if (outside(list[i].x, list[i].z)) list.splice(i, 1)
+  }
+  for (let u = -116; u < 118; u += 3.55)
+    for (let v = -154; v < 30; v += 3.55) {
+      const x = u + 1.67 * (r() - 0.5),
+        z = v + 1.67 * (r() - 0.5)
+      if (!outside(x, z) || coast(x, z) < 2.2 || lake(x, z) < 1.25 || bank(x, z) < 1.25 || plaza(x, z) < 7)
+        continue
+      const t = trail(x, z),
+        i = zone(x, z)
+      if (t < 0.98) continue
+      const density = 0.42 + 0.18 * sin(0.19 * x + 0.21 * z) + 0.17 * cos(0.31 * x - z * 0.17)
+      const boulders = i === 2 || i === 0
+      if (r() < (boulders ? 0.28 : 0.115)) {
+        const pillar = (i === 2 || i === 0) && t > 1.95 && r() < 0.54
+        const rx = pillar ? 1.36 + r() * 0.77 : 0.43 + r() * 0.96
+        if (t > rx + 0.12)
+          stones.push({
+            x,
+            z,
+            rx,
+            rz: rx * (0.76 + 0.24 * r()),
+            h: pillar ? 3.7 + r() * 5.1 : rx * (0.55 + 0.71 * r()),
+          })
+      } else if (r() < density * (i === 2 ? 0.15 : i === 5 ? 0.56 : 1.19)) {
+        const variety =
+          i === 0
+            ? 7
+            : i === 2
+              ? 8
+              : i === 3 && r() < 0.82
+                ? 4
+                : i === 6
+                  ? 9
+                  : i === 5
+                    ? 10
+                    : i === 1
+                      ? 6
+                      : Math.floor(r() * 6)
+        trees.push({ x, z, size: 0.71 + r() * 0.55, variety })
+      }
+    }
+}
+districtProps()

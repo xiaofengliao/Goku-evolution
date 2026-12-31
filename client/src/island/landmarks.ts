@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { Batch, C, cutaway, solid, tau } from './batch'
-import { bridge, fences, floor, height, house, river, seed, stairsX } from './map'
+import { bridges, fences, floor, height, house, river, seed, stairsX } from './map'
 
 const dark = '#562b2a',
   timber = '#9d5533',
@@ -138,18 +138,21 @@ export function landmarks(scene: T.Scene) {
         }
     }
   }
-  const center = river(bridge)
-  for (let i = 0; i <= 22; i++) {
-    const x = center + (i - 11) * 0.327
-    const y = floor(x, bridge)
-    b.box(x, y - 0.073, bridge, 0.313, 0.146, 2.38, C('#b87341').multiplyScalar(0.86 + r() * 0.45))
-    for (const s of [-1, 1]) {
-      b.oval(x, y, bridge + s * 0.91, 0.036, 0.012, 0.036, dark)
-      if (i % 2 === 0) {
-        const z = bridge + s * 1.055
-        b.rod([x, y - 1.55, z], [x, y + 0.81, z], 0.089, 0.082, dark)
-        b.rod([x, y + 0.64, z], [x, y + 0.72, z], 0.089, 0.09, gold)
-        if (i > 0) b.rod([x - 0.654, floor(x - 0.654, z) + 0.58, z], [x, y + 0.58, z], 0.079, 0.079, timber)
+  for (const bridge of bridges) {
+    const center = river(bridge)
+    for (let i = 0; i <= 22; i++) {
+      const x = center + (i - 11) * 0.327
+      const y = floor(x, bridge)
+      b.box(x, y - 0.073, bridge, 0.313, 0.146, 2.38, C('#b87341').multiplyScalar(0.86 + r() * 0.45))
+      for (const s of [-1, 1]) {
+        b.oval(x, y, bridge + s * 0.91, 0.036, 0.012, 0.036, dark)
+        if (i % 2 === 0) {
+          const z = bridge + s * 1.055
+          b.rod([x, y - 1.55, z], [x, y + 0.81, z], 0.089, 0.082, dark)
+          b.rod([x, y + 0.64, z], [x, y + 0.72, z], 0.089, 0.09, gold)
+          if (i > 0)
+            b.rod([x - 0.654, floor(x - 0.654, z) + 0.58, z], [x, y + 0.58, z], 0.079, 0.079, timber)
+        }
       }
     }
   }

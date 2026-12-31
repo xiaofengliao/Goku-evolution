@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { falls, height, lip, rise, river, seed, width } from './map'
+import { basins, falls, height, lip, rise, river, seed, width, water } from './map'
 
 function strip(steps: number, cols: number, location: (t: number, u: number) => number[]) {
   const g = new T.BufferGeometry(),
@@ -53,8 +53,8 @@ export function creek(scene: T.Scene) {
     scene.add(mesh)
   }
   for (const upper of [true, false]) {
-    const g = strip(256, 28, (t, u) => {
-      const z = upper ? -36 + t * 30.18 : lip + t * 42,
+    const g = strip(upper ? 1024 : 256, 28, (t, u) => {
+      const z = upper ? -145 + t * 139.18 : lip + t * 42,
         x = river(z) + (width(z) + 0.66) * (u * 2 - 1),
         y = upper ? rise : 0
       return [x, y, z, y - height(x, z)]
@@ -66,7 +66,7 @@ export function creek(scene: T.Scene) {
     float x=p.x, z=p.z-time*0.68;
     float wave=sin(z*9.0+sin(x*6.0+z*1.2)*1.6)+sin(18.0*z-4.0*x+time*2.0)+sin(3.0*z+9.0*x);
     float blue=smoothstep(.0,.86,d+wave*.035);
-    float ford=1.-smoothstep(.4,1.25,abs(p.z-1.4));
+    float ford=1.-smoothstep(.4,1.25,min(abs(p.z-1.4),min(abs(p.z+55.),abs(p.z+107.))));
     vec3 col=mix(vec3(.24,.89,.74),vec3(.007,.26,.57),blue);
     float glint=smoothstep(2.49,2.81,wave);
     float foam=1.-smoothstep(.025,.068,d+wave*.024);
@@ -78,6 +78,32 @@ export function creek(scene: T.Scene) {
   `,
     )
   }
+  // Sunlit shallows and foam at the shoreline. The ocean sits just below
+  // the river mouth, and the high lakes sit at the headwater level.
+  function pool(cx: number, cz: number, w: number, h: number, y: number) {
+    const g = strip(Math.ceil(h * 4), Math.ceil(w * 4), (t, u) => {
+      const x = cx + (u * 2 - 1) * w,
+        z = cz + (t * 2 - 1) * h
+      return [x, y, z, Math.max(-1, Math.min(2, y - height(x, z)))]
+    })
+    waterMesh(
+      g,
+      `
+      float ripples = sin(5.0*p.z + time*1.3 + sin(2.3*p.x+p.z)) + .7*sin(p.x*3.7-time*1.24+sin(p.z*3.2));
+      float d=uvd.x+.047*ripples;
+      vec3 col = mix(vec3(.33,.89,.78), vec3(.025,.39,.74),smoothstep(.0,1.45,d));
+      float surf = (1.-smoothstep(.01,.09,abs(d-.11+.072*sin(time*1.8+p.x))));
+      float sparkle = smoothstep(1.57,1.7,ripples);
+      col=mix(col,vec3(.98,1.,.99),surf*.89+sparkle*.56);
+      gl_FragColor=vec4(col,.74+smoothstep(.15,.9,d)*.21+surf*.2);
+    `,
+    )
+  }
+  for (let x = -128; x <= 128; x += 32)
+    for (let z = -175; z <= 49; z += 32) {
+      if (Math.abs(x) >= 96 || z <= -143 || z >= 17) pool(x, z, 16, 16, -0.045)
+    }
+  for (const [x, z, w, h] of basins) if (z < -13) pool(x, z, w + 3, h + 3, rise - 0.012)
   const curtain = strip(48, 44, (t, u) => {
     const z = lip - 0.47 + t * 1.82
     return [
@@ -120,7 +146,7 @@ export function creek(scene: T.Scene) {
   let k = 0
   function splash(t: number, x: number, z: number) {
     const ring = rings[k++ % rings.length]
-    ring.position.set(x, 0.026, z)
+    ring.position.set(x, water(z) + 0.026, z)
     ring.userData.start = t
   }
   function update(t: number) {

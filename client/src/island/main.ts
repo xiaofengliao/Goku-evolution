@@ -1,9 +1,10 @@
 import * as T from 'three'
-import { clamp, floor, immersed, limits, region, spawn, type Point } from './map'
+import { clamp, floor, immersed, limits, midZ, region, spawn, type Point } from './map'
 import { Navigation } from './navigation'
 import { terrain } from './ground'
 import { woodland } from './nature'
 import { landmarks } from './landmarks'
+import { monuments } from './monuments'
 import { butterflies } from './wildlife'
 import { creek } from './stream'
 import { Walker } from './walker'
@@ -19,10 +20,12 @@ function start() {
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
   const hero = new Walker()
-  const ground = terrain(hero.root.position)
+  const landscape = terrain(hero.root.position)
+  const ground = landscape.group
   scene.add(ground)
   const breeze = woodland(scene)
   landmarks(scene)
+  const rotateMill = monuments(scene)
   const flow = creek(scene)
   const flutter = butterflies(scene)
   scene.add(hero.root)
@@ -78,14 +81,29 @@ function start() {
     taps.clear()
     route = nav.route(pos, target)
     const end = route[route.length - 1]
-    if (Math.abs(target.x) > limits.x || Math.abs(target.z) > limits.z)
+    if (Math.abs(target.x) > limits.x || Math.abs(target.z - midZ) > limits.z)
       notify('目的地在区域外，前往最近的边界')
     else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74) notify('前往最近可站立的位置')
     marker.position.set(end.x, Math.max(0, floor(end.x, end.z)) + 0.08, end.z)
   }
-  const map = radar(byId('map') as HTMLCanvasElement, go)
+  const map = radar(byId('map') as HTMLCanvasElement, pos, nav, go, (destination) => {
+    route = []
+    Object.assign(pos, destination)
+    zoom = 0.87
+    camera.zoom = zoom
+    camera.updateProjectionMatrix()
+    hero.reset()
+    pace.stop()
+    renderer.shadowMap.needsUpdate = true
+  })
+  function openMap() {
+    keys.clear()
+    taps.clear()
+    map.open(route)
+  }
+  byId('openMap').onclick = openMap
   function focus(value: number) {
-    zoom = clamp(value, 1, 2.24)
+    zoom = clamp(value, 0.84, 2.24)
   }
   function home() {
     route = []
@@ -106,6 +124,12 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.code === 'KeyM' && !e.repeat) {
+      if (map.dialog.open) map.dialog.close()
+      else openMap()
+      return
+    }
+    if (map.dialog.open) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.code === 'KeyH' && !e.repeat) hide()
     if (e.code === 'KeyR') home()
@@ -226,6 +250,10 @@ function start() {
   function frame(now: number) {
     const dt = clamp((now - then) * 0.001, 0, 0.09)
     then = now
+    if (map.dialog.open) {
+      requestAnimationFrame(frame)
+      return
+    }
     const x = pos.x,
       z = pos.z
     // Keep step events and changes of heading even on a slow render frame.
@@ -235,6 +263,7 @@ function start() {
       advance(dt / ticks)
     }
     taps.clear()
+    landscape.update(pos)
     const y = hero.root.position.y + 1.19
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
@@ -256,8 +285,9 @@ function start() {
     }
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
     flutter(time)
+    rotateMill(time)
     breeze.value = time
-    map(pos, hero.root.rotation.y, route)
+    map.draw(hero.root.rotation.y, route)
     renderer.render(scene, camera)
     requestAnimationFrame(frame)
   }

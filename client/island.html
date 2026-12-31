@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#133b37" />
     <link rel="icon" href="/goku.png" />
-    <title>龟仙岛 · 溪畔漫游</title>
+    <title>龟仙岛 · 全岛漫游</title>
   </head>
   <body style="margin: 0; background: #143e39">
     <canvas id="island" aria-label="龟仙岛三维漫游，点击地面或用方向键移动"></canvas>
@@ -19,6 +19,10 @@
       </div>
       <button id="chart" aria-label="点击小地图前往目的地" title="点击小地图前往目的地">
         <canvas id="map" width="320" height="320"></canvas>
+      </button>
+      <button id="openMap" title="打开全岛地图 (M)">
+        <svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22" /></svg
+        >全岛地图
       </button>
       <nav>
         <button id="near" aria-label="拉近" title="拉近 (+)">
@@ -36,6 +40,21 @@
       </nav>
       <div id="hint">点击地面或小地图寻路　·　WASD 移动　·　滚轮缩放</div>
     </main>
+    <dialog id="atlas" aria-labelledby="mapTitle">
+      <header>
+        <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
+        <button id="closeMap" aria-label="关闭地图">
+          <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
+        </button>
+      </header>
+      <canvas id="atlasMap" width="1536" height="1224" aria-label="点击地图或地名规划路线"></canvas>
+      <footer>
+        <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
+        <div id="travel" hidden>
+          <button id="inspect">看景直达</button><button id="depart">步行前往</button>
+        </div>
+      </footer>
+    </dialog>
     <div id="loading">正在绘制龟仙岛…</div>
     <script type="module" src="/src/island/main.ts"></script>
   </body>

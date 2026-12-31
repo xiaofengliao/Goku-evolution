@@ -58,6 +58,7 @@ export class Walker {
     }
     let shade = 0
     for (const t of trees) {
+      if (Math.abs(p.x - t.x) > 5 || Math.abs(p.z - t.z) > 4) continue
       const distance = hypot(p.x - t.x - 1.23 * t.size, p.z - t.z + 0.56 * t.size)
       shade = max(shade, 1 - T.MathUtils.smoothstep(distance, t.size, 2.48 * t.size))
     }
