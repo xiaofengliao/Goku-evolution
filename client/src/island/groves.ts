@@ -5,14 +5,13 @@ import { sizes } from './scale.ts'
 // reuse existing clearings before planting new saplings.
 export function thinCherries(trees: Tree[]) {
   const blossom = trees.filter((t) => t.variety === 4)
-  let extras = 0
+  let extras = Math.round(blossom.filter((t) => t.size < 0.5).length / 2)
   for (const [i, size] of sizes.slice(3).entries()) {
     const big = blossom.filter((t) => t.size === size)
     const small = sizes[i]
     const remove = Math.round(big.length / 3)
-    const add = Math.round(blossom.filter((t) => t.size === small).length / 2)
     for (let j = 0; j < remove; j++) big[Math.floor(((j + 0.5) * big.length) / remove)].size = small
-    extras += add - remove
+    extras -= remove
   }
   return extras
 }

@@ -6,9 +6,9 @@ import { floor, type Point } from './map'
 export const encounters: [number, number, number, number][] = [
   // Species, map position, heading. Keep the crossing and doorstep clear.
   [0, 7, 2.8, -0.53],
-  [1, -6.5, 2.6, 0.6],
+  [1, -5.5, 1.22, 0.6],
   [2, -10, -11, 0.45],
-  [3, 0, 8, 0.4],
+  [3, 3.48, 6.03, 0.4],
   [4, 7, 12, -0.46],
 ]
 
@@ -111,7 +111,9 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight
       if (!w || !h) return
-      renderer.setSize(w, h, false)
+      const ratio = renderer.getPixelRatio()
+      if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
+        renderer.setSize(w, h, false)
       model.animate(t)
       model.root.rotation.y = yaw
       const v = Math.max(
