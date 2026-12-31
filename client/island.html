@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#133b37" />
+    <link rel="icon" href="/goku.png" />
+    <title>龟仙岛 · 溪畔漫游</title>
+  </head>
+  <body style="margin: 0; background: #143e39">
+    <canvas id="island" aria-label="龟仙岛三维漫游，点击地面或用方向键移动"></canvas>
+    <main id="overlay">
+      <div class="nameplate">
+        <img src="/goku.png" alt="悟空" />
+        <div><span>龟 仙 岛</span><strong id="region">溪畔小径</strong></div>
+      </div>
+      <button id="chart" aria-label="点击小地图前往目的地" title="点击小地图前往目的地">
+        <canvas id="map" width="320" height="320"></canvas>
+      </button>
+      <nav>
+        <button id="near" aria-label="拉近" title="拉近 (+)">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+        <button id="far" aria-label="拉远" title="拉远 (−)">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="home" aria-label="返回起点" title="返回起点 (R)">
+          <svg viewBox="0 0 24 24"><path d="M3 10L12 3L21 10M6 9V21H10V14H14V21H18V9" /></svg>
+        </button>
+        <button id="hide" aria-label="隐藏界面" title="隐藏界面 (H)">
+          <svg viewBox="0 0 24 24"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15" /></svg>
+        </button>
+      </nav>
+      <div id="hint">点击地面或小地图寻路　·　WASD 移动　·　滚轮缩放</div>
+    </main>
+    <div id="loading">正在绘制龟仙岛…</div>
+    <script type="module" src="/src/island/main.ts"></script>
+  </body>
+</html>

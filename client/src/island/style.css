@@ -1,0 +1,198 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  color: #fff9dd;
+  font-family: system-ui, 'Microsoft YaHei', sans-serif;
+  user-select: none;
+  overflow: hidden;
+  touch-action: none;
+}
+button {
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+#island,
+#overlay,
+#loading {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#island {
+  touch-action: none;
+  cursor: crosshair;
+}
+#overlay {
+  pointer-events: none;
+  --pad: clamp(14px, 2.2vw, 32px);
+  filter: drop-shadow(0 2px 4px #17231faf);
+}
+#overlay button {
+  pointer-events: auto;
+}
+.nameplate {
+  position: absolute;
+  top: var(--pad);
+  left: var(--pad);
+  display: flex;
+  align-items: center;
+  background: linear-gradient(100deg, #132f30f5, #142c2cd1 68%, transparent);
+  padding-right: 42px;
+  border-radius: 34px 0 0 34px;
+  height: 60px;
+}
+.nameplate img {
+  background: #eebd5c;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid #ffda80;
+  width: 66px;
+  height: 66px;
+  box-shadow: 0 0 0 3px #172e2a;
+}
+.nameplate div {
+  padding: 0 12px;
+  display: grid;
+  line-height: 1.24;
+}
+.nameplate span {
+  color: #ffce77;
+  font-size: 12px;
+  font-weight: 750;
+}
+strong {
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+#chart {
+  position: absolute;
+  top: var(--pad);
+  right: var(--pad);
+  border-radius: 50%;
+  border: 3px solid #f7d783;
+  box-shadow:
+    0 0 0 3px #172e2a,
+    inset 0 0 0 1px #2f4431;
+  background: #173e38;
+  overflow: hidden;
+  width: clamp(105px, 12vw, 166px);
+  cursor: crosshair;
+}
+#map {
+  width: 100%;
+  display: block;
+}
+nav {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  bottom: var(--pad);
+  right: var(--pad);
+}
+nav button,
+#hint {
+  background: #122e2bd9;
+  border-radius: 24px;
+  border: 1px solid #fff0c04d;
+}
+nav button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+}
+nav button:hover {
+  color: #ffcd6b;
+  background: #13322e;
+}
+nav button:active {
+  transform: scale(0.94);
+}
+svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#hint {
+  position: absolute;
+  bottom: var(--pad);
+  left: var(--pad);
+  font-weight: 550;
+  padding: 10px 20px;
+  font-size: 14px;
+  transition: opacity 0.45s;
+}
+.hidden .nameplate,
+.hidden #chart,
+.hidden #hint,
+.hidden nav button:not(#hide) {
+  display: none;
+}
+.hidden #hide {
+  opacity: 0;
+}
+.hidden #hide:is(:focus-visible, :hover) {
+  opacity: 1;
+}
+#loading {
+  display: grid;
+  place-items: center;
+  background: #133533;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  padding: 22px;
+}
+@media (max-width: 780px), (max-height: 520px) {
+  .nameplate {
+    height: 44px;
+    padding-right: 14px;
+  }
+  .nameplate img {
+    width: 48px;
+    height: 48px;
+  }
+  .nameplate div {
+    padding-left: 9px;
+  }
+  .nameplate span {
+    font-size: 10px;
+  }
+  strong {
+    font-size: 15px;
+  }
+  #chart {
+    width: 94px;
+  }
+  nav button {
+    width: 37px;
+    height: 37px;
+  }
+  #hint {
+    font-size: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 65px;
+    white-space: nowrap;
+    padding: 7px 12px;
+  }
+}
+@media (pointer: coarse) {
+  .hidden #hide {
+    opacity: 0.45;
+  }
+}

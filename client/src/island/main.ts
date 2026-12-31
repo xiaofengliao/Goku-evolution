@@ -1,0 +1,237 @@
+import * as T from 'three'
+import { clamp, floor, immersed, limits, region, spawn, type Point } from './map'
+import { Navigation } from './navigation'
+import { terrain } from './ground'
+import { woodland } from './nature'
+import { landmarks } from './landmarks'
+import { butterflies } from './wildlife'
+import { creek } from './stream'
+import { Walker } from './walker'
+import { radar } from './radar'
+import './style.css'
+
+const byId = (id: string) => document.getElementById(id)!
+const canvas = byId('island') as HTMLCanvasElement
+function start() {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  const scene = new T.Scene()
+  const hero = new Walker()
+  const ground = terrain(hero.root.position)
+  scene.add(ground)
+  const breeze = woodland(scene)
+  landmarks(scene)
+  const flow = creek(scene)
+  const flutter = butterflies(scene)
+  scene.add(hero.root)
+  renderer.shadowMap.autoUpdate = false
+  const sun = new T.DirectionalLight(0xffefcb, 2.12)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -18, right: 18, bottom: -18, top: 18, near: 0.2, far: 70 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = 0.017
+  sun.shadow.bias = -0.00019
+  scene.add(sun, sun.target, new T.HemisphereLight(0xfff9ff, 0xb9bdf4, 1.65))
+  const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 85)
+  const pitch = T.MathUtils.degToRad(46)
+  const nav = new Navigation()
+  const pos = { ...spawn }
+  let route: Point[] = [],
+    zoom = 1,
+    time = 0
+  const keys = new Set<string>()
+  const hint = byId('hint')
+  let expires = 8
+  if (matchMedia('(pointer:coarse)').matches) hint.textContent = '轻触地面或小地图前往　·　双指缩放'
+  function notify(text: string) {
+    expires = time + 2.5
+    hint.textContent = text
+    hint.style.opacity = '1'
+  }
+  function resize() {
+    const ratio = innerWidth / innerHeight
+    const width = clamp(13.5 * ratio, 10, 25)
+    const h = Math.min(width / ratio, 17, 27 / ratio)
+    camera.top = h * 0.58
+    camera.bottom = -h * 0.42
+    camera.right = (h * ratio) / 2
+    camera.left = -camera.right
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.sqrt(2400000 / (innerWidth * innerHeight))))
+    renderer.setSize(innerWidth, innerHeight, false)
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  const marker = new T.Mesh(
+    new T.RingGeometry(0.26, 0.33, 36).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0xfff2a6, transparent: true, opacity: 0.95, depthTest: false }),
+  )
+  marker.renderOrder = 5
+  scene.add(marker)
+  function go(target: Point) {
+    route = nav.route(pos, target)
+    const end = route[route.length - 1]
+    if (Math.abs(target.x) > limits.x || Math.abs(target.z) > limits.z)
+      notify('目的地在区域外，前往最近的边界')
+    else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74) notify('前往最近可站立的位置')
+    marker.position.set(end.x, Math.max(0, floor(end.x, end.z)) + 0.08, end.z)
+  }
+  const map = radar(byId('map') as HTMLCanvasElement, go)
+  function focus(value: number) {
+    zoom = clamp(value, 1, 2.24)
+  }
+  function home() {
+    route = []
+    Object.assign(pos, spawn)
+    zoom = 1
+    keys.clear()
+    hero.reset()
+    renderer.shadowMap.needsUpdate = true
+  }
+  function hide() {
+    byId('overlay').classList.toggle('hidden')
+  }
+  byId('near').onclick = () => focus(zoom * 1.22)
+  byId('far').onclick = () => focus(zoom / 1.22)
+  byId('home').onclick = home
+  byId('hide').onclick = hide
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.code.startsWith('Arrow')) e.preventDefault()
+    if (e.code === 'KeyH' && !e.repeat) hide()
+    if (e.code === 'KeyR') home()
+    if (e.code === 'Escape') route = []
+    if (e.key === '+' || e.key === '=') focus(zoom * 1.16)
+    if (e.key === '-') focus(zoom / 1.16)
+    keys.add(e.code)
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    focus(zoom * Math.exp(-e.deltaY * 0.0013))
+  }
+  const pointers = new Map<number, T.Vector2>()
+  let pinch = 0,
+    dragged = false
+  const spacing = () => {
+    const [a, b] = pointers.values()
+    return a.distanceTo(b)
+  }
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
+    dragged = pointers.size > 1
+    if (dragged) pinch = spacing()
+  }
+  canvas.onpointermove = (e) => {
+    if (!pointers.has(e.pointerId)) return
+    pointers.get(e.pointerId)!.set(e.clientX, e.clientY)
+    if (pointers.size === 2) {
+      const d = spacing()
+      if (pinch > 0) focus((zoom * d) / pinch)
+      pinch = d
+    }
+  }
+  canvas.onpointercancel = (e) => {
+    pointers.delete(e.pointerId)
+  }
+  canvas.onpointerup = (e) => {
+    if (!pointers.delete(e.pointerId) || dragged) return
+    const cast = new T.Raycaster()
+    cast.setFromCamera(
+      new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight),
+      camera,
+    )
+    const hit = cast.intersectObject(ground, true)[0]
+    if (hit) go(hit.point)
+  }
+  window.addEventListener('blur', () => {
+    keys.clear()
+    pointers.clear()
+  })
+  const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
+  function advance(dt: number) {
+    const dx = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
+    const dz = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
+    const n = Math.hypot(dx, dz)
+    if (n && route.length) route = []
+    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 4
+    let travel = dt * speed * (immersed(pos.x, pos.z) > 0.06 ? 0.69 : 1)
+    while (travel > 1e-6) {
+      const d = Math.min(0.064, travel)
+      travel -= d
+      if (n) {
+        const x = pos.x + (dx * d) / n,
+          z = pos.z + (dz * d) / n
+        if (nav.valid(x, z)) {
+          pos.x = x
+          pos.z = z
+        } else if (nav.valid(x, pos.z)) pos.x = x
+        else if (nav.valid(pos.x, z)) pos.z = z
+      } else if (route.length) {
+        const target = route[0],
+          a = target.x - pos.x,
+          b = target.z - pos.z,
+          l = Math.hypot(a, b)
+        if (l <= d) {
+          Object.assign(pos, target)
+          route.shift()
+          travel += d - l
+        } else {
+          pos.x += (a * d) / l
+          pos.z += (b * d) / l
+        }
+      } else break
+    }
+  }
+  let settle = 0,
+    then = performance.now(),
+    label = ''
+  function frame(now: number) {
+    const dt = clamp((now - then) * 0.001, 0, 0.09)
+    then = now
+    time += dt
+    const x = pos.x,
+      z = pos.z
+    advance(dt)
+    hero.update(pos, pos.x - x, pos.z - z, dt, time)
+    const y = hero.root.position.y + 1.19
+    camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
+    camera.lookAt(pos.x, y, pos.z)
+    camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
+    camera.updateProjectionMatrix()
+    if (x !== pos.x || z !== pos.z) settle = time + 0.25
+    if (time <= settle) renderer.shadowMap.needsUpdate = true
+    const sx = Math.round(pos.x),
+      sz = Math.round(pos.z)
+    sun.position.set(sx - 15, 24, sz + 6)
+    sun.target.position.set(sx, 0, sz)
+    marker.visible = route.length > 0
+    marker.scale.setScalar(1 + 0.17 * Math.sin(7 * time))
+    flow(time, pos.x, pos.z, immersed(pos.x, pos.z) > 0.04, x !== pos.x || z !== pos.z)
+    const current = region(pos.x, pos.z)
+    if (label !== current) {
+      label = current
+      byId('region').textContent = current
+    }
+    if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
+    flutter(time)
+    breeze.value = time
+    map(pos, hero.root.rotation.y, route)
+    renderer.render(scene, camera)
+    requestAnimationFrame(frame)
+  }
+  frame(then)
+  byId('loading').remove()
+}
+requestAnimationFrame(() => {
+  try {
+    start()
+  } catch (e) {
+    byId('loading').textContent = '无法启动场景，请使用支持 WebGL 2 且开启硬件加速的浏览器。'
+    throw e
+  }
+})
