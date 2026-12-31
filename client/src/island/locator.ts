@@ -1,3 +1,4 @@
+import { heroScale } from './scale'
 import * as T from 'three'
 
 // Use the opaque scene's depth buffer to show the arrow only where scenery
@@ -32,8 +33,8 @@ export function playerLocator(scene: T.Scene) {
     if (!visible) return
     // Move the depth test toward the eye, clear of the player's own head and arms.
     arrow.position.copy(feet)
-    arrow.position.y += 1.94
-    arrow.position.addScaledVector(camera.getWorldDirection(direction), -1.2)
+    arrow.position.y += 1.94 * heroScale
+    arrow.position.addScaledVector(camera.getWorldDirection(direction), -1.2 * heroScale)
     arrow.scale.setScalar((26 * (camera.top - camera.bottom)) / (camera.zoom * innerHeight))
   }
 }

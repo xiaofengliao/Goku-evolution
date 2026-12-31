@@ -1,3 +1,5 @@
+import { landmarkScale, sizeBag } from './scale.ts'
+
 // One world unit is one logical tile. Z increases toward the bottom of the map.
 export interface Point {
   x: number
@@ -45,12 +47,17 @@ export function lake(x: number, z: number) {
   return d >= 10 ? 10 : d + 0.63 * sin(0.62 * x + 0.32 * z) + 0.42 * cos(z * 0.8 - 0.13 * x)
 }
 // Positive on land. Round the headlands and carve bays into the coast.
-export function coast(x: number, z: number) {
+function coastDistance(x: number, z: number) {
   const u = abs(x) - 91,
     v = abs(z - midZ) - 66
-  const edge = 26 - min(max(u, v), 0) - Math.sqrt(max(0, u) ** 2 + max(0, v) ** 2)
+  return 26 - min(max(u, v), 0) - Math.sqrt(max(0, u) ** 2 + max(0, v) ** 2)
+}
+export function coast(x: number, z: number) {
   return (
-    edge + 1.8 * sin(0.14 * x + z * 0.21) + 1.16 * cos(0.32 * z - 0.23 * x) + 0.6 * sin(x * 0.4 + z * 0.57)
+    coastDistance(x, z) +
+    1.8 * sin(0.14 * x + z * 0.21) +
+    1.16 * cos(0.32 * z - 0.23 * x) +
+    0.6 * sin(x * 0.4 + z * 0.57)
   )
 }
 export const house = { x: 9.3, z: -2.6 }
@@ -58,7 +65,7 @@ export const stairsX = -8
 export const falls = -2
 export const lip = -6
 export const bridge = 11
-export const rise = 3.25
+export const rise = 2.1
 const { abs, sin, cos, hypot, max, min } = Math
 export const clamp = (n: number, lo: number, hi: number) => max(lo, min(n, hi))
 export function smooth(a: number, b: number, n: number) {
@@ -102,48 +109,58 @@ export function plaza(x: number, z: number) {
   return i === 7 ? 100 : Math.max(abs(x - site.x), abs(z - site.z + 2))
 }
 export function height(x: number, z: number) {
-  const slope = smooth(12, 20, abs(x))
-  const crest = smooth(-5.15 + slope * 6, -6.35 - slope * 4, z)
+  // Keep a cliff at the waterfall but ease the walkable flanks over a
+  // broader ramp. Level meadows separate the low, scattered knolls.
+  const slope = smooth(9.5, 15, abs(x))
+  const crest = smooth(-5.15 + slope * 6, -6.35 - slope * 6, z)
   const stairs = 1 - smooth(1.27, 2.43, abs(x - stairsX))
   const hill = rise * (crest * (1 - stairs) + steps(z) * stairs)
   const rolling =
-    (0.31 * sin(0.44 * x + 0.14 * z) * cos(0.5 * z) + 0.47 * sin(0.17 * z - 0.2 * x) + 0.26) *
+    0.32 *
+    smooth(0.18, 1.18, 0.7 * sin(0.32 * x + 0.14 * z) * cos(0.32 * z) + 0.65 * sin(0.17 * z - 0.2 * x)) *
     smooth(10, 17, abs(x) + 0.38 * abs(z))
   const d = bank(x, z)
   const shallows = ford(z)
   const pool = smooth(-0.7, -2.8, z) * smooth(-6.2, -5.1, z)
   const bed = -0.72 + 0.49 * shallows - 0.7 * pool + 0.17 * smooth(-12, -6, z) * (1 - shallows)
-  const beach = smooth(-0.56, 0.72, d)
+  const beach = smooth(-0.85, 0.94, d)
   const outer = smooth(19, 33, max(abs(x), abs(z)))
   const broad = 0.79 * sin(0.119 * x + 0.056 * z) * cos(z * 0.097) + 0.55 * cos(0.23 * z - 0.17 * x)
-  const hills = smooth(3, 15, d) * outer * (1.61 + broad + 0.33 * rolling)
-  const terrain =
-    hill +
-    (0.18 + rolling * (1 - 0.76 * outer) + 0.047 * sin(2 * x + 0.37 * z) * cos(z * 1.8)) * beach +
-    bed * (1 - beach)
+  // Leave level ground between the riverbank and scattered low hills.
+  const hills = smooth(1.8, 11, d) * outer * (0.3 + 0.46 * smooth(0.31, 1.34, broad))
+  const terrain = hill + (0.19 + rolling * (1 - outer)) * beach + bed * (1 - beach)
   let y = terrain + hills
   if (outer > 0) {
     const rim = lake(x, z)
     const level = z < -13 ? rise : 0
-    if (rim < 6) y += smooth(6, 3, rim) * min(0, level + smooth(-2, 6, rim) * 4.45 - 0.85 - y)
+    if (rim < 6) y += smooth(6, 2, rim) * min(0, level + 0.025 + max(-0.9, 0.145 * rim) - y)
     const edge = coast(x, z)
-    if (edge < 10) y = min(y, -1.9 + smooth(-4, 10, edge) * 9)
+    // A broad beach rises from sea level to the upland plateau. Keep
+    // enough height at the headwaters so the upper river stays contained.
+    if (edge < 21) {
+      // Keep the coves at the tideline, easing their ripples out inland.
+      const inland = edge + smooth(0, 12, edge) * (coastDistance(x, z) - edge)
+      const beachHeight = 0.02 + 0.14 * min(0, edge) + 3.08 * smooth(-1, 17, inland)
+      const headwaters = smooth(17, 11, abs(x)) * smooth(-125, -134, z) * smooth(-148, -145, z)
+      const lakeside = level > 0 ? smooth(8, 1, rim) * smooth(0, 8, edge) : 0
+      y = min(y, beachHeight + max(headwaters, lakeside) * max(0, rise + 0.2 - beachHeight))
+    }
     const pad = plaza(x, z)
-    if (pad < 11) y += smooth(11, 6, pad) * (level + 1.12 - y)
+    if (pad < 11) y += smooth(11, 6, pad) * (level + 0.49 - y)
     const at = crossing(z)
     const approach = abs(x - river(at))
     if (at < 0 && abs(z - at) < 2.3 && approach > 2.4) {
       const weight = smooth(2.4, 3.55, approach) * smooth(6, 4, approach) * smooth(2.3, 1.12, abs(z - at))
-      y += (rise + 0.32 - y) * weight
+      y += (rise + 0.21 - y) * weight
     }
   }
-  const foundation = smooth(4.6, 3.1, max(abs(x - house.x), abs(z - house.z)))
+  const foundation = smooth(4.6, 3.1, max(abs(x - house.x) * 0.77, abs(z - house.z)))
   return y * (1 - foundation) + 0.19 * foundation
 }
 export function floor(x: number, z: number) {
   if (inBridge(x, z)) {
     const at = crossing(z)
-    return water(at) + 0.32 + 0.36 * cos((x - river(at)) * 0.41)
+    return water(at) + 0.21 + 0.22 * cos((x - river(at)) * 0.41)
   }
   if (abs(x - stairsX) < 1.36 && steps(z) > 0 && steps(z) < 1)
     return 0.23 + ((Math.floor(steps(z) * 18) + 1) * rise) / 18
@@ -153,7 +170,7 @@ export function water(z: number) {
   return z <= lip ? rise : 0
 }
 export function immersed(x: number, z: number) {
-  if ((abs(x) < 12 && bank(x, z) < 0.9) || (z < -13 && lake(x, z) < 3 && coast(x, z) > 6))
+  if ((abs(x) < 12 && bank(x, z) < 0.9) || (z < -13 && lake(x, z) < 0.5))
     return max(0, water(z) - floor(x, z))
   return max(0, -floor(x, z))
 }
@@ -224,6 +241,7 @@ export interface Rock extends Point {
   rx: number
   rz: number
   h: number
+  spire?: boolean
 }
 export const trees: Tree[] = []
 export const stones: Rock[] = []
@@ -234,7 +252,11 @@ export const fences = [
   { x: 12, z: 8.5, length: 4 },
   { x: 15.9, z: 8.5, length: 3.8 },
   { x: -12.6, z: 13, length: 3.8 },
-]
+].map(({ x, z, length }, i) => ({
+  x: i < 2 ? house.x + (x - house.x) * landmarkScale : x,
+  z: i < 2 ? house.z + (z - house.z) * landmarkScale : z,
+  length: length * landmarkScale,
+}))
 function landscape() {
   const r = seed(42)
   const add = (x: number, z: number, size: number) =>
@@ -247,7 +269,7 @@ function landscape() {
     [14, -3, 1.13],
     [4.55, -3.75, 0.8],
     [-10.8, -3, 1.12],
-    [1.6, -5.4, 0.7],
+    [2.35, -3.58, 0.7],
     [-4.8, -10, 1.08],
     [-14.4, 6.4, 1.3],
     [10.2, 12.9, 0.94],
@@ -312,17 +334,17 @@ function districtProps() {
     if (i === 3 || i === 2 || i === 4) {
       for (const sign of [-1, 1])
         buildings.push({
-          x: x + sign * (i === 4 ? 4.5 : 3),
-          z: z - 3,
-          w: i === 2 ? 1.45 : 0.65,
-          d: i === 2 ? 1.48 : 0.68,
+          x: x + sign * (i === 4 ? 4.5 : 3) * landmarkScale,
+          z: z - 4 + landmarkScale,
+          w: (i === 2 ? 1.45 : 0.65) * landmarkScale,
+          d: (i === 2 ? 1.48 : 0.68) * landmarkScale,
         })
     } else
       buildings.push({
         x,
         z: z - 4,
-        w: i === 8 ? 3.5 : i === 1 ? 3 : 2.25,
-        d: i === 8 ? 3.3 : i === 1 ? 2.85 : 2.2,
+        w: (i === 8 ? 3.5 : i === 1 ? 3 : 2.25) * landmarkScale,
+        d: (i === 8 ? 3.3 : i === 1 ? 2.85 : 2.2) * landmarkScale,
       })
   }
   // Keep the original hand-planted grove. Beyond it, use a jittered lattice
@@ -351,6 +373,7 @@ function districtProps() {
             z,
             rx,
             rz: rx * (0.76 + 0.24 * r()),
+            spire: pillar,
             h: pillar ? 3.7 + r() * 5.1 : rx * (0.55 + 0.71 * r()),
           })
       } else if (r() < density * (i === 2 ? 0.15 : i === 5 ? 0.56 : 1.19)) {
@@ -373,3 +396,19 @@ function districtProps() {
     }
 }
 districtProps()
+
+// Keep placement and spacing deterministic, then assign final sizes before
+// rendering, collision rasterization and the terrain's baked contact shadows.
+function sizeLandscape() {
+  const treeSize = sizeBag(seed(47))
+  const rockSize = sizeBag(seed(89))
+  const spireSize = sizeBag(seed(90))
+  for (const tree of trees) tree.size = treeSize()
+  for (const stone of stones) {
+    const factor = stone.spire ? spireSize() : rockSize()
+    stone.rx *= factor
+    stone.rz *= factor
+    stone.h *= factor
+  }
+}
+sizeLandscape()

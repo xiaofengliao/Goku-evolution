@@ -11,6 +11,7 @@ import {
   midZ,
   sites,
   bridges,
+  rise,
   river,
   spawn,
   stairsX,
@@ -63,7 +64,7 @@ test('the staircase climbs the cliff with no large height jumps', () => {
     assert.ok(Math.abs(h - y) < 0.3)
     y = h
   }
-  assert.ok(y > 3.2)
+  assert.ok(Math.abs(y - (rise + 0.19)) < 0.02)
   assert.ok(!nav.valid(stairsX - 3, -5.4))
 })
 

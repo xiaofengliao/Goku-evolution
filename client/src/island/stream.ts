@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { basins, falls, height, lip, rise, river, seed, width, water } from './map'
+import { basins, falls, height, lake, lip, rise, river, seed, smooth, width, water } from './map'
 
 function strip(steps: number, cols: number, location: (t: number, u: number) => number[]) {
   const g = new T.BufferGeometry(),
@@ -10,9 +10,9 @@ function strip(steps: number, cols: number, location: (t: number, u: number) => 
     for (let j = 0; j <= cols; j++) {
       const u = j / cols,
         t = i / steps
-      const [x, y, z, depth] = location(t, u)
+      const [x, y, z, depth, coverage = u] = location(t, u)
       positions.push(x, y, z)
-      params.push(depth, u, t)
+      params.push(depth, coverage, t)
       const k = i * (cols + 1) + j
       if (i && j) indices.push(k - cols - 2, k - 1, k, k, k - cols - 1, k - cols - 2)
     }
@@ -74,7 +74,8 @@ export function creek(scene: T.Scene) {
     float ripple=sin(pool*16.-time*5.0+wave);
     float spray=(1.-smoothstep(.72,1.64,pool+wave*.06))*(.63+.36*ripple);
     col=mix(col,vec3(.84,1.,1.),clamp(foam+.035*wave+glint*.68+spray,0.,1.));
-    gl_FragColor=vec4(col,.61+blue*.24+foam*.17+glint*.23-ford*.28);
+    float mouth = 1.-smoothstep(24.,30.,p.z);
+    gl_FragColor=vec4(col,mouth*(.61+blue*.24+foam*.17+glint*.23-ford*.28));
   `,
     )
   }
@@ -84,7 +85,12 @@ export function creek(scene: T.Scene) {
     const g = strip(Math.ceil(h * 4), Math.ceil(w * 4), (t, u) => {
       const x = cx + (u * 2 - 1) * w,
         z = cz + (t * 2 - 1) * h
-      return [x, y, z, Math.max(-1, Math.min(2, y - height(x, z)))]
+      // Lower beaches can expose the rectangular margins of an upland
+      // lake. Confine the water to the basin and fade sea tiles in at
+      // the river mouth, clear of the shallow ford upstream.
+      const coverage =
+        y > 0 ? smooth(0.5, 0, lake(x, z)) : Math.abs(x) < 16 && z >= 0 ? smooth(19, 25, z) : 1
+      return [x, y, z, Math.max(-1, Math.min(2, y - height(x, z))), coverage]
     })
     waterMesh(
       g,
@@ -95,7 +101,7 @@ export function creek(scene: T.Scene) {
       float surf = (1.-smoothstep(.01,.09,abs(d-.11+.072*sin(time*1.8+p.x))));
       float sparkle = smoothstep(1.57,1.7,ripples);
       col=mix(col,vec3(.98,1.,.99),surf*.89+sparkle*.56);
-      gl_FragColor=vec4(col,.74+smoothstep(.15,.9,d)*.21+surf*.2);
+      gl_FragColor=vec4(col,uvd.y*(.74+smoothstep(.15,.9,d)*.21+surf*.2));
     `,
     )
   }

@@ -1,3 +1,4 @@
+import { landmarkScale } from './scale'
 import { bank, height, trail, trees, stones, house, seed, lake, coast, zone } from './map'
 
 const { sin, cos, abs, floor, min } = Math
@@ -100,7 +101,7 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
     shade(p.x, p.z, p.size * 2.65, 0.78)
     shade(p.x, p.z, p.size, 0.9)
   }
-  for (let i = -2; i <= 2; i++) shade(house.x + i, house.z, 3.7, 0.8)
+  for (let i = -2; i <= 2; i++) shade(house.x + i * landmarkScale, house.z, 3.7 * landmarkScale, 0.8)
 }
 export function elevations(x: number, z: number) {
   const heights = new Float32Array((steps + 3) ** 2)

@@ -8,6 +8,7 @@ import {
   lake,
   midZ,
   region,
+  rise,
   river,
   seed,
   sites,
@@ -20,6 +21,7 @@ import {
 } from './map'
 import { routeDistance } from './pace'
 import type { Navigation } from './navigation'
+import { landmarkScale } from './scale'
 
 // One north-up chart for both the moving compass and the full island.
 const scale = 6,
@@ -72,7 +74,7 @@ function chart() {
       else if (shore < 1 || edge < 0.76 || trail(x, z) < 0) tint = '#f4d896'
       c.fillStyle = tint
       c.fillRect(x, z, 0.51, 0.51)
-      if (land > 3 && shore > 1 && edge > 1 && height(x, z) > 5.32) {
+      if (land > 3 && shore > 1 && edge > 1 && height(x, z) > rise + 0.76) {
         c.fillStyle = '#43534322'
         c.fillRect(x, z, 0.5, 0.5)
       }
@@ -84,7 +86,7 @@ function chart() {
     c.fill()
   }
   for (const s of stones) {
-    const peak = s.h > 3
+    const peak = s.spire
     dot(s.x, s.z, s.rx, peak ? '#954528' : '#77644d')
     dot(
       s.x - 0.13,
@@ -110,10 +112,15 @@ function chart() {
     c.fillStyle = '#e4a454'
     c.fillRect(river(z) - 4, z - 0.76, 8, 1.52)
   }
+  c.save()
+  c.translate(house.x, house.z)
+  c.scale(landmarkScale, landmarkScale)
   c.fillStyle = '#fff2ce'
-  c.fillRect(house.x - 2.6, house.z - 2, 5.2, 4.7)
+  c.fillRect(-2.6, -2, 5.2, 4.7)
   c.fillStyle = '#ec5b36'
-  c.fillRect(house.x - 3.1, house.z - 2.35, 6.2, 3.7)
+  c.fillRect(-3.1, -2.35, 6.2, 3.7)
+  c.restore()
+  c.fillStyle = '#ec5b36'
   for (let i = 0; i < 7; i++) c.fillRect(stairsX - 1, -2 - 0.81 * i, 2, 0.39)
   return base
 }

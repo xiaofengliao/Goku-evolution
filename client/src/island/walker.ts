@@ -19,16 +19,26 @@ export class Walker {
       this.root.getObjectByName(n + '_' + s)!,
     ),
   )
-  private gait = new Gait()
+  private gait: Gait
+  private readonly scale: number
   private mat = (
     this.root.getObjectByName('Spine_surface') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
   ).material
+  constructor(scale = 1) {
+    this.scale = scale
+    this.root.scale.setScalar(scale)
+    this.gait = new Gait(scale)
+  }
   reset() {
-    this.gait = new Gait()
+    this.gait = new Gait(this.scale)
   }
   update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity) {
     const gait = this.gait
-    gait.update(p, dx, dz, dt, remaining, horizontalScale(p, -dx, -dz))
+    // Keep the rig and its IK dimensions in model units, including planted
+    // feet. Navigation, terrain, and splash effects use world coordinates.
+    const k = this.scale
+    const local = { x: p.x / k, z: p.z / k }
+    gait.update(local, dx / k, dz / k, dt, remaining / k, horizontalScale(p, -dx, -dz))
     const { activity: f, run, yaw } = gait
     const stride = gait.stride * f,
       breath = sin(time * 3.1)
@@ -41,7 +51,7 @@ export class Walker {
     this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.24 * stride, 0.021 * stride)
     this.head.rotation.x = 0.21 + (0.065 + 0.15 * run) * f + 0.017 * sin(time * 2.3)
     this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43) + 0.12 * stride
-    this.placeLegs(p)
+    this.placeLegs(local)
     for (const [i, [thigh, , , arm, elbow, belt]] of this.limbs.entries()) {
       const side = i ? 1 : -1,
         step = stride * side
@@ -64,7 +74,8 @@ export class Walker {
       shade = max(shade, 1 - T.MathUtils.smoothstep(distance, t.size, 2.48 * t.size))
     }
     this.mat.color.setRGB(1 - 0.37 * shade, 1 - 0.26 * shade, 1 - 0.068 * shade)
-    return gait.touchdown
+    const hit = gait.touchdown
+    return hit && { ...hit, x: hit.x * k, y: hit.y * k, z: hit.z * k }
   }
   private placeLegs(p: Point) {
     const { feet, yaw, compression, run } = this.gait
@@ -74,7 +85,8 @@ export class Walker {
     // so the knee never snaps into a locked position.
     const cosKnee = cos(0.145 + compression)
     // Limit the rise of the hips as steps get faster.
-    let pelvis = this.root.position.y + 1.115 - 0.05 * run ** 2
+    const ground = this.root.position.y / this.scale
+    let pelvis = ground + 1.115 - 0.05 * run ** 2
     // Transform the ankle targets into the hip frame before choosing pelvis height.
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
       const boot = feet[i]
@@ -91,7 +103,7 @@ export class Walker {
       pelvis = min(pelvis, y + height - thigh.position.y)
       this.targets[i].set(lateral, y - thigh.position.y, along)
     }
-    hip.y = pelvis - this.root.position.y
+    hip.y = pelvis - ground
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
       const target = this.targets[i]
       target.y -= pelvis

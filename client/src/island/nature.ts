@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { landmarkScale, sizeBag } from './scale'
 import { Batch, C, tau, type XYZ } from './batch'
 import {
   bank,
@@ -7,6 +8,7 @@ import {
   height,
   house,
   lip,
+  rise,
   river,
   seed,
   stairsX,
@@ -352,6 +354,64 @@ class Grove {
   }
 }
 
+// A flared underside, domed cap and raised cream flecks keep even the
+// smallest forest mushrooms readable from an oblique camera.
+function mushroom() {
+  const b = new Batch()
+  b.rod([0, -0.065, 0], [0, 0.31, 0], 0.094, 0.062, '#f9deab', 9)
+  b.oval(0, 0.288, 0, 0.224, 0.058, 0.224, '#edb976')
+  const cap = new T.LatheGeometry(
+    [
+      [0.018, 0.27],
+      [0.244, 0.274],
+      [0.249, 0.304],
+      [0.21, 0.394],
+      [0.14, 0.464],
+      [0.065, 0.495],
+      [0, 0.5],
+    ].map(([r, y]) => new T.Vector2(r, y)),
+    14,
+  )
+  b.add(cap, '#df4724', 0, 0, 0)
+  for (let i = 0; i < 5; i++) {
+    const a = (tau * i) / 5
+    b.oval(0.15 * sin(a), 0.443, 0.15 * cos(a), 0.038, 0.028, 0.038, '#fff2bd')
+  }
+  b.oval(-0.028, 0.492, 0.018, 0.053, 0.019, 0.049, '#fff6d5')
+  return b.finish()
+}
+
+function mushrooms(grove: Grove, mat: T.Material) {
+  const cap = mushroom(),
+    r = seed(1654),
+    size = sizeBag(seed(1655))
+  function cluster(x: number, z: number) {
+    for (let j = 0; j < 4; j++) {
+      const a = 2.4 * j + 0.52 * r(),
+        radius = 0.245 * Math.sqrt(j)
+      const u = x + radius * sin(a),
+        v = z + radius * cos(a)
+      if (
+        lake(u, v) < 0.5 ||
+        plaza(u, v) < 6 ||
+        bank(u, v) < 0.7 ||
+        trail(u, v) < 0.06 ||
+        abs(v - lip) < 1.3
+      )
+        continue
+      grove.add(cap, mat, u, v, size())
+    }
+  }
+  cluster(4.95, -2.72)
+  cluster(-6.16, 3.18)
+  for (const t of trees) {
+    if (t.variety === 7 || t.variety === 8 || t.variety === 9 || r() > 0.34) continue
+    const a = tau * r(),
+      radius = 0.68 + t.size * 0.62
+    cluster(t.x + radius * sin(a), t.z + radius * cos(a))
+  }
+}
+
 export function woodland(scene: T.Scene) {
   const grove = new Grove(),
     rand = seed(698)
@@ -400,12 +460,24 @@ export function woodland(scene: T.Scene) {
   }
   const peaks = [spire(true), spire(false)]
   for (const [i, p] of stones.entries()) {
-    if (p.h > 3.5) {
+    if (p.spire) {
       grove.add(peaks[zone(p.x, p.z) === 0 ? 0 : 1], mat, p.x, p.z, p.rx, p.h, p.rz, i)
       continue
     }
-    grove.add(rocks[i % 3], understory, p.x, p.z, p.rx, p.h, p.rz, 0, height(p.x, p.z) - 0.08)
+    grove.add(
+      rocks[i % 3],
+      understory,
+      p.x,
+      p.z,
+      p.rx,
+      p.h,
+      p.rz,
+      0,
+      height(p.x, p.z) - Math.min(0.055, p.h * 0.09),
+    )
   }
+  // Retaining rocks support the waterfall and stairs. Follow the new
+  // elevation, keeping their overlapping widths so no seams open up.
   for (let x = -14.6; x < 15; x += 1.05) {
     if (abs(x - stairsX) < 1.89 || abs(x - falls) < 1.65) continue
     grove.add(
@@ -414,7 +486,7 @@ export function woodland(scene: T.Scene) {
       x,
       lip + 0.52 * rand(),
       1 + rand() * 0.33,
-      3.65 + rand() * 0.85,
+      rise + 0.4 + rand() * 0.48,
       1.11,
       0,
       -0.42,
@@ -424,13 +496,17 @@ export function woodland(scene: T.Scene) {
     for (let j = 0; j < 6; j++) {
       const x = stairsX + side * (2.04 + 0.22 * rand()),
         z = -1.74 - j * 0.93
-      grove.add(rocks[j % 3], understory, x, z, 0.91, 1.5 + j * 0.47, 0.83, 0, -0.29)
+      grove.add(rocks[j % 3], understory, x, z, 0.91, 0.85 + ((j + 1) * rise) / 6, 0.83, 0, -0.29)
     }
   }
   const small = boulder(0.5, 8, 4),
     grass = plant(12),
     fern = plant(41, true)
   const flowers = ['#fff9ee', '#ff994e', '#ffdd37'].map((c) => bloom(C(c)))
+  const grassSize = sizeBag(seed(601)),
+    fernSize = sizeBag(seed(602))
+  const flowerSize = sizeBag(seed(603)),
+    pebbleSize = sizeBag(seed(604))
   for (let i = 0; i < 16400; i++) {
     const x = rand() * 64 - 32,
       z = rand() * 56 - 28,
@@ -439,19 +515,21 @@ export function woodland(scene: T.Scene) {
       d < -0.18 ||
       abs(z - lip) < 0.7 ||
       bank(x, z) < 0.16 ||
-      (abs(x - house.x) < 2.9 && abs(z - house.z) < 2.4) ||
+      (abs(x - house.x) < 2.9 * landmarkScale && abs(z - house.z) < 2.4 * landmarkScale) ||
       (abs(z - bridge) < 1.26 && abs(x - river(z)) < 4)
     )
       continue
     const light = sin(4 * x + z * 3) + cos(5 * z - 2.3 * x)
     if (light < -0.52) continue
-    const s = 0.11 + rand() * 0.28
-    if (i % 20 === 0) grove.add(fern, foliage, x, z, 0.42 + rand() * 0.6)
-    else grove.add(grass, foliage, x, z, s, s, s, x + z)
+    if (i % 20 === 0) grove.add(fern, foliage, x, z, 0.78 * fernSize())
+    else {
+      const s = 0.3 * grassSize()
+      grove.add(grass, foliage, x, z, s, s, s, x + z)
+    }
     if (i % 42 === 0) {
       const color = flowers[Math.floor(rand() * 3)]
       for (let j = 0; j < 9; j++) {
-        const size = 0.057 + 0.061 * rand()
+        const size = 0.105 * flowerSize()
         grove.add(color, foliage, x + rand() - 0.5, z + rand() - 0.5, size, size, size, rand() * tau)
       }
     }
@@ -461,7 +539,7 @@ export function woodland(scene: T.Scene) {
       z = rand() * 48 - 24
     const shore = abs(bank(x, z)) < 0.32
     if (!shore && abs(trail(x, z)) > 0.43) continue
-    const s = (0.05 + rand() * 0.124) * (shore ? 1.55 : 1)
+    const s = 0.135 * pebbleSize() * (shore ? 1.55 : 1)
     grove.add(small, understory, x, z, s, s * 0.46, s * 0.72, rand() * tau)
   }
   // Exposed pebbles flank the wading route. Leave the central strip clear.
@@ -469,8 +547,8 @@ export function woodland(scene: T.Scene) {
     const x = -4.59 + i * 0.405
     for (const side of [-1, 1]) {
       const z = 1.42 + side * (0.52 + 0.38 * rand())
-      const s = 0.14 + rand() * 0.19
-      grove.add(small, understory, x, z, s, 0.15 + rand() * 0.09, s * 0.78, rand(), -0.156)
+      const s = 0.27 * pebbleSize()
+      grove.add(small, understory, x, z, s, 0.86 * s, s * 0.78, rand(), Math.max(-0.54 * s, height(x, z)))
     }
   }
   // Scatter undergrowth in spatial batches. Spare the paths, snow fields,
@@ -491,22 +569,30 @@ export function woodland(scene: T.Scene) {
       biome = zone(x, z)
     if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
     if (abs(d) < 0.27 || biome === 0 || biome === 2) {
-      if (i % 5 === 0) grove.add(small, understory, x, z, 0.18, 0.1, 0.11, x, height(x, z), 16)
+      if (i % 5 === 0) {
+        const k = pebbleSize()
+        grove.add(small, understory, x, z, 0.18 * k, 0.1 * k, 0.11 * k, x, height(x, z), 16)
+      }
       if (biome !== 2 || i % 7) continue
     }
-    const size = 0.11 + rand() * 0.27
-    if (i % 22 === 0) grove.add(fern, foliage, x, z, 0.39 + rand() * 0.61, 0.56, 0.61, x, height(x, z), 16)
-    else grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
+    if (i % 22 === 0) {
+      const k = fernSize()
+      grove.add(fern, foliage, x, z, 0.72 * k, 0.56 * k, 0.61 * k, x, height(x, z), 16)
+    } else {
+      const size = 0.3 * grassSize()
+      grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
+    }
     if (i % (biome === 5 || biome === 3 ? 14 : 41) === 0) {
       const bloom = accents[biome === 3 ? 0 : biome === 5 ? 2 : 1]
       for (let j = 0; j < 6; j++) {
-        const w = 0.063 + 0.075 * rand(),
+        const w = 0.105 * flowerSize(),
           u = x + rand() - 0.5,
           v = z + rand() - 0.5
         grove.add(bloom, foliage, u, v, w, w, w, x, height(u, v), 16)
       }
     }
   }
+  mushrooms(grove, mat)
   grove.place(scene)
   return breeze
 }

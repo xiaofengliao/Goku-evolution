@@ -4,6 +4,7 @@ import { Vector3, type Mesh } from 'three'
 import { createServer } from 'vite'
 import type { Walker } from '../src/island/walker.ts'
 import type { Gait as IslandGait } from '../src/island/gait.ts'
+import { heroScale } from '../src/island/scale.ts'
 import { floor } from '../src/island/map.ts'
 
 function bootReader(avatar: Walker, ground: number) {
@@ -119,6 +120,34 @@ test('island footwork', async (t) => {
         }
       },
     )
+
+    await t.test('scaled boots plant in map coordinates and report splashes at the actual step', () => {
+      const avatar: Walker = new Avatar(heroScale)
+      const p = { x: 6.54, z: -2.6 }
+      assert.equal(avatar.root.scale.x, 2 / 3)
+      const read = bootReader(avatar, floor(p.x, p.z))
+      avatar.update(p, 0, 0, 0, 0)
+      let hits = 0
+      for (let i = 1; i <= 160; i++) {
+        const d = 4 * dt
+        p.x += d
+        const hit = avatar.update(p, d, 0, dt, i * dt)
+        avatar.root.updateMatrixWorld(true)
+        const feet = read()
+        assert.ok(feet.some((f) => Math.abs(f.clearance) < 0.01))
+        if (hit) {
+          hits++
+          assert.ok(Math.abs(hit.y - floor(hit.x, hit.z)) < 1e-6)
+          assert.ok(
+            ['L', 'R'].some((side) => {
+              const ankle = avatar.root.getObjectByName('Foot_' + side)!.getWorldPosition(new Vector3())
+              return Math.hypot(ankle.x - hit.x, ankle.z - hit.z) < 0.001
+            }),
+          )
+        }
+      }
+      assert.ok(hits >= 6 && hits <= 9)
+    })
 
     await t.test('flat-ground boot vertices stay close to the floor and contact points stay put', () => {
       // Use a level section of the foundation as a test plane without navigation.
@@ -264,62 +293,67 @@ test('island footwork', async (t) => {
       }
     })
 
-    await t.test('about-faces transfer weight without sliding or crossing either boot', () => {
-      const avatar: Walker = new Avatar()
-      const feet = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s)!)
-      const hips = avatar.root.getObjectByName('Hips')!
-      const toes = () => feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
-      function check(hz: number, sign: number, hold: number, start: number) {
-        const p = { x: 9.3 - sign * 1.5, z: -2.6 },
-          pace = new Pace()
-        avatar.reset()
-        avatar.update(p, 0, 0, 0, 0)
-        const first = Math.round(start * hz)
-        const interval = Math.round(hold * hz)
-        let prev = toes(),
-          last = first,
-          contacts = 0
-        for (let i = 0; i < first + 4 * interval; i++) {
-          const j = i - first
-          const direction = j < 0 || Math.floor(j / interval) % 2 ? sign : -sign
-          const d = pace.distance(p, direction, 0, false, Infinity, 1 / hz) * direction
-          p.x += d
-          const landed = avatar.update(p, d, 0, 1 / hz, (i + 1) / hz)
-          avatar.root.updateMatrixWorld(true)
-          const now = toes()
-          if (j >= 0) {
-            if (landed) {
-              assert.ok((i + 1 - last) / hz >= 0.045, 'two contacts too close together')
-              last = i + 1
-              contacts++
+    for (const scale of [1, heroScale])
+      await t.test(
+        `about-faces transfer weight without sliding or crossing either boot at scale ${scale}`,
+        () => {
+          const avatar: Walker = new Avatar(scale)
+          const feet = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s)!)
+          const hips = avatar.root.getObjectByName('Hips')!
+          const toes = () =>
+            feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
+          function check(hz: number, sign: number, hold: number, start: number) {
+            const p = { x: 9.3 - sign * 1.5, z: -2.6 },
+              pace = new Pace()
+            avatar.reset()
+            avatar.update(p, 0, 0, 0, 0)
+            const first = Math.round(start * hz)
+            const interval = Math.round(hold * hz)
+            let prev = toes(),
+              last = first,
+              contacts = 0
+            for (let i = 0; i < first + 4 * interval; i++) {
+              const j = i - first
+              const direction = j < 0 || Math.floor(j / interval) % 2 ? sign : -sign
+              const d = pace.distance(p, direction, 0, false, Infinity, 1 / hz) * direction
+              p.x += d
+              const landed = avatar.update(p, d, 0, 1 / hz, (i + 1) / hz)
+              avatar.root.updateMatrixWorld(true)
+              const now = toes()
+              if (j >= 0) {
+                if (landed) {
+                  assert.ok((i + 1 - last) / hz >= 0.045, 'two contacts too close together')
+                  last = i + 1
+                  contacts++
+                }
+                const right = new Vector3().setFromMatrixColumn(hips.matrixWorld, 0).normalize()
+                const ankles = feet.map((f) => new Vector3().setFromMatrixPosition(f.matrixWorld))
+                for (const pair of [ankles, now]) {
+                  assert.ok(pair[1].clone().sub(pair[0]).dot(right) > 0.12 * scale, 'feet crossed')
+                }
+                assert.ok(
+                  now.some((toe, k) => Math.abs(toe.y - 0.19) < 0.001 && toe.distanceTo(prev[k]) < 1e-5),
+                  `no fixed ground contact at ${i}, hz=${hz}, sign=${sign}, hold=${hold}, start=${start}`,
+                )
+                if ((j + 1) % interval === 0) {
+                  assert.ok(-Math.sin(avatar.root.rotation.y) * direction > 0.98, 'did not finish turning')
+                }
+              }
+              prev = now
             }
-            const right = new Vector3().setFromMatrixColumn(hips.matrixWorld, 0)
-            const ankles = feet.map((f) => new Vector3().setFromMatrixPosition(f.matrixWorld))
-            for (const pair of [ankles, now]) {
-              assert.ok(pair[1].clone().sub(pair[0]).dot(right) > 0.12, 'feet crossed')
-            }
-            assert.ok(
-              now.some((toe, k) => Math.abs(toe.y - 0.19) < 0.001 && toe.distanceTo(prev[k]) < 1e-5),
-              'no fixed ground contact',
-            )
-            if ((j + 1) % interval === 0) {
-              assert.ok(-Math.sin(avatar.root.rotation.y) * direction > 0.98, 'did not finish turning')
-            }
+            assert.ok(contacts >= 8, 'each reversal should have a weight transfer and exit step')
           }
-          prev = now
-        }
-        assert.ok(contacts >= 8, 'each reversal should have a weight transfer and exit step')
-      }
 
-      // Vary the side, gait phase and length of time each key is held.
-      for (const hz of [90, 120]) {
-        for (const sign of [-1, 1]) {
-          for (const hold of [0.25, 0.4]) {
-            for (const start of [0.53, 0.6, 0.69, 0.78]) check(hz, sign, hold, start)
+          // Vary the side, gait phase and length of time each key is held.
+          for (const hz of [90, 120]) {
+            for (const sign of [-1, 1]) {
+              for (const hold of [0.25, 0.4]) {
+                for (const start of [0.53, 0.6, 0.69, 0.78]) check(hz, sign, hold, start)
+              }
+            }
           }
-        }
-      }
-    })
+        },
+      )
 
     await t.test('rapid left/right turns unwind, including a key-up before the transfer', () => {
       const avatar: Walker = new Avatar()

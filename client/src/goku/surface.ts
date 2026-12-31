@@ -4,7 +4,8 @@ export type Point = [number, number, number]
 export type XY = [number, number]
 export type Section = [height: number, width: number, depth: number, x?: number, z?: number]
 export type Surface = (x: number, y: number, offset: number) => Point
-export type Shade = string | ((normal: T.Vector3, p: Point) => string)
+type Paint = (normal: T.Vector3, p: Point) => string
+export type Shade = string | Paint
 export const ink = '#190f21'
 export const warm = '#733335'
 export const shadow = '#d97851'
@@ -20,7 +21,7 @@ const tau = Math.PI * 2
 const colors = new Map<string, T.Color>()
 
 // Hand-picked bands keep the same ink and cel colors in the game and glTF.
-export function cel(deep: string, low: string, base: string, high: string, shine = 0.89): Shade {
+export function cel(deep: string, low: string, base: string, high: string, shine = 0.89): Paint {
   return (n) => {
     const value = -0.53 * n.x + 0.69 * n.y + 0.5 * Math.abs(n.z)
     return value < -0.27 ? deep : value < 0.18 ? low : value < shine ? base : high

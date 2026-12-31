@@ -1,3 +1,4 @@
+import { heroScale, landmarkScale } from './scale.ts'
 import {
   bank,
   buildings,
@@ -71,11 +72,12 @@ export class Navigation {
       )
         this.blocked[i] = 1
     }
-    ellipse(house.x, house.z, 2.98, 2.55, true)
+    ellipse(house.x, house.z, 2.98 * landmarkScale, 2.55 * landmarkScale, true)
     for (const b of buildings) ellipse(b.x, b.z, b.w, b.d, true)
-    for (const f of fences) ellipse(f.x, f.z, f.length / 2 + 0.27, 0.38, true)
-    for (const p of trees) ellipse(p.x, p.z, 0.41 * p.size + 0.34, 0.41 * p.size + 0.34)
-    for (const p of stones) ellipse(p.x, p.z, p.rx + 0.24, p.rz + 0.24)
+    for (const f of fences) ellipse(f.x, f.z, f.length / 2 + 0.27 * heroScale, 0.38 * landmarkScale, true)
+    for (const p of trees)
+      ellipse(p.x, p.z, 0.41 * p.size + 0.34 * heroScale, 0.41 * p.size + 0.34 * heroScale)
+    for (const p of stones) ellipse(p.x, p.z, p.rx + 0.24 * heroScale, p.rz + 0.24 * heroScale)
   }
   valid(x: number, z: number) {
     return abs(x) <= limits.x && abs(z - midZ) <= limits.z && !this.blocked[index(x, z)]

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { height } from './map'
+import { height, seed } from './map'
+import { sizeBag } from './scale'
 
 // The two lobes of each wing pivot together along the body.
 export function butterflies(scene: T.Scene) {
@@ -15,6 +16,7 @@ export function butterflies(scene: T.Scene) {
     [2, -10.2],
     [-9, -9.52],
   ]
+  const nextSize = sizeBag(seed(73))
   const bodies = mounts.map(([x, z], i) => {
     const group = new T.Group()
     const mat = new T.MeshBasicMaterial({ color: [0xffdb48, 0xfffaf2, 0xff9445][i % 3] })
@@ -32,6 +34,7 @@ export function butterflies(scene: T.Scene) {
       group.add(pivot)
       return pivot
     })
+    group.scale.setScalar(nextSize())
     scene.add(group)
     return { x, z, wings, group }
   })
@@ -40,7 +43,7 @@ export function butterflies(scene: T.Scene) {
       const a = i * 5 + time * (1.1 + 0.08 * i)
       const u = x + 0.78 * Math.cos(a),
         v = z + 0.56 * Math.sin(a)
-      group.position.set(u, 0.95 + height(u, v) + 0.31 * Math.sin(a * 2.7), v)
+      group.position.set(u, 0.64 + height(u, v) + 0.22 * Math.sin(a * 2.7), v)
       group.rotation.y = -a
       wings[0].rotation.z = -(wings[1].rotation.z = 0.4 + 0.89 * Math.cos(time * 25 + i))
     }

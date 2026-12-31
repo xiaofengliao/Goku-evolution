@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { heroScale } from './scale'
 import * as T from 'three'
 import Tiles from './tiles.worker?worker&inline'
 import { paint, elevations, span, steps, gap } from './surface'
@@ -46,7 +47,7 @@ function tile(x: number, z: number, feet: T.Vector3, ready?: Prepared) {
         '#include <begin_vertex>',
         `
      #include <begin_vertex>
-     offsets=position.xz-feet.xz;
+     offsets=(position.xz-feet.xz)/${heroScale};
     `,
       )
     shader.fragmentShader =

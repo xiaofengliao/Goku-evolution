@@ -3,7 +3,7 @@ import { clamp, floor, smooth, type Point } from './map'
 const { abs, atan2, sin, cos, hypot, PI, min, max } = Math
 const angle = (a: number, b: number) => atan2(sin(b - a), cos(b - a))
 
-// An ankle target in world space. Height refers to the sole, before toe roll.
+// An ankle target in unscaled rig units, aligned to the map axes. Height refers to the sole, before toe roll.
 interface Foot extends Point {
   y: number
   yaw: number
@@ -27,14 +27,6 @@ function pushOff(foot: Foot, behind: number): Foot {
   return { ...foot, x: foot.x - shift * sin(foot.yaw), z: foot.z - shift * cos(foot.yaw), pitch: -roll }
 }
 
-function landing(p: Point, yaw: number, side: number, ahead: number, width: number): Foot {
-  const x = p.x + side * width * cos(yaw) - ahead * sin(yaw)
-  const z = p.z - side * width * sin(yaw) - ahead * cos(yaw)
-  const h = floor(p.x, p.z)
-  // Don't sample a far bank or cliff top while predicting a future landing.
-  const y = clamp(floor(x, z), h - 0.285, h + 0.285)
-  return { x, z, y, yaw: yaw - 0.14 * side, pitch: 0 }
-}
 function swing(from: Foot, to: Foot, t: number, lift: number, roll: number): Foot {
   // Carry toe-off momentum into the swing and ease the reach before landing.
   const push = max(0, -from.pitch) * t * (1 - t) ** 2
@@ -113,12 +105,29 @@ export class Gait {
   activity = 0
   run = 0
 
+  private readonly scale: number
+  constructor(scale = 1) {
+    this.scale = scale
+  }
+
+  private ground(x: number, z: number) {
+    return floor(x * this.scale, z * this.scale) / this.scale
+  }
+  private landing(p: Point, yaw: number, side: number, ahead: number, width: number): Foot {
+    const x = p.x + side * width * cos(yaw) - ahead * sin(yaw)
+    const z = p.z - side * width * sin(yaw) - ahead * cos(yaw)
+    const h = this.ground(p.x, p.z)
+    // Don't sample a far bank or cliff top while predicting a future landing.
+    const y = clamp(this.ground(x, z), h - 0.285, h + 0.285)
+    return { x, z, y, yaw: yaw - 0.14 * side, pitch: 0 }
+  }
+
   private rest(p: Point, i: number) {
-    return landing(p, this.yaw, i * 2 - 1, 0, 0.273)
+    return this.landing(p, this.yaw, i * 2 - 1, 0, 0.273)
   }
   private start(heading: number, total: number, projection: number) {
     if (this.stopping > 0 || this.wasMoving) {
-      const air = this.feet.map((f) => f.y - floor(f.x, f.z))
+      const air = this.feet.map((f) => f.y - this.ground(f.x, f.z))
       // A tap can resume just as the leading boot finishes landing.
       this.support = abs(air[0] - air[1]) < 0.001 ? 1 - this.support : air[0] < air[1] ? 0 : 1
     } else {
@@ -143,7 +152,7 @@ export class Gait {
     }
     const blend = 1 - Math.exp(-19 * dt)
     // Time the steps by surface speed, then project each stride onto the map.
-    this.speed += ((dt > 0 ? d / (dt * projection) : 0) - this.speed) * blend
+    this.speed += ((dt > 0 ? (d * this.scale) / (dt * projection) : 0) - this.speed) * blend
     this.activity += ((moving ? 1 : 0) - this.activity) * blend
     this.run = smooth(3, 6.5, this.speed)
     const heading = moving ? atan2(-dx, -dz) : this.heading
@@ -199,7 +208,7 @@ export class Gait {
   }
   private beginPivot(p: Point, heading: number) {
     if (this.stopping > 0) {
-      const air = this.feet.map((f) => f.y - floor(f.x, f.z))
+      const air = this.feet.map((f) => f.y - this.ground(f.x, f.z))
       if (abs(air[0] - air[1]) > 0.001) this.support = air[0] < air[1] ? 0 : 1
     }
     this.stopping = 0
@@ -256,11 +265,14 @@ export class Gait {
       step.lead += clamp(goal - step.lead, -dt * 4, dt * 4)
     }
     const to = gather
-      ? landing(p, step.from, side, 0.035, 0.19)
-      : landing(p, step.heading, side, min(remaining, step.lead * projection), 0.19)
+      ? this.landing(p, step.from, side, 0.035, 0.19)
+      : this.landing(p, step.heading, side, min(remaining, step.lead * projection), 0.19)
     // The first boot points partway into the turn while it takes weight.
     if (step.phase === 'turn') to.yaw = step.from + 1.4 * step.arc - 0.14 * side
-    const lift = max(0, (gather ? 0.065 : 0.11) - max(0, step.swing.y - floor(step.swing.x, step.swing.z)))
+    const lift = max(
+      0,
+      (gather ? 0.065 : 0.11) - max(0, step.swing.y - this.ground(step.swing.x, step.swing.z)),
+    )
     const free = t === 1 ? to : swing(step.swing, to, t, lift, 0.12)
     // A half turn has two equally short arcs. Swing the boot the same way
     // as the body, rather than letting rounding choose between them.
@@ -274,8 +286,8 @@ export class Gait {
     free.x += side * outward * cos(this.yaw)
     free.z -= side * outward * sin(this.yaw)
     if (outward && t === 1) {
-      const h = floor(p.x, p.z)
-      free.y = clamp(floor(free.x, free.z), h - 0.285, h + 0.285)
+      const h = this.ground(p.x, p.z)
+      free.y = clamp(this.ground(free.x, free.z), h - 0.285, h + 0.285)
     }
     this.feet[other] = free
     const blend = 1 - Math.exp(-32 * dt)
@@ -302,7 +314,9 @@ export class Gait {
     } else {
       this.pivot = undefined
       this.travel = 0
-      this.length = stepLength(this.speed) * projection
+      // The first step out of a pivot starts with less reach than a normal
+      // stride. Leave space for a frame of travel during weight transfer.
+      this.length = min(step.lead + 0.72, stepLength(this.speed / this.scale)) * projection
       this.planted = this.feet.slice()
     }
   }
@@ -315,7 +329,7 @@ export class Gait {
       shift.z *= fraction
     }
     this.travel += d
-    const next = stepLength(this.speed) * projection
+    const next = stepLength(this.speed / this.scale) * projection
     const lead = min((0.405 + 0.055 * smooth(4, 6.5, this.speed)) * projection, next * 0.5)
     // On a known route widen the last landing to an idle stance so neither
     // boot has to take another sideways step at the destination.
@@ -335,7 +349,7 @@ export class Gait {
       // there and making a second correction after the map position stops.
       this.length = min(next, max(0.32, remaining + this.travel))
       const ahead = min(remaining, lead - this.travel)
-      this.touchdown = this.planted[this.support] = landing(
+      this.touchdown = this.planted[this.support] = this.landing(
         p,
         this.yaw,
         2 * this.support - 1,
@@ -349,10 +363,12 @@ export class Gait {
     const left = this.length - this.travel
     const reach = min(remaining, left + lead)
     const other = 1 - this.support
-    const target = landing(p, this.yaw, -sign, reach, width(remaining - left))
+    const target = this.landing(p, this.yaw, -sign, reach, width(remaining - left))
     const lift = (0.096 + min(0.106 * this.run, 0.06)) * clamp(this.length / 0.37, 0.54, 1)
     const roll = (0.22 + min(0.51 * this.run, 0.23)) * clamp(this.length / 0.37, 0.42, 1)
-    this.feet[other] = swing(this.planted[other], target, phase, lift, roll)
+    // A frame can cross a step boundary. Keep the trailing toe planted on
+    // the transfer frame even if some travel carries into the next step.
+    this.feet[other] = this.touchdown ? rolled : swing(this.planted[other], target, phase, lift, roll)
     this.stride += (sign * cos(PI * phase) * min(1, this.length / 0.82) - this.stride) * blend
     this.sway += (sign * sin(PI * phase) * (0.036 - 0.021 * this.run) - this.sway) * blend
     // Absorb the landing early, then extend as the other leg passes under the body.
@@ -389,12 +405,12 @@ export class Gait {
         this.feet[i] = from
         continue
       }
-      const to = landing(p, this.heading, i * 2 - 1, line, 0.273)
+      const to = this.landing(p, this.heading, i * 2 - 1, line, 0.273)
       const distance = hypot(to.x - from.x, to.z - from.z)
       const t = clamp(support ? (this.stopping - landTime) / recoverTime : this.stopping / landTime, 0, 1)
       const lift = min(0.105, 0.25 * Math.sqrt(distance) + 0.026 * abs(angle(from.yaw, to.yaw)))
       // Don't lift an already airborne foot twice when braking mid-stride.
-      const clearance = max(0, from.y - floor(from.x, from.z))
+      const clearance = max(0, from.y - this.ground(from.x, from.z))
       this.feet[i] = t === 1 ? to : swing(from, to, smooth(0, 1, t), max(0, lift - clearance), 0.74 * lift)
       if (!support && t === 1 && this.stopping - dt < landTime && distance > 0.04) this.touchdown = to
     }

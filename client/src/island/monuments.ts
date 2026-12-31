@@ -1,3 +1,4 @@
+import { landmarkScale } from './scale'
 import * as T from 'three'
 import { Batch, solid, tau } from './batch'
 import { floor, sites } from './map'
@@ -217,7 +218,8 @@ export function monuments(scene: T.Scene) {
           rotor.box(t * u - 0.5 * v, t * v + 0.5 * u, 0.051, 0.085, 1.11, 0.07, wood, a)
         rotor.box(3.87 * u - 0.49 * v, 3.87 * v + 0.49 * u, 0.05, 0.23, 0.94, 0.06, red, a)
       }
-      blades.position.set(x, y + 4.45, z + 2.37)
+      blades.scale.setScalar(landmarkScale)
+      blades.position.set(x, y + 4.45 * landmarkScale, z + 2.37 * landmarkScale)
       blades.add(solid(rotor.finish(), material))
       scene.add(blades)
     }
@@ -267,6 +269,7 @@ export function monuments(scene: T.Scene) {
       b.oval(1.37, 6.87, 0, 0.165, 0.165, 0.165, red)
     }
     const mesh = solid(b.finish(), material)
+    mesh.scale.setScalar(landmarkScale)
     mesh.position.set(x, y, z)
     scene.add(mesh)
   }
