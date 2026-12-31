@@ -231,6 +231,122 @@ test('island footwork', async (t) => {
       }
     })
 
+    await t.test('releasing mid-pass sets the swing foot down without a second lift', () => {
+      const avatar: Walker = new Avatar()
+      for (const ticks of [123, 158]) {
+        const p = { x: 6.7, z: -2.6 },
+          pace = new Pace()
+        avatar.reset()
+        avatar.update(p, 0, 0, 0, 0)
+        const read = bootReader(avatar, floor(p.x, p.z))
+        for (let i = 1; i <= ticks; i++) {
+          const d = pace.distance(p, 1, 0, false, Infinity, dt)
+          p.x += d
+          avatar.update(p, d, 0, dt, i * dt)
+        }
+        avatar.root.updateMatrixWorld(true)
+        const start = read()
+        const support = start[0].clearance < start[1].clearance ? 0 : 1
+        assert.ok(start[1 - support].clearance > 0.05)
+        let contacts = 0
+        for (let i = 1; i <= 40; i++) {
+          if (avatar.update(p, 0, 0, dt, (ticks + i) * dt)) contacts++
+          avatar.root.updateMatrixWorld(true)
+          const boots = read()
+          assert.ok(boots[support].toe.distanceTo(start[support].toe) < 1e-5)
+          if (contacts) assert.ok(boots.every((b) => b.clearance < 0.01))
+        }
+        assert.equal(contacts, 1)
+        const [left, right] = ['L', 'R'].map((s) =>
+          avatar.root.getObjectByName('Foot_' + s)!.getWorldPosition(new Vector3()),
+        )
+        assert.ok(Math.abs(left.x - right.x) < 0.001)
+      }
+    })
+
+    await t.test('about-faces transfer weight without sliding or crossing either boot', () => {
+      const avatar: Walker = new Avatar()
+      const feet = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s)!)
+      const hips = avatar.root.getObjectByName('Hips')!
+      const toes = () => feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
+      function check(hz: number, sign: number, hold: number, start: number) {
+        const p = { x: 9.3 - sign * 1.5, z: -2.6 },
+          pace = new Pace()
+        avatar.reset()
+        avatar.update(p, 0, 0, 0, 0)
+        const first = Math.round(start * hz)
+        const interval = Math.round(hold * hz)
+        let prev = toes(),
+          last = first,
+          contacts = 0
+        for (let i = 0; i < first + 4 * interval; i++) {
+          const j = i - first
+          const direction = j < 0 || Math.floor(j / interval) % 2 ? sign : -sign
+          const d = pace.distance(p, direction, 0, false, Infinity, 1 / hz) * direction
+          p.x += d
+          const landed = avatar.update(p, d, 0, 1 / hz, (i + 1) / hz)
+          avatar.root.updateMatrixWorld(true)
+          const now = toes()
+          if (j >= 0) {
+            if (landed) {
+              assert.ok((i + 1 - last) / hz >= 0.045, 'two contacts too close together')
+              last = i + 1
+              contacts++
+            }
+            const right = new Vector3().setFromMatrixColumn(hips.matrixWorld, 0)
+            const ankles = feet.map((f) => new Vector3().setFromMatrixPosition(f.matrixWorld))
+            for (const pair of [ankles, now]) {
+              assert.ok(pair[1].clone().sub(pair[0]).dot(right) > 0.12, 'feet crossed')
+            }
+            assert.ok(
+              now.some((toe, k) => Math.abs(toe.y - 0.19) < 0.001 && toe.distanceTo(prev[k]) < 1e-5),
+              'no fixed ground contact',
+            )
+            if ((j + 1) % interval === 0) {
+              assert.ok(-Math.sin(avatar.root.rotation.y) * direction > 0.98, 'did not finish turning')
+            }
+          }
+          prev = now
+        }
+        assert.ok(contacts >= 8, 'each reversal should have a weight transfer and exit step')
+      }
+
+      // Vary the side, gait phase and length of time each key is held.
+      for (const hz of [90, 120]) {
+        for (const sign of [-1, 1]) {
+          for (const hold of [0.25, 0.4]) {
+            for (const start of [0.53, 0.6, 0.69, 0.78]) check(hz, sign, hold, start)
+          }
+        }
+      }
+    })
+
+    await t.test('rapid left/right turns unwind, including a key-up before the transfer', () => {
+      const avatar: Walker = new Avatar()
+      for (const release of [4, 13, 21, 30]) {
+        const p = { x: 8.05, z: -2.6 },
+          pace = new Pace()
+        avatar.reset()
+        avatar.update(p, 0, 0, 0, 0)
+        const turns: number[] = []
+        for (let i = 0; i < 72 + 4 * 30 + release + 60; i++) {
+          const j = i - 72
+          const dir = j < 0 ? 1 : j >= 4 * 30 + release ? 0 : Math.floor(j / 30) % 2 ? 1 : -1
+          const d = pace.distance(p, dir, 0, false, Infinity, dt) * dir
+          p.x += d
+          avatar.update(p, d, 0, dt, (i + 1) * dt)
+          if (j >= 0 && j < 120 && j % 30 === 29) turns.push(avatar.root.rotation.y)
+        }
+        // A full spin can face the correct direction at every endpoint.
+        for (let i = 2; i < turns.length; i++) assert.ok(Math.abs(turns[i] - turns[i - 2]) < 0.1)
+        const [left, right] = ['L', 'R'].map((side) =>
+          avatar.root.getObjectByName('Foot_' + side)!.getWorldPosition(new Vector3()),
+        )
+        assert.ok(Math.abs(left.x - right.x) < 0.001 && left.z - right.z > 0.3)
+        assert.ok(Math.sin(avatar.root.rotation.y) > 0.99)
+      }
+    })
+
     await t.test('both ankles and hips settle on the same line after a tap, turn or reversal', () => {
       const avatar: Walker = new Avatar()
       const joints = ['Foot_L', 'Foot_R', 'Hips'].map((name) => avatar.root.getObjectByName(name)!)

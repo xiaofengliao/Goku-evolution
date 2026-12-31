@@ -67,6 +67,24 @@ function supportTravel(foot: Foot, side: number, p: Point, heading: number) {
 }
 const landTime = 0.115
 const recoverTime = 0.15
+// Keep normal corners on the walking path. Split sharp turns across two contacts.
+const pivotThreshold = (2 * PI) / 3
+const halfTurn = PI - 0.08
+
+interface Pivot {
+  elapsed: number
+  duration: number
+  from: number
+  arc: number
+  heading: number
+  swing: Foot
+  phase: 'gather' | 'turn' | 'exit'
+  lead: number
+}
+
+function along(foot: Point, p: Point, yaw: number) {
+  return (p.x - foot.x) * sin(yaw) + (p.z - foot.z) * cos(yaw)
+}
 
 export class Gait {
   yaw = PI - 0.45
@@ -79,6 +97,8 @@ export class Gait {
   private length = 0.41
   private wasMoving = false
   private stopping = 0
+  private pivot?: Pivot
+  private lastPivotSide = 0
   private speed = 0
   private settling: Foot[] = []
   private initialShift: Point = { x: 0, z: 0 }
@@ -126,10 +146,19 @@ export class Gait {
     this.speed += ((dt > 0 ? d / (dt * projection) : 0) - this.speed) * blend
     this.activity += ((moving ? 1 : 0) - this.activity) * blend
     this.run = smooth(3, 6.5, this.speed)
-    // A burst of taps should finish the landing in progress. Restarting it
-    // on every press would leave the same boot pinned indefinitely.
     const heading = moving ? atan2(-dx, -dz) : this.heading
+    // A reversal needs a transfer of weight before turning past the standing
+    // leg. Keep responding to travel input while the feet finish each step.
+    if (!this.pivot && moving && abs(angle(this.yaw, heading)) > pivotThreshold) {
+      this.beginPivot(p, heading)
+    }
+    if (this.pivot) {
+      if (moving) this.heading = heading
+      this.turnStep(p, this.pivot, dt, moving, remaining, projection)
+      return
+    }
     const turning = abs(angle(this.heading, heading)) > 1.5
+    // A burst of taps should finish the landing in progress.
     const finishing = this.stopping > 0 && this.stopping < landTime && !turning
     if (moving && !finishing) {
       if (!this.wasMoving || turning) this.start(heading, d + remaining, projection)
@@ -140,9 +169,10 @@ export class Gait {
       const shift = this.weightShift
       const lag = max(0, -(shift.x * dx + shift.z * dz) / d)
       const pivot = lag ? { x: p.x - (dx / d) * lag, z: p.z - (dz / d) * lag } : p
-      // During a sharp pivot let the planted boot turn on its ball before
-      // the pelvis crosses over it. Straight steps keep their exact anchor.
+      // Limit twist on ordinary corners. After a pivot keep the outgoing
+      // boot's exact starting pose even if input changed again mid-turn.
       for (const foot of this.planted) {
+        if (this.lastPivotSide && foot !== this.planted[this.support]) continue
         const twist = angle(foot.yaw, this.yaw)
         const turn = twist - clamp(twist, -1.12, 1.12)
         if (!turn) continue
@@ -167,6 +197,115 @@ export class Gait {
     }
     this.wasMoving = moving && !finishing
   }
+  private beginPivot(p: Point, heading: number) {
+    if (this.stopping > 0) {
+      const air = this.feet.map((f) => f.y - floor(f.x, f.z))
+      if (abs(air[0] - air[1]) > 0.001) this.support = air[0] < air[1] ? 0 : 1
+    }
+    this.stopping = 0
+    this.wasMoving = true
+    const side = 2 * this.support - 1
+    const turn = angle(this.yaw, heading)
+    const trailing = along(this.feet[this.support], p, this.yaw) < -0.15
+    // Transfer to the other foot if this one is trailing or on the inside
+    // of the turn. Alternate the pivot side on consecutive about-faces.
+    const gather = abs(turn) > halfTurn ? trailing || this.lastPivotSide === side : side * turn < 0
+    this.pivot = this.makeStep(heading, gather ? 'gather' : 'turn')
+  }
+
+  private makeStep(heading: number, phase: Pivot['phase']): Pivot {
+    const side = this.support * 2 - 1
+    const turn = angle(this.yaw, heading)
+    let arc = turn
+    if (phase === 'gather') arc = 0
+    if (phase === 'turn') {
+      arc = abs(turn) > halfTurn ? (side * PI) / 2 : turn / 2
+      this.lastPivotSide = side
+    }
+    return {
+      from: this.yaw,
+      arc,
+      heading,
+      phase,
+      elapsed: 0,
+      swing: this.feet[1 - this.support],
+      duration: phase === 'gather' ? 0.05 : 0.1,
+      lead: phase === 'turn' ? 0.14 : 0.275,
+    }
+  }
+
+  private turnStep(
+    p: Point,
+    step: Pivot,
+    dt: number,
+    moving: boolean,
+    remaining: number,
+    projection: number,
+  ) {
+    step.elapsed += dt
+    const t = step.elapsed >= step.duration - 1e-8 ? 1 : step.elapsed / step.duration
+    this.yaw = step.from + step.arc * (0.75 * t + 0.25 * smooth(0, 1, t))
+    const other = 1 - this.support,
+      side = 2 * other - 1
+    const anchor = this.feet[this.support]
+    // Don't snap an airborne boot to a different landing point on key-up.
+    const gather = step.phase === 'gather'
+    const final = step.phase === 'exit'
+    if (!moving) {
+      const goal = final ? along(anchor, p, step.heading) : 0
+      step.lead += clamp(goal - step.lead, -dt * 4, dt * 4)
+    }
+    const to = gather
+      ? landing(p, step.from, side, 0.035, 0.19)
+      : landing(p, step.heading, side, min(remaining, step.lead * projection), 0.19)
+    // The first boot points partway into the turn while it takes weight.
+    if (step.phase === 'turn') to.yaw = step.from + 1.4 * step.arc - 0.14 * side
+    const lift = max(0, (gather ? 0.065 : 0.11) - max(0, step.swing.y - floor(step.swing.x, step.swing.z)))
+    const free = t === 1 ? to : swing(step.swing, to, t, lift, 0.12)
+    // A half turn has two equally short arcs. Swing the boot the same way
+    // as the body, rather than letting rounding choose between them.
+    const twist = angle(step.swing.yaw, to.yaw)
+    if (abs(twist) > 2.6 && twist * step.arc < 0) {
+      free.yaw = step.swing.yaw + (twist - Math.sign(twist) * 2 * PI) * smooth(0, 1, t)
+    }
+    const lateral = (free.x - anchor.x) * cos(this.yaw) - (free.z - anchor.z) * sin(this.yaw)
+    // Only the free boot may move outwards past the standing leg.
+    const outward = max(0, 0.29 - side * lateral)
+    free.x += side * outward * cos(this.yaw)
+    free.z -= side * outward * sin(this.yaw)
+    if (outward && t === 1) {
+      const h = floor(p.x, p.z)
+      free.y = clamp(floor(free.x, free.z), h - 0.285, h + 0.285)
+    }
+    this.feet[other] = free
+    const blend = 1 - Math.exp(-32 * dt)
+    const stride = clamp(along(this.feet[1], this.feet[0], this.yaw), -0.82, 0.82)
+    this.stride += (stride - this.stride) * blend
+    this.sway += (-side * 0.03 * sin(PI * t) - this.sway) * blend
+    this.compression = 0.16 * sin(PI * t) ** 2
+    // Keep the hips over the supporting leg through the first transfer.
+    const dx = anchor.x - p.x,
+      dz = anchor.z - p.z
+    const load = (1 - 0.31 / max(0.31, hypot(dx, dz))) * (final ? 0 : 0.63)
+    this.weightShift.x += (dx * load - this.weightShift.x) * blend
+    this.weightShift.z += (dz * load - this.weightShift.z) * blend
+    if (t < 1) return
+    this.touchdown = free
+    this.support = other
+    // Re-evaluate input on contact so another reversal can interrupt the turn.
+    const delta = abs(angle(this.yaw, this.heading))
+    if (delta > pivotThreshold) {
+      if (gather) this.pivot = this.makeStep(this.heading, 'turn')
+      else this.beginPivot(p, this.heading)
+    } else if (delta > 0.01) {
+      this.pivot = this.makeStep(this.heading, 'exit')
+    } else {
+      this.pivot = undefined
+      this.travel = 0
+      this.length = stepLength(this.speed) * projection
+      this.planted = this.feet.slice()
+    }
+  }
   private move(p: Point, d: number, remaining: number, blend: number, projection: number) {
     const shift = this.weightShift
     const offset = hypot(shift.x, shift.z)
@@ -188,6 +327,7 @@ export class Gait {
     const rolled = pushOff(foot, behind - max(0, this.travel - this.length))
     this.feet[this.support] = rolled
     if (this.travel >= this.length) {
+      this.lastPivotSide = 0
       this.travel -= this.length
       this.planted[this.support] = rolled
       this.support = 1 - this.support
@@ -223,27 +363,29 @@ export class Gait {
     this.stopping += dt
     // Project the original contacts onto the current heading. A second tap
     // can move the map position while the first landing is still finishing.
-    const ahead = (foot: Foot) => (p.x - foot.x) * sin(this.heading) + (p.z - foot.z) * cos(this.heading)
     const planted = this.settling[this.support]
-    const plantedAhead = ahead(planted)
-    const free = ahead(this.settling[1 - this.support])
+    const plantedAhead = along(planted, p, this.heading)
+    const free = along(this.settling[1 - this.support], p, this.heading)
     const side = (planted.x - p.x) * cos(this.heading) - (planted.z - p.z) * sin(this.heading)
     const aligned =
       abs(side - (this.support * 2 - 1) * 0.2) < 0.125 &&
       abs(angle(planted.yaw, this.heading)) < 0.48 &&
       abs(planted.pitch) < 0.01
-    const plantedFront = aligned && plantedAhead >= -0.14 && plantedAhead >= free - 0.001
+    // If the swing boot is still passing the planted leg, finish beside
+    // that leg. Landing it under the pelvis would force a second tiny step.
+    const passing = plantedAhead >= -0.235 && abs(free - plantedAhead) < 0.24 && free <= 0.06
+    const keepSupport = aligned && (passing || (plantedAhead >= -0.14 && plantedAhead >= free - 0.001))
     // Use one line across the path for both ankles and the hips. If the
     // leading boot is already down, keep its exact contact even at midstep.
-    const line = plantedFront ? plantedAhead : max(0, plantedAhead, free)
-    const transfer = plantedFront ? this.stopping : this.stopping - landTime
+    const line = keepSupport ? plantedAhead : max(0, plantedAhead, free)
+    const transfer = keepSupport ? this.stopping : this.stopping - landTime
     const blend = smooth(0, recoverTime, transfer)
     this.weightShift.x = this.initialShift.x * (1 - blend) - line * sin(this.heading) * blend
     this.weightShift.z = this.initialShift.z * (1 - blend) - line * cos(this.heading) * blend
     for (let i = 0; i < 2; i++) {
       const from = this.settling[i]
       const support = i === this.support
-      if (support && plantedFront) {
+      if (support && keepSupport) {
         this.feet[i] = from
         continue
       }
@@ -257,6 +399,7 @@ export class Gait {
       if (!support && t === 1 && this.stopping - dt < landTime && distance > 0.04) this.touchdown = to
     }
     if (this.stopping >= landTime + recoverTime) {
+      this.lastPivotSide = 0
       this.stopping = 0
       this.stride = this.compression = this.sway = 0
       this.yaw = this.heading
