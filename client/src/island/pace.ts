@@ -1,24 +1,32 @@
-import { floor, height, immersed, inBridge, type Point } from './map.ts'
+import { bridge, floor, height, immersed, inBridge, river, smooth, type Point } from './map.ts'
 import type { Navigation } from './navigation.ts'
 
-// Use the continuous ramp under the stair treads and the deck over the river.
-// The soles still land on individual treads via floor().
+// Use the ramp beneath the stairs and ease onto the deck across its lip.
+// Foot contacts still use floor() for the individual stair treads and boards.
 export function travelHeight(x: number, z: number) {
-  return inBridge(x, z) ? floor(x, z) : height(x, z)
+  const ground = height(x, z)
+  if (!inBridge(x, z)) return ground
+  const blend = smooth(3.82, 3.48, Math.abs(x - river(bridge))) * smooth(1.12, 0.82, Math.abs(z - bridge))
+  return ground * (1 - blend) + floor(x, z) * blend
 }
 
-// Sample the grade around the middle of the proposed step. A short baseline
-// also smooths small seams at the ends of a bridge.
-export function horizontalScale(p: Point, dx: number, dz: number, travel = 0) {
+// Project a surface distance onto the map. Refine the grade at the shortened
+// step so a sharp crest just beyond the landing doesn't affect the speed.
+export function horizontalScale(p: Point, dx: number, dz: number, travel = Infinity) {
   const length = Math.hypot(dx, dz)
-  if (!length) return 1
-  const half = 0.04
-  const mid = Math.min(length, travel) / 2
-  const near = (mid - half) / length,
-    far = (mid + half) / length
-  const rise = travelHeight(p.x + dx * far, p.z + dz * far) - travelHeight(p.x + dx * near, p.z + dz * near)
-  return 1 / Math.hypot(1, rise / (2 * half))
+  if (!length || !travel) return 1
+  const start = travelHeight(p.x, p.z)
+  let scale = 1
+  for (let i = 0; i < 2; i++) {
+    const run = Math.min(length, travel * scale)
+    const rise = travelHeight(p.x + (dx * run) / length, p.z + (dz * run) / length) - start
+    scale = run / Math.hypot(run, rise)
+    if (run === length && travel * scale >= length) break
+  }
+  return scale
 }
+
+const maxStep = 0.064
 
 // Speed, braking distance and the returned travel budget are measured along the surface.
 export class Pace {
@@ -68,11 +76,11 @@ export class Pace {
     const headingZ = target ? target.z - pos.z : dz
     const brakingDistance =
       route.length === 1
-        ? remaining / horizontalScale(pos, headingX, headingZ, Math.min(remaining, 0.064))
+        ? remaining / horizontalScale(pos, headingX, headingZ, Math.min(remaining, maxStep))
         : Infinity
     let travel = this.distance(pos, headingX, headingZ, fast, brakingDistance, dt)
     while (travel > 1e-6) {
-      const d = Math.min(0.064, travel)
+      const d = Math.min(maxStep, travel)
       travel -= d
       if (n) {
         const scale = horizontalScale(pos, dx, dz, d)

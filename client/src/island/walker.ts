@@ -28,7 +28,7 @@ export class Walker {
   }
   update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity) {
     const gait = this.gait
-    gait.update(p, dx, dz, dt, remaining, horizontalScale(p, dx, dz))
+    gait.update(p, dx, dz, dt, remaining, horizontalScale(p, -dx, -dz))
     const { activity: f, run, yaw } = gait
     const stride = gait.stride * f,
       breath = sin(time * 3.1)

@@ -68,4 +68,6 @@ test('the camera follows the stair ramp and bridge deck, independent of tread co
   assert.ok(Math.abs(floor(stairsX, z + 0.002) - floor(stairsX, z - 0.002)) > 0.17)
   assert.ok(Math.abs(travelHeight(stairsX, z + 0.002) - travelHeight(stairsX, z - 0.002)) < 0.003)
   assert.equal(travelHeight(river(bridge), bridge), floor(river(bridge), bridge))
+  const edge = river(bridge) + 3.82
+  assert.ok(Math.abs(travelHeight(edge - 0.002, bridge) - travelHeight(edge + 0.002, bridge)) < 0.003)
 })
