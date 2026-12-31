@@ -18,6 +18,7 @@ import {
   zone,
   type Point,
 } from './map'
+import { routeDistance } from './pace'
 import type { Navigation } from './navigation'
 
 // One north-up chart for both the moving compass and the full island.
@@ -234,12 +235,7 @@ export function radar(
     const site = sites.find((p) => Math.abs(pin(p).x - u) < 119 && Math.abs(pin(p).y - v - 15) < 62)
     const path = nav.route(pos, site ?? { x: (u - w / 2) / scale, z: (v - h / 2) / scale + midZ })
     target = site ?? path[path.length - 1]
-    let prev = pos,
-      distance = 0
-    for (const p of path) {
-      distance += Math.hypot(p.x - prev.x, p.z - prev.z)
-      prev = p
-    }
+    const distance = routeDistance(pos, path)
     trip.textContent = (site?.name ?? region(target.x, target.z)) + ' · ' + Math.round(distance) + ' 格'
     travel.hidden = false
     document.getElementById('inspect')!.hidden = !site

@@ -66,22 +66,3 @@ export function solid(g: T.BufferGeometry, mat: T.Material) {
   mesh.receiveShadow = mesh.castShadow = true
   return mesh
 }
-
-// Dither only the patch directly between the camera and the walker.
-export function cutaway(mat: T.MeshLambertMaterial) {
-  mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>',
-      `
-    #include <clipping_planes_fragment>
-    float front=36.0-vViewPosition.z;
-    if(front>0.55){
-      float oval=length(vViewPosition.xy/vec2(1.08,1.58));
-      float mask=smoothstep(.55,1.12,front)*(1.0-smoothstep(.63,1.06,oval));
-      if(mask>fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25))))discard;
-    }
-  `,
-    )
-  }
-  return mat
-}

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, cutaway, solid, tau } from './batch'
+import { Batch, solid, tau } from './batch'
 import { floor, sites } from './map'
 
 const wood = '#6f3c2e',
@@ -13,7 +13,7 @@ const { sin, cos } = Math
 
 // Local north is -Z. Every map pin lands in the open space in front.
 export function monuments(scene: T.Scene) {
-  const material = cutaway(new T.MeshLambertMaterial({ vertexColors: true }))
+  const material = new T.MeshLambertMaterial({ vertexColors: true })
   const blades = new T.Group()
   for (const [i, site] of sites.entries()) {
     if (i === 7) continue

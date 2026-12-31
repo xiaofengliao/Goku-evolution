@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { character } from '../goku/motion'
 import { clamp, floor, trees, type Point } from './map'
+import { horizontalScale } from './pace'
 import { ankleHeight, Gait } from './gait'
 
 const { sin, cos, hypot, sqrt, atan2, acos, min, max } = Math
@@ -27,7 +28,7 @@ export class Walker {
   }
   update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity) {
     const gait = this.gait
-    gait.update(p, dx, dz, dt, remaining)
+    gait.update(p, dx, dz, dt, remaining, horizontalScale(p, -dx, -dz))
     const { activity: f, run, yaw } = gait
     const stride = gait.stride * f,
       breath = sin(time * 3.1)

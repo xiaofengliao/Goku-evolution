@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { Batch, C, cutaway, solid, tau } from './batch'
+import { Batch, C, solid, tau } from './batch'
 import { bridges, fences, floor, height, house, river, seed, stairsX } from './map'
 
 const dark = '#562b2a',
@@ -99,7 +99,7 @@ function cottage() {
 }
 
 export function landmarks(scene: T.Scene) {
-  const mat = cutaway(new T.MeshLambertMaterial({ vertexColors: true }))
+  const mat = new T.MeshLambertMaterial({ vertexColors: true })
   scene.add(solid(cottage(), mat))
   const b = new Batch(),
     r = seed(9859)

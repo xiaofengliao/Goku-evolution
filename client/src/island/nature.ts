@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, C, cutaway, tau, type XYZ } from './batch'
+import { Batch, C, tau, type XYZ } from './batch'
 import {
   bank,
   bridge,
@@ -355,8 +355,8 @@ class Grove {
 export function woodland(scene: T.Scene) {
   const grove = new Grove(),
     rand = seed(698)
-  const mat = cutaway(new T.MeshLambertMaterial({ vertexColors: true }))
-  const understory = cutaway(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }))
+  const mat = new T.MeshLambertMaterial({ vertexColors: true })
+  const understory = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   const foliage = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   const breeze = { value: 0 }
   foliage.onBeforeCompile = (shader) => {

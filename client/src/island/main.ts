@@ -7,8 +7,9 @@ import { landmarks } from './landmarks'
 import { monuments } from './monuments'
 import { butterflies } from './wildlife'
 import { creek } from './stream'
+import { playerLocator } from './locator'
 import { Walker } from './walker'
-import { Pace } from './pace'
+import { Pace, travelHeight } from './pace'
 import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
@@ -21,6 +22,7 @@ function start() {
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
   const hero = new Walker()
+  const locate = playerLocator(scene)
   const landscape = terrain(hero.root.position)
   const ground = landscape.group
   scene.add(ground)
@@ -50,6 +52,7 @@ function start() {
   const keys = new Set<string>()
   // Capture directional taps that begin and end between two render frames.
   const taps = new Set<string>()
+  const overlay = byId('overlay')
   const hint = byId('hint')
   let expires = 8
   if (matchMedia('(pointer:coarse)').matches) hint.textContent = '轻触地面或小地图前往　·　双指缩放'
@@ -119,7 +122,7 @@ function start() {
   }
   function hide() {
     angle.close()
-    byId('overlay').classList.toggle('hidden')
+    overlay.classList.toggle('hidden')
   }
   byId('near').onclick = () => focus(zoom * 1.22)
   byId('far').onclick = () => focus(zoom / 1.22)
@@ -193,59 +196,9 @@ function start() {
   function advance(dt: number) {
     const dx = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
-    const n = Math.hypot(dx, dz)
-    if (n && route.length) route = []
     const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
-    const startX = pos.x,
-      startZ = pos.z
-    while (route.length && Math.hypot(route[0].x - pos.x, route[0].z - pos.z) <= 1e-6) route.shift()
-    const target = route[0]
-    const remaining = route.length === 1 ? Math.hypot(target.x - pos.x, target.z - pos.z) : Infinity
-    let travel = pace.distance(
-      pos,
-      target ? target.x - pos.x : dx,
-      target ? target.z - pos.z : dz,
-      fast,
-      remaining,
-      dt,
-    )
-    while (travel > 1e-6) {
-      const d = Math.min(0.064, travel)
-      travel -= d
-      if (n) {
-        const x = pos.x + (dx * d) / n,
-          z = pos.z + (dz * d) / n
-        if (nav.valid(x, z)) {
-          pos.x = x
-          pos.z = z
-        } else if (nav.valid(x, pos.z)) pos.x = x
-        else if (nav.valid(pos.x, z)) pos.z = z
-      } else if (route.length) {
-        const target = route[0],
-          a = target.x - pos.x,
-          b = target.z - pos.z,
-          l = Math.hypot(a, b)
-        if (l <= d) {
-          Object.assign(pos, target)
-          route.shift()
-          travel += d - l
-        } else {
-          pos.x += (a * d) / l
-          pos.z += (b * d) / l
-        }
-      } else break
-    }
-    const movedX = pos.x - startX,
-      movedZ = pos.z - startZ
-    if (!movedX && !movedZ) pace.stop()
-    const foot = hero.update(
-      pos,
-      movedX,
-      movedZ,
-      dt,
-      time,
-      Math.max(0, remaining - Math.hypot(movedX, movedZ)),
-    )
+    const step = pace.advance(pos, dx, dz, fast, route, nav, dt)
+    const foot = hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
     if (foot && immersed(foot.x, foot.z) > 0.04) flow.splash(time, foot.x, foot.z)
   }
   let settle = 0,
@@ -267,13 +220,14 @@ function start() {
       advance(dt / ticks)
     }
     taps.clear()
-    const y = hero.root.position.y + 1.19
+    const y = travelHeight(pos.x, pos.z) + 1.19
     const pitch = T.MathUtils.degToRad(angle.degrees)
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     camera.updateProjectionMatrix()
     landscape.update(pos, groundWindow(camera, pitch, y))
+    locate(camera, hero.root.position, !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
