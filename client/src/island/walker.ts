@@ -1,8 +1,13 @@
 import * as T from 'three'
 import { character } from '../goku/motion'
-import { floor, trees, type Point } from './map'
+import { clamp, floor, trees, type Point } from './map'
+import { Gait } from './gait'
 
-const { sin, cos, PI, max, hypot } = Math
+const { sin, cos, hypot, sqrt, atan2, acos, min, max } = Math
+const rotation = new T.Quaternion()
+const footAngles = new T.Euler(0, 0, 0, 'YXZ')
+const bend = (n: number) => acos(clamp(n, -1, 1))
+
 export class Walker {
   root = character()
   private head = this.root.getObjectByName('Head')!
@@ -13,68 +18,92 @@ export class Walker {
       this.root.getObjectByName(n + '_' + s)!,
     ),
   )
-  private phase = 0
-  private blend = 0
+  private gait = new Gait()
   private mat = (
     this.root.getObjectByName('Spine_surface') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
   ).material
-  private yaw = PI - 0.45
-  constructor() {
-    this.reset()
-  }
   reset() {
-    this.phase = this.blend = 0
-    this.root.rotation.y = this.yaw = PI - 0.45
+    this.gait = new Gait()
   }
-  update(p: Point, dx: number, dz: number, dt: number, time: number) {
-    const dist = hypot(dx, dz)
-    if (dist > 0.00001) this.yaw = Math.atan2(-dx, -dz)
-    const delta = this.yaw - this.root.rotation.y
-    this.root.rotation.y += Math.atan2(sin(delta), cos(delta)) * (1 - Math.exp(-24 * dt))
-    this.blend = T.MathUtils.damp(this.blend, dist > 0.0001 ? 1 : 0, 19, dt)
-    this.phase += dist * 2.86
-    const f = this.blend,
-      phase = this.phase
-    const breathe = sin(time * 3.1)
+  update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity) {
+    const gait = this.gait
+    gait.update(p, dx, dz, dt, remaining)
+    const { activity: f, run, yaw } = gait
+    const stride = gait.stride * f,
+      breath = sin(time * 3.1)
     this.root.position.set(p.x, floor(p.x, p.z), p.z)
-    this.hips.position.y = 1.104 - 0.09 * f + 0.054 * f * Math.abs(sin(phase))
-    this.hips.rotation.y = sin(phase) * 0.13 * f
-    this.torso.rotation.set(-0.22 * f - 0.015 * breathe, -0.31 * sin(phase) * f, 0.028 * f * cos(phase))
-    this.head.rotation.x = 0.21 + 0.16 * f + 0.017 * sin(time * 2.3)
-    this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43)
-    for (const [i, [thigh, knee, foot, arm, elbow, belt]] of this.limbs.entries()) {
+    this.root.rotation.y = yaw
+    this.hips.position.x = gait.sway
+    this.hips.rotation.y = 0.12 * stride
+    this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.29 * stride, 0.021 * stride)
+    this.head.rotation.x = 0.21 + (0.065 + 0.15 * run) * f + 0.017 * sin(time * 2.3)
+    this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43) + 0.12 * stride
+    this.placeLegs(p)
+    for (const [i, [thigh, , , arm, elbow, belt]] of this.limbs.entries()) {
       const side = i ? 1 : -1,
-        step = sin(phase) * side
-      thigh.rotation.set((0.22 + 0.72 * step) * f, 0, side * (0.162 - 0.082 * f))
-      knee.rotation.x = -(0.34 + 0.96 * max(0, side * cos(phase))) * f
-      foot.rotation.set(
-        -(thigh.rotation.x + knee.rotation.x) * (1 - 0.63 * f),
-        -0.18 * side,
-        -thigh.rotation.z,
+        step = stride * side
+      arm.rotation.set(
+        -step * (0.49 + 0.37 * run) - (0.1 + 0.19 * run) * f,
+        0,
+        side * (0.17 + 0.052 * f + 0.023 * breath),
       )
-      arm.rotation.set(-step * 0.89 * f - 0.1 * f, 0, side * (0.17 + 0.052 * f + 0.023 * breathe))
-      elbow.rotation.x = 0.105 + f * (0.84 - 0.16 * step)
+      elbow.rotation.x = 0.105 + f * (0.5 + 0.61 * run) - 0.16 * step
       belt.rotation.set(
         0.08 * sin(time * 1.9 + i) + f * max(0.17, thigh.rotation.x),
         0,
-        0.13 * sin(time * 1.54 + i) + 0.2 * f * step,
+        0.13 * sin(time * 1.54 + i) + 0.2 * step,
       )
     }
-    // Plant the lowest boot sole without shifting the underlying map position.
-    let lowest = Infinity
-    for (const limbs of this.limbs) {
-      const ankle = limbs[2]
-      ankle.updateWorldMatrix(true, false)
-      const m = ankle.matrixWorld.elements
-      lowest = Math.min(lowest, m[13] - 0.131 * m[5] - 0.082 * m[9] - hypot(0.11 * m[5], 0.188 * m[9]))
-    }
-    this.hips.position.y += T.MathUtils.clamp(this.root.position.y - lowest + 0.008, 0, 0.13)
-    // Keep the cel colors while picking up cool shade below the canopy.
     let shade = 0
     for (const t of trees) {
       const distance = hypot(p.x - t.x - 1.23 * t.size, p.z - t.z + 0.56 * t.size)
       shade = max(shade, 1 - T.MathUtils.smoothstep(distance, t.size, 2.48 * t.size))
     }
     this.mat.color.setRGB(1 - 0.37 * shade, 1 - 0.26 * shade, 1 - 0.068 * shade)
+    return gait.touchdown
   }
+  private placeLegs(p: Point) {
+    const { feet, yaw, bounce, activity, run } = this.gait
+    const hip = this.hips.position
+    const twist = yaw + this.hips.rotation.y
+    let pelvis = this.root.position.y + 1.103 - (0.065 + 0.048 * run) * activity + bounce
+    // Transform the ankle targets into the hip frame before choosing pelvis height.
+    for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
+      const boot = feet[i]
+      const x = boot.x - p.x - hip.x * cos(yaw),
+        z = boot.z - p.z + hip.x * sin(yaw)
+      const lateral = x * cos(twist) - z * sin(twist) - thigh.position.x
+      const along = z * cos(twist) + x * sin(twist)
+      // Keep the toe clear of the ground while the heel is raised.
+      const angle = sin(boot.pitch)
+      const y = boot.y + 0.137 * cos(boot.pitch) - 0.082 * angle + 0.188 * Math.abs(angle)
+      const reach = -knee.position.y - foot.position.y - 0.003
+      const height = sqrt(max(0.52, reach * reach - lateral * lateral - along * along))
+      pelvis = min(pelvis, y + height - thigh.position.y)
+      this.targets[i].set(lateral, y - thigh.position.y, along)
+    }
+    hip.y = pelvis - this.root.position.y
+    for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
+      const target = this.targets[i]
+      target.y -= pelvis
+      const upper = -knee.position.y,
+        lower = -foot.position.y
+      const d = max(0.001, target.length())
+      // Resolve abduction first, then solve the two-link chain in the knee plane.
+      const lift = bend((upper * upper + d * d - lower * lower) / (2 * upper * d))
+      thigh.rotation.set(
+        atan2(-target.z, hypot(target.x, target.y)) + lift,
+        0,
+        atan2(target.x, -target.y),
+        'ZXY',
+      )
+      knee.rotation.x = -bend((d * d - upper * upper - lower * lower) / (2 * upper * lower))
+      // Cancel the parent rotations so a planted sole retains its world heading.
+      knee.getWorldQuaternion(rotation)
+      foot.quaternion
+        .setFromEuler(footAngles.set(feet[i].pitch, feet[i].yaw, 0, 'YXZ'))
+        .premultiply(rotation.invert())
+    }
+  }
+  private targets = [new T.Vector3(), new T.Vector3()]
 }

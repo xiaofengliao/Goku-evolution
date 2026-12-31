@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Vector3, type Mesh } from 'three'
+import { createServer } from 'vite'
+import type { Walker } from '../src/island/walker.ts'
+import type { Gait as IslandGait } from '../src/island/gait.ts'
+import { floor } from '../src/island/map.ts'
+
+// Exercise the actual Three.js joints, not just the requested ankle positions.
+test('island footwork', async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    server: { middlewareMode: true, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  })
+  try {
+    const { Walker: Avatar } = await vite.ssrLoadModule('/src/island/walker.ts')
+    const { Pace } = await vite.ssrLoadModule('/src/island/pace.ts')
+    const { Gait } = await vite.ssrLoadModule('/src/island/gait.ts')
+    const dt = 1 / 120
+
+    await t.test(
+      'a short tap lifts one boot while keeping the other planted, then stops at the target',
+      () => {
+        const pace = new Pace(),
+          gait: IslandGait = new Gait()
+        gait.yaw = 0
+        const p = { x: 9.3, z: 0 }
+        gait.update(p, 0, 0, 0)
+        const start = gait.feet.map((f) => ({ ...f }))
+        let peak = 0,
+          frames = 0
+        for (let i = 0; i < 80; i++) {
+          const d = pace.distance(p, 0, -1, false, 0.24 + p.z, dt)
+          p.z -= d
+          gait.update(p, 0, -d, dt, 0.24 + p.z)
+          if (d > 0) {
+            frames++
+            const offset = gait.feet.map((f, j) => Math.hypot(f.x - start[j].x, f.z - start[j].z))
+            assert.ok(Math.min(...offset) < 0.00001)
+            peak = Math.max(peak, gait.feet[0].y - 0.19, gait.feet[1].y - 0.19)
+          }
+        }
+        assert.ok(frames > 12 && frames < 40)
+        assert.ok(peak > 0.05)
+        assert.equal(p.z, -0.24)
+        for (const foot of gait.feet)
+          assert.ok(Math.abs(foot.y - 0.19) < 0.001 && Math.abs(foot.z - p.z) < 0.001)
+      },
+    )
+
+    await t.test('tapping again before a foot lands still lets both feet take steps', () => {
+      for (const [on, off] of [
+        [2, 4],
+        [6, 6],
+        [10, 15],
+        [16, 12],
+      ]) {
+        const pace = new Pace(),
+          gait: IslandGait = new Gait(),
+          p = { x: 9.3, z: 0.3 }
+        gait.yaw = 0
+        const peak = [0, 0]
+        for (let i = 0; i < 240; i++) {
+          const pressed = i % (on + off) < on
+          const d = pace.distance(p, 0, pressed ? -1 : 0, false, Infinity, dt)
+          if (!pressed) assert.equal(d, 0)
+          p.z -= d
+          gait.update(p, 0, -d, dt)
+          for (const [j, foot] of gait.feet.entries()) {
+            assert.ok(Math.abs(foot.z - p.z) < 0.5)
+            peak[j] = Math.max(peak[j], foot.y - 0.19)
+          }
+        }
+        assert.ok(peak.every((y) => y > 0.025))
+      }
+    })
+
+    await t.test(
+      'stride length and cadence rise together with speed and do not depend on frame rate',
+      () => {
+        for (const hz of [30, 60, 120]) {
+          const lengths: number[] = []
+          for (const speed of [2.76, 4, 6.5]) {
+            const gait = new Gait(),
+              p = { x: 0, z: 0 }
+            gait.yaw = -Math.PI / 2
+            const landings: number[] = []
+            for (let i = 0; i < hz * 3; i++) {
+              p.x += speed / hz
+              gait.update(p, speed / hz, 0, 1 / hz)
+              if (gait.touchdown) landings.push(gait.touchdown.x)
+            }
+            const gaps = landings.slice(3).map((x, i) => x - landings[i + 2])
+            assert.ok(gaps.length >= 4)
+            assert.ok(Math.max(...gaps) - Math.min(...gaps) < 0.01)
+            lengths.push(gaps.reduce((a, b) => a + b, 0) / gaps.length)
+          }
+          const [wet, jog, sprint] = lengths
+          assert.ok(wet < jog && jog < sprint)
+          assert.ok(2.76 / wet < 4 / jog && 4 / jog < 6.5 / sprint)
+        }
+      },
+    )
+
+    await t.test('flat-ground boot vertices stay close to the floor and contact points stay put', () => {
+      // Use a level section of the foundation as a test plane without navigation.
+      const avatar: Walker = new Avatar(),
+        p = { x: 6.42, z: -2.6 }
+      const boots = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s + '_surface') as Mesh)
+      const vertex = new Vector3()
+      const read = () =>
+        boots.map((mesh) => {
+          const position = mesh.geometry.getAttribute('position')
+          let clearance = Infinity
+          for (let i = 0; i < position.count; i++) {
+            vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+            clearance = Math.min(clearance, vertex.y - 0.19)
+          }
+          const center = new Vector3(0, -0.131, -0.082).applyMatrix4(mesh.matrixWorld)
+          return { clearance, center }
+        })
+      avatar.update(p, 0, 0, dt, 0)
+      avatar.root.updateMatrixWorld(true)
+      let last = read(),
+        still = 0,
+        near = 0,
+        slide = 0
+      for (const f of last) assert.ok(f.clearance >= 0 && f.clearance < 0.01)
+      for (let i = 1; i <= 160; i++) {
+        p.x += 4 * dt
+        avatar.update(p, 4 * dt, 0, dt, i * dt)
+        avatar.root.updateMatrixWorld(true)
+        const now = read()
+        for (const [j, foot] of now.entries()) {
+          assert.ok(foot.clearance >= -0.001)
+          if (i > 24 && foot.clearance < 0.03 && last[j].clearance < 0.03) {
+            const diff = foot.center.distanceTo(last[j].center)
+            near++
+            slide += diff
+            if (diff < 0.00001) still++
+          }
+        }
+        last = now
+      }
+      assert.ok(still > 75)
+      assert.ok(slide / (near * dt) < 0.4)
+    })
+
+    await t.test('direction changes, a stop on the stairs, and reset leave no stale step', () => {
+      const avatar: Walker = new Avatar(),
+        p = { x: -8, z: -3.54 }
+      let time = 0
+      for (const dx of [0.02, -0.02, 0]) {
+        for (let j = 0; j < 45; j++) {
+          p.x += dx
+          avatar.update(p, dx, 0, dt, (time += dt))
+        }
+        if (dx) assert.ok(-Math.sin(avatar.root.rotation.y) * Math.sign(dx) > 0.99)
+      }
+      const before = avatar.root.position.clone()
+      for (let j = 0; j < 30; j++) avatar.update(p, 0, 0, dt, (time += dt))
+      assert.equal(avatar.root.position.distanceTo(before), 0)
+      assert.equal(avatar.root.position.y, floor(p.x, p.z))
+      avatar.reset()
+      avatar.update({ x: 3, z: 1.05 }, 0, 0, dt, time)
+      assert.ok(Math.abs(avatar.root.rotation.y - (Math.PI - 0.45)) < 0.001)
+    })
+
+    await t.test('pace brakes on reversal and honours water and sprint limits', () => {
+      const pace = new Pace()
+      for (let i = 0; i < 50; i++) pace.distance({ x: 3, z: 1 }, 1, 0, true, Infinity, dt)
+      assert.equal(pace.distance({ x: 3, z: 1 }, 1, 0, true, Infinity, dt), 6.5 * dt)
+      assert.equal(pace.distance({ x: -2, z: 1.4 }, 1, 0, false, Infinity, dt), 4 * 0.69 * dt)
+      assert.ok(pace.distance({ x: -2, z: 1.4 }, -1, 0, false, Infinity, dt) < 1.5 * dt)
+      assert.equal(pace.distance({ x: -2, z: 1.4 }, 0, 0, false, Infinity, dt), 0)
+    })
+  } finally {
+    await vite.close()
+  }
+})

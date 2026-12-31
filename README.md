@@ -33,7 +33,9 @@ npm run dev
 | R 或房屋按钮 | 返回出生点，重置镜头 |
 | H 或右下角取景按钮 | 隐藏或恢复界面 |
 
-可走区域为 48 × 38 格，标准 16∶9 横屏下的正交相机俯角为 46°，一屏约 24 × 19 格。默认平地移动速度为每秒 4 格，供自由漫游时检查场景。暂未接入策略模式的计时、怪物和寻珠结算。
+可走区域为 48 × 38 格，标准 16∶9 横屏下的正交相机俯角为 46°，一屏约 24 × 19 格。暂未接入策略模式的计时、怪物和寻珠结算。
+
+轻点方向键可以小步挪动，松键后悟空在原地收脚。平地持续移动时速度为每秒 4 格，按住 Shift 可加速到每秒 6.5 格。涉水时速度上限降至平地的 69%。点击地面寻路时，悟空会在接近终点时减速。
 
 ## 裂空 · 武道会擂台
 
@@ -97,7 +99,8 @@ npm run dev
 ## 代码结构
 
 - `src/island/map.ts` 定义地形高度、水位、道路与障碍物。`navigation.ts` 维护通行网格并生成可直走的路径段。
-- `src/island/main.ts` 管理漫游场景、相机与输入。`ground.ts`、`nature.ts`、`landmarks.ts`、`wildlife.ts` 和 `stream.ts` 生成地表、植被、建筑、蝴蝶和流水。`walker.ts` 控制漫游步态，`radar.ts` 绘制小地图。
+- `src/island/main.ts` 管理漫游场景、相机与输入。`ground.ts`、`nature.ts`、`landmarks.ts`、`wildlife.ts` 和 `stream.ts` 生成地表、植被、建筑、蝴蝶和流水。`radar.ts` 绘制小地图。
+- `src/island/pace.ts` 控制起步、变速和接近目标时的减速。`gait.ts` 根据实际位移安排左右脚的落点，`walker.ts` 根据落点计算腿部关节角度，并协调重心、摆臂和腰带动画。
 - `src/combat.ts` 以 120 Hz 固定步长处理角色移动、圆形碰撞、投射物、敌人行为和关卡状态，不依赖 DOM 或 Three.js。
 - `src/main.ts` 接收键鼠和触屏输入，推进模拟并分发战斗事件。
 - `src/view.ts` 管理 Three.js 相机、渲染和敌方标记。`tournament.ts` 和 `canyon.ts` 生成两处战场，`daylight.ts` 提供天空和光照。

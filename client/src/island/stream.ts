@@ -117,9 +117,13 @@ export function creek(scene: T.Scene) {
     scene.add(m)
     return m
   })
-  let k = 0,
-    last = 0
-  return (t: number, x: number, z: number, wet: boolean, moving: boolean) => {
+  let k = 0
+  function splash(t: number, x: number, z: number) {
+    const ring = rings[k++ % rings.length]
+    ring.position.set(x, 0.026, z)
+    ring.userData.start = t
+  }
+  function update(t: number) {
     time.value = t
     for (const [i, [a, b, c, d]] of droplets.entries()) {
       const f = (a + t * (0.54 + b)) % 1
@@ -133,12 +137,6 @@ export function creek(scene: T.Scene) {
       spray.setMatrixAt(i, matrix)
     }
     spray.instanceMatrix.needsUpdate = true
-    if (wet && moving && t - last > 0.24) {
-      const ring = rings[k++ % rings.length]
-      ring.position.set(x, 0.026, z)
-      ring.userData.start = t
-      last = t
-    }
     for (const ring of rings) {
       const f = t - (ring.userData.start ?? -2)
       ring.visible = f < 0.69
@@ -146,4 +144,5 @@ export function creek(scene: T.Scene) {
       ring.scale.setScalar(0.23 + f * 0.79)
     }
   }
+  return { splash, update }
 }

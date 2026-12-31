@@ -7,6 +7,7 @@ import { landmarks } from './landmarks'
 import { butterflies } from './wildlife'
 import { creek } from './stream'
 import { Walker } from './walker'
+import { Pace } from './pace'
 import { radar } from './radar'
 import './style.css'
 
@@ -38,10 +39,13 @@ function start() {
   const pitch = T.MathUtils.degToRad(46)
   const nav = new Navigation()
   const pos = { ...spawn }
+  const pace = new Pace()
   let route: Point[] = [],
     zoom = 1,
     time = 0
   const keys = new Set<string>()
+  // Capture directional taps that begin and end between two render frames.
+  const taps = new Set<string>()
   const hint = byId('hint')
   let expires = 8
   if (matchMedia('(pointer:coarse)').matches) hint.textContent = '轻触地面或小地图前往　·　双指缩放'
@@ -71,6 +75,7 @@ function start() {
   marker.renderOrder = 5
   scene.add(marker)
   function go(target: Point) {
+    taps.clear()
     route = nav.route(pos, target)
     const end = route[route.length - 1]
     if (Math.abs(target.x) > limits.x || Math.abs(target.z) > limits.z)
@@ -87,7 +92,9 @@ function start() {
     Object.assign(pos, spawn)
     zoom = 1
     keys.clear()
+    taps.clear()
     hero.reset()
+    pace.stop()
     renderer.shadowMap.needsUpdate = true
   }
   function hide() {
@@ -105,6 +112,7 @@ function start() {
     if (e.code === 'Escape') route = []
     if (e.key === '+' || e.key === '=') focus(zoom * 1.16)
     if (e.key === '-') focus(zoom / 1.16)
+    if (!e.repeat && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) taps.add(e.code)
     keys.add(e.code)
   })
   window.addEventListener('keyup', (e) => keys.delete(e.code))
@@ -150,16 +158,29 @@ function start() {
   }
   window.addEventListener('blur', () => {
     keys.clear()
+    taps.clear()
     pointers.clear()
   })
-  const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
+  const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || taps.has(a) || taps.has(b))
   function advance(dt: number) {
     const dx = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     const n = Math.hypot(dx, dz)
     if (n && route.length) route = []
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 4
-    let travel = dt * speed * (immersed(pos.x, pos.z) > 0.06 ? 0.69 : 1)
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const startX = pos.x,
+      startZ = pos.z
+    while (route.length && Math.hypot(route[0].x - pos.x, route[0].z - pos.z) <= 1e-6) route.shift()
+    const target = route[0]
+    const remaining = route.length === 1 ? Math.hypot(target.x - pos.x, target.z - pos.z) : Infinity
+    let travel = pace.distance(
+      pos,
+      target ? target.x - pos.x : dx,
+      target ? target.z - pos.z : dz,
+      fast,
+      remaining,
+      dt,
+    )
     while (travel > 1e-6) {
       const d = Math.min(0.064, travel)
       travel -= d
@@ -186,6 +207,18 @@ function start() {
         }
       } else break
     }
+    const movedX = pos.x - startX,
+      movedZ = pos.z - startZ
+    if (!movedX && !movedZ) pace.stop()
+    const foot = hero.update(
+      pos,
+      movedX,
+      movedZ,
+      dt,
+      time,
+      Math.max(0, remaining - Math.hypot(movedX, movedZ)),
+    )
+    if (foot && immersed(foot.x, foot.z) > 0.04) flow.splash(time, foot.x, foot.z)
   }
   let settle = 0,
     then = performance.now(),
@@ -193,17 +226,21 @@ function start() {
   function frame(now: number) {
     const dt = clamp((now - then) * 0.001, 0, 0.09)
     then = now
-    time += dt
     const x = pos.x,
       z = pos.z
-    advance(dt)
-    hero.update(pos, pos.x - x, pos.z - z, dt, time)
+    // Keep step events and changes of heading even on a slow render frame.
+    const ticks = Math.max(1, Math.ceil(dt * 90))
+    for (let tick = 0; tick < ticks; tick++) {
+      time += dt / ticks
+      advance(dt / ticks)
+    }
+    taps.clear()
     const y = hero.root.position.y + 1.19
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     camera.updateProjectionMatrix()
-    if (x !== pos.x || z !== pos.z) settle = time + 0.25
+    if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
       sz = Math.round(pos.z)
@@ -211,7 +248,7 @@ function start() {
     sun.target.position.set(sx, 0, sz)
     marker.visible = route.length > 0
     marker.scale.setScalar(1 + 0.17 * Math.sin(7 * time))
-    flow(time, pos.x, pos.z, immersed(pos.x, pos.z) > 0.04, x !== pos.x || z !== pos.z)
+    flow.update(time)
     const current = region(pos.x, pos.z)
     if (label !== current) {
       label = current
