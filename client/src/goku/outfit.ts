@@ -533,15 +533,32 @@ export function torso(s: Sculpt) {
 }
 
 export function waist(s: Sculpt) {
-  s.loft(
-    [
-      [-117, 38, 65],
-      [-86, 142, 135],
-      [-57, 189, 157],
-      [0, 223, 162],
-      [98, 209, 142],
-    ],
-    gi,
+  // One continuous seat attached to the pelvis. The fabric rounds over
+  // the back of both thighs and tucks under them as the legs swing apart.
+  const seat: Section[] = [
+    [-137, 30, 47, 0, -24],
+    [-115, 102, 97, 0, -13],
+    [-94, 167, 131, 0, -26],
+    [-78, 208, 158, 0, -28],
+    [-60, 233, 171, 0, -33],
+    [-39, 252, 179, 0, -28],
+    [-14, 233, 169, 0, -12],
+    [6, 224, 163, 0, -2],
+    [78, 207, 144],
+  ]
+  function seam(x: number, y: number) {
+    return 20 * Math.exp(-((x / 51) ** 2) - ((y + 87) / 70) ** 2)
+  }
+  s.sweep(
+    seat.length,
+    44,
+    (i, a) => {
+      const [y, w, d, , z = 0] = seat[i]
+      const x = w * Math.sin(a)
+      const depth = Math.cos(a)
+      return [x, y, z + d * depth + (depth < 0 ? seam(x, y) : 0)]
+    },
+    (normal, point) => (point[2] < -60 && point[1] > -111 ? orange : gi(normal, point)),
     3,
   )
   const band: Section[] = [

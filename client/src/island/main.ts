@@ -1,3 +1,4 @@
+import { heroScale } from './scale'
 import * as T from 'three'
 import { clamp, floor, immersed, limits, region, spawn, type Point } from './map'
 import { Navigation } from './navigation'
@@ -20,7 +21,7 @@ function start() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
-  const hero = new Walker()
+  const hero = new Walker(heroScale)
   const locate = playerLocator(scene)
   const ground = terrain(hero.root.position)
   scene.add(ground)
@@ -191,7 +192,7 @@ function start() {
       advance(dt / ticks)
     }
     taps.clear()
-    const y = travelHeight(pos.x, pos.z) + 1.19
+    const y = travelHeight(pos.x, pos.z) + 1.19 * heroScale
     const pitch = T.MathUtils.degToRad(angle.degrees)
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)

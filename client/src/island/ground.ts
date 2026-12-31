@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { heroScale, landmarkScale } from './scale'
 import { bank, height, trail, trees, stones, house, seed } from './map'
 
 const { sin, cos } = Math
@@ -74,7 +75,7 @@ function surface() {
     shade(p.x, p.z, p.size * 2.65, 0.78)
     shade(p.x, p.z, p.size, 0.9)
   }
-  for (let i = -2; i <= 2; i++) shade(house.x + i, house.z, 3.7, 0.8)
+  for (let i = -2; i <= 2; i++) shade(house.x + i * landmarkScale, house.z, 3.7 * landmarkScale, 0.8)
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
@@ -105,7 +106,7 @@ export function terrain(feet: T.Vector3) {
         '#include <begin_vertex>',
         `
     #include <begin_vertex>
-    offsets=position.xz-feet.xz;
+    offsets=(position.xz-feet.xz)/${heroScale};
   `,
       )
     shader.fragmentShader =

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bridge, floor, height, river, stairsX, type Point } from '../src/island/map.ts'
+import { bridge, floor, height, rise, river, stairsX, type Point } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace, travelHeight } from '../src/island/pace.ts'
 
@@ -65,7 +65,7 @@ test('sliding along a wall uses the grade of the open axis', () => {
 
 test('the camera follows the stair ramp and bridge deck, independent of tread contacts', () => {
   const z = -3.2
-  assert.ok(Math.abs(floor(stairsX, z + 0.002) - floor(stairsX, z - 0.002)) > 0.17)
+  assert.ok(Math.abs(floor(stairsX, z - 0.002) - floor(stairsX, z + 0.002) - rise / 18) < 1e-6)
   assert.ok(Math.abs(travelHeight(stairsX, z + 0.002) - travelHeight(stairsX, z - 0.002)) < 0.003)
   assert.equal(travelHeight(river(bridge), bridge), floor(river(bridge), bridge))
   const edge = river(bridge) + 3.82

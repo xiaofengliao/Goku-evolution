@@ -1,3 +1,5 @@
+import { landmarkScale, sizeBag } from './scale.ts'
+
 // One world unit is one logical tile. Z increases toward the bottom of the map.
 export interface Point {
   x: number
@@ -10,7 +12,7 @@ export const stairsX = -8
 export const falls = -2
 export const lip = -6
 export const bridge = 11
-export const rise = 3.25
+export const rise = 2.1
 const { abs, sin, cos, hypot, max, min } = Math
 export const clamp = (n: number, lo: number, hi: number) => max(lo, min(n, hi))
 export function smooth(a: number, b: number, n: number) {
@@ -39,25 +41,27 @@ export function inBridge(x: number, z: number) {
   return abs(z - bridge) <= 1.12 && abs(x - river(bridge)) < 3.82
 }
 export function height(x: number, z: number) {
-  const slope = smooth(12, 20, abs(x))
-  const crest = smooth(-5.15 + slope * 6, -6.35 - slope * 4, z)
+  // Keep a cliff at the waterfall but ease the walkable flanks over a
+  // broader ramp. Level meadows separate the low, scattered knolls.
+  const slope = smooth(9.5, 15, abs(x))
+  const crest = smooth(-5.15 + slope * 6, -6.35 - slope * 6, z)
   const stairs = 1 - smooth(1.27, 2.43, abs(x - stairsX))
   const hill = rise * (crest * (1 - stairs) + steps(z) * stairs)
   const rolling =
-    (0.31 * sin(0.44 * x + 0.14 * z) * cos(0.5 * z) + 0.47 * sin(0.17 * z - 0.2 * x) + 0.26) *
+    0.32 *
+    smooth(0.18, 1.18, 0.7 * sin(0.32 * x + 0.14 * z) * cos(0.32 * z) + 0.65 * sin(0.17 * z - 0.2 * x)) *
     smooth(10, 17, abs(x) + 0.38 * abs(z))
   const d = bank(x, z)
   const ford = smooth(2, 0.35, abs(z - 1.4))
   const pool = smooth(-0.7, -2.8, z) * smooth(-6.2, -5.1, z)
   const bed = -0.55 + 0.32 * ford - 0.7 * pool
-  const beach = smooth(-0.56, 0.72, d)
-  const y =
-    hill + (0.18 + rolling + 0.047 * sin(2 * x + 0.37 * z) * cos(z * 1.8)) * beach + bed * (1 - beach)
-  const foundation = smooth(4.6, 3.1, max(abs(x - house.x), abs(z - house.z)))
+  const beach = smooth(-0.85, 0.94, d)
+  const y = hill + (0.19 + rolling) * beach + bed * (1 - beach)
+  const foundation = smooth(4.6, 3.1, max(abs(x - house.x) * 0.77, abs(z - house.z)))
   return y * (1 - foundation) + 0.19 * foundation
 }
 export function floor(x: number, z: number) {
-  if (inBridge(x, z)) return 0.32 + 0.36 * cos((x - river(bridge)) * 0.41)
+  if (inBridge(x, z)) return 0.21 + 0.22 * cos((x - river(bridge)) * 0.41)
   if (abs(x - stairsX) < 1.36 && steps(z) > 0 && steps(z) < 1)
     return 0.23 + ((Math.floor(steps(z) * 18) + 1) * rise) / 18
   return height(x, z)
@@ -66,7 +70,7 @@ export function water(z: number) {
   return z <= lip ? rise : 0
 }
 export function immersed(x: number, z: number) {
-  return max(0, water(z) - floor(x, z))
+  return bank(x, z) < 0.66 ? max(0, water(z) - floor(x, z)) : 0
 }
 export function westTrail(x: number) {
   return 1.25 + 0.57 * cos(0.52 * x) + 0.4 * sin(0.31 * x) - min(0, x + 11) * 0.24
@@ -119,7 +123,11 @@ export const fences = [
   { x: 12, z: 8.5, length: 4 },
   { x: 15.9, z: 8.5, length: 3.8 },
   { x: -12.6, z: 13, length: 3.8 },
-]
+].map(({ x, z, length }, i) => ({
+  x: i < 2 ? house.x + (x - house.x) * landmarkScale : x,
+  z: i < 2 ? house.z + (z - house.z) * landmarkScale : z,
+  length: length * landmarkScale,
+}))
 function landscape() {
   const r = seed(42)
   const add = (x: number, z: number, size: number) =>
@@ -132,7 +140,7 @@ function landscape() {
     [14, -3, 1.13],
     [4.55, -3.75, 0.8],
     [-10.8, -3, 1.12],
-    [1.6, -5.4, 0.7],
+    [2.35, -3.58, 0.7],
     [-4.8, -10, 1.08],
     [-14.4, 6.4, 1.3],
     [10.2, 12.9, 0.94],
@@ -185,3 +193,18 @@ function landscape() {
   }
 }
 landscape()
+
+// Keep placement and spacing deterministic, then assign final sizes before
+// rendering, collision rasterization and the terrain's baked contact shadows.
+function sizeLandscape() {
+  const treeSize = sizeBag(seed(47))
+  const rockSize = sizeBag(seed(89))
+  for (const tree of trees) tree.size = treeSize()
+  for (const stone of stones) {
+    const factor = rockSize()
+    stone.rx *= factor
+    stone.rz *= factor
+    stone.h *= factor
+  }
+}
+sizeLandscape()

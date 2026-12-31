@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { landmarkScale } from './scale'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { Batch, C, solid, tau } from './batch'
 import { bridge, fences, floor, height, house, river, seed, stairsX } from './map'
@@ -95,7 +96,7 @@ function cottage() {
     b.box(1.48, 4.14 + i * 0.19, -1.22, 0.69, 0.169, 0.68, i % 2 ? '#ca7351' : '#b76147')
   b.box(1.48, 5.29, -1.22, 0.83, 0.16, 0.84, ivory)
   b.box(1.48, 5.39, -1.22, 0.58, 0.08, 0.56, dark)
-  return b.finish().translate(house.x, 0.19, house.z)
+  return b.finish().scale(landmarkScale, landmarkScale, landmarkScale).translate(house.x, 0.19, house.z)
 }
 
 export function landmarks(scene: T.Scene) {
@@ -124,17 +125,18 @@ export function landmarks(scene: T.Scene) {
       }
   }
   for (const f of fences) {
-    const n = Math.round(f.length / 1.3)
+    const k = landmarkScale
+    const n = Math.round(f.length / (1.3 * k))
     for (let i = 0; i <= n; i++) {
       const x = f.x + f.length * (i / n - 0.5),
         z = f.z,
         y = height(x, z)
-      b.rod([x, y - 0.24, z], [x, y + 0.88, z], 0.105, 0.096, timber)
-      b.rod([x, y + 0.87, z], [x, y + 0.94, z], 0.098, 0.099, gold)
+      b.rod([x, y - 0.24 * k, z], [x, y + 0.88 * k, z], 0.105 * k, 0.096 * k, timber)
+      b.rod([x, y + 0.87 * k, z], [x, y + 0.94 * k, z], 0.098 * k, 0.099 * k, gold)
       if (i)
-        for (const t of [0.27, 0.65]) {
+        for (const t of [0.27 * k, 0.65 * k]) {
           const last = x - f.length / n
-          b.rod([last, height(last, z) + t, z], [x, y + t, z], 0.069, 0.064, '#c28045')
+          b.rod([last, height(last, z) + t, z], [x, y + t, z], 0.069 * k, 0.064 * k, '#c28045')
         }
     }
   }

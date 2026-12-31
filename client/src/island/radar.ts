@@ -1,4 +1,5 @@
 import { bank, bridge, height, house, river, stairsX, trail, trees, type Point } from './map'
+import { landmarkScale } from './scale'
 
 const scale = 5
 // North is always up, matching the camera. The static layer is painted once.
@@ -31,10 +32,15 @@ export function radar(canvas: HTMLCanvasElement, go: (p: Point) => void) {
   }
   c.fillStyle = '#c6844a'
   c.fillRect(river(bridge) - 4, bridge - 1.2, 8, 2.4)
+  c.save()
+  c.translate(house.x, house.z)
+  c.scale(landmarkScale, landmarkScale)
   c.fillStyle = '#fff2ce'
-  c.fillRect(house.x - 2.6, house.z - 2, 5.2, 4.7)
+  c.fillRect(-2.6, -2, 5.2, 4.7)
   c.fillStyle = '#ec5b36'
-  c.fillRect(house.x - 3.1, house.z - 2.35, 6.2, 3.7)
+  c.fillRect(-3.1, -2.35, 6.2, 3.7)
+  c.restore()
+  c.fillStyle = '#ec5b36'
   for (let i = 0; i < 7; i++) c.fillRect(stairsX - 1, -2 - 0.81 * i, 2, 0.39)
   c.strokeStyle = '#13322c77'
   c.lineWidth = 8
