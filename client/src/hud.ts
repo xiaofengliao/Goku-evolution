@@ -23,6 +23,7 @@ hud.innerHTML = `
     <button id="audio" aria-label="关闭音效">${icon('audio')}</button>
     <button id="pause" aria-label="暂停游戏">${icon('pause')}</button>
   </section>
+  <div id="perfect" hidden>极限闪避 <small>追击强化</small></div>
   <div id="combo" hidden><em></em> 连击</div>
   <div id="next" hidden>击破！<small>下一波即将到来</small></div>
   <section class="guide">
@@ -56,7 +57,7 @@ hud.innerHTML = `
         <p class="keyboard">W A S D 移动　空格跳跃　Shift 闪避　Tab 切换目标</p>
         <p class="keyboard">按住左键或 J 连击，右键或 K 发射能量弹，Q 爆气。</p>
         <p class="mobile">左侧摇杆移动，按住连击连续出拳。<br>瞄准键切换目标，双箭头键跳跃。</p>
-        <p>能量弹消耗 14 点，爆气消耗 60 点。近战命中可恢复能量。<br>敌人脚下出现红圈时，跳跃或闪避可以躲开攻击。</p>
+        <p>能量弹消耗 14 点，爆气消耗 60 点。近战命中可恢复能量。<br>敌人脚下的内圈变亮时闪避，回复 15 点能量并强化下一次近战。</p>
       </div>
       <div class="buttons"><button id="resume">继续战斗</button><button id="retry">重新挑战</button></div>
     </section>
@@ -76,14 +77,24 @@ export function menu(b: Battle, paused: boolean) {
   overlay.classList.toggle('result', !paused)
 }
 
+function updateText(element: Element, value: string) {
+  if (element.textContent !== value) element.textContent = value
+}
+
 export function refresh(b: Battle, pressed: Set<Action>) {
   byId('life').style.width = b.player.hp + '%'
   byId('power').style.width = b.energy + '%'
-  byId('hp').textContent = String(b.player.hp)
-  byId('ki').textContent = String(Math.floor(b.energy))
-  byId('wave').textContent = pad(b.wave + 1)
+  updateText(byId('hp'), String(b.player.hp))
+  updateText(byId('ki'), String(Math.floor(b.energy)))
+  updateText(byId('wave'), pad(b.wave + 1))
+  byId('perfect').hidden = !(b.counter > 0 && b.mode === 'playing' && !b.intermission)
   byId('combo').hidden = b.combo < 2
-  byId('combo').firstElementChild!.textContent = b.combo + '×'
+  const counter = byId('combo').firstElementChild!
+  if (counter.textContent !== b.combo + '×') {
+    counter.textContent = b.combo + '×'
+    if (b.combo > 1)
+      byId('combo').animate([{ scale: 1.32 }, { scale: 1 }], { duration: 180, easing: 'ease-out' })
+  }
   byId('next').hidden = !b.intermission
   for (const k of buttonKeys) {
     const button = byId(k)
@@ -91,7 +102,8 @@ export function refresh(b: Battle, pressed: Set<Action>) {
     button.classList.toggle('empty', notEnough)
     button.classList.toggle('pressed', pressed.has(k))
     const timer = button.querySelector('b')!
-    timer.style.height = (100 * b.cd[k]) / cooldown[k] + '%'
-    timer.textContent = notEnough ? '能量不足' : b.cd[k] > 0.55 ? b.cd[k].toFixed(1) : ''
+    timer.style.height =
+      (100 * b.cd[k]) / (k === 'punch' ? b.player.duration || cooldown.punch : cooldown[k]) + '%'
+    updateText(timer, notEnough ? '能量不足' : b.cd[k] > 0.55 ? b.cd[k].toFixed(1) : '')
   }
 }

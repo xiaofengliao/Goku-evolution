@@ -1,5 +1,16 @@
 import * as T from 'three'
-import { angle, distance, turn, forward, type Battle, type Fighter, type BattleEvent } from './combat'
+import {
+  threatRadius,
+  windupTime,
+  perfectWindow,
+  angle,
+  distance,
+  turn,
+  forward,
+  type Battle,
+  type Fighter,
+  type BattleEvent,
+} from './combat'
 import { buildCanyon } from './canyon'
 import { Rig } from './rig'
 import { Effects } from './effects'
@@ -18,13 +29,24 @@ export class View {
   yaw = 0
   cameraHeading = 0
   private active = 0
-  private scale = 1
+  private lowResolution = false
   private slowFrames = 0
   private time = 0
   private near = 0
-  private shake = 0
   private warningGeo = new T.RingGeometry(0.93, 1, 64)
   private warningMat = new T.MeshBasicMaterial({ color: 0xff3311, transparent: true, opacity: 0.92 })
+  private timingMat = new T.MeshBasicMaterial({
+    color: 0xffaa47,
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+  })
+  private perfectMat = new T.MeshBasicMaterial({
+    color: 0xfff6ac,
+    transparent: true,
+    opacity: 0.97,
+    depthWrite: false,
+  })
   constructor(canvas: HTMLCanvasElement) {
     this.scene.add(this.effects)
     this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -39,8 +61,11 @@ export class View {
     this.camera.fov = 50 + Math.max(0, 1.3 - this.camera.aspect) * 22
     this.camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(
-      Math.min(1.6, Math.max(1.2, devicePixelRatio), Math.sqrt(2600000 / (innerWidth * innerHeight))) *
-        this.scale,
+      Math.min(
+        1.6,
+        Math.max(1.2, devicePixelRatio),
+        Math.sqrt((this.lowResolution ? 380000 : 2600000) / (innerWidth * innerHeight)),
+      ),
     )
     this.renderer.setSize(innerWidth, innerHeight)
   }
@@ -53,77 +78,91 @@ export class View {
     if (f.kind !== 'hero') document.querySelector('#markers')!.append(label)
     const warning = new T.Mesh(this.warningGeo, this.warningMat)
     warning.rotation.x = -pi / 2
+    if (f.kind !== 'archer') warning.add(new T.Mesh(this.warningGeo, this.timingMat))
     this.rigs.set(f, { rig, label, warning })
     this.scene.add(rig.root, warning)
   }
 
+  private focus = new T.Vector3()
+  private snap = true
+  private impulse = 0
+  private hand = 1
+  private zoom = 0
+  private sprint = 0
   private follow(b: Battle, dt: number) {
-    const p = b.player
-    const aspect = this.camera.aspect
+    const p = b.player,
+      aspect = this.camera.aspect
     const screen = Math.max(0, 1.35 - aspect)
-    if (b.mode === 'ready') {
-      this.active = 0
-      this.near = 0
-      this.yaw = 0
+    const ready = b.mode === 'ready'
+    if (ready || this.snap) {
+      this.active = this.near = this.zoom = this.sprint = this.impulse = this.yaw = 0
+      this.focus.set(p.x, p.y, p.z)
+      this.snap = false
     }
-    if (b.mode === 'playing') {
-      this.active = T.MathUtils.damp(this.active, 1, 3, dt)
-      if (b.target) {
+    const damp = T.MathUtils.damp
+    if (!ready) {
+      this.active = damp(this.active, 1, 4, dt)
+      if (b.target && !b.stop) {
         const delta = turn(this.yaw, angle(p, b.target))
-        this.yaw += Math.sign(delta) * Math.min(Math.abs(delta) * (1 - Math.exp(-4 * dt)), dt * 3.5)
+        const maxTurn = dt * (b.dash ? 1.65 : 4.4)
+        this.yaw += T.MathUtils.clamp(delta * (1 - Math.exp(-5.5 * dt)), -maxTurn, maxTurn)
       }
+      // Absorb short root-motion impulses without leaving the player behind.
+      this.focus.x = damp(this.focus.x, p.x, 18, dt)
+      this.focus.z = damp(this.focus.z, p.z, 18, dt)
+      this.focus.y = damp(this.focus.y, p.y, 10, dt)
     }
-    // Shoulder offset keeps both silhouettes visible in close combat.
-    const nearTurn = -(0.25 + 0.68 * this.near) * this.active * Math.min(1, aspect)
-    this.cameraHeading = this.yaw + nearTurn
+    const proximity = b.target ? 1 - T.MathUtils.smoothstep(distance(p, b.target), 1.55, 7.2) : 0
+    this.near = damp(this.near, ready ? 0 : proximity, 5, dt)
+    const active = this.active,
+      near = this.near
+    this.cameraHeading = this.yaw - (0.28 + 0.78 * near) * active * Math.min(1, aspect)
     const dir = forward(this.cameraHeading)
-    const near = (this.near = T.MathUtils.damp(
-      this.near,
-      b.target ? Math.max(0, 1 - distance(p, b.target) / 7) : 0,
-      6,
-      dt,
-    ))
-    const range = 5.65 + this.active * (1.25 + near) + screen * 3.2
-    const offset = (1 - this.active) * Math.min(1.45, aspect * 2.35) + this.active * 1.0 * Math.min(1, aspect)
-    const pitch = 0.165 + this.active * (0.16 + near * 0.18) + screen * 0.014
-    this.shake = Math.max(0, this.shake - dt * 0.79)
+    const range = 5.65 + active * (1.15 + 0.18 * near) + screen * 3.2
+    const offset =
+      (1 - active) * Math.min(1.45, aspect * 2.35) + active * (1 + 0.12 * near) * Math.min(1, aspect)
+    const pitch = 0.165 + active * (0.145 + near * 0.08) + screen * 0.014
+    const rushing = b.dash || (p.attack && !p.connected && p.contact > 0.18)
+    this.sprint = damp(this.sprint, rushing ? 1 : 0, 16, dt)
+    this.zoom = damp(this.zoom, active * (-0.9 - near * 1.6) + this.sprint * 5 - this.impulse * 2.7, 24, dt)
+    this.camera.fov = 50 + Math.max(0, 1.3 - aspect) * 22 + this.zoom
+    this.camera.updateProjectionMatrix()
+    // One decaying, directional kick per contact instead of frame noise.
+    const recoil = this.impulse * Math.sin(this.impulse * 9)
     this.camera.position.set(
-      p.x - range * dir.x - offset * dir.z,
-      3.18 + this.active * (1.67 + near * 1.86) + p.y * 0.48 + screen * 1.4,
-      p.z - range * dir.z + offset * dir.x,
+      this.focus.x - range * dir.x - offset * dir.z + recoil * 0.11 * this.hand,
+      3.18 + active * (1.39 + near * 0.59) + this.focus.y * 0.46 + screen * 1.4 + recoil * 0.093,
+      this.focus.z - range * dir.z + offset * dir.x,
     )
-    this.camera.position.x += this.shake * (Math.random() - 0.5)
-    this.camera.position.y += this.shake * (Math.random() - 0.5)
-    this.camera.rotation.set(-pitch, -this.cameraHeading, 0, 'YXZ')
+    this.camera.rotation.set(-pitch, -this.cameraHeading, recoil * 0.017 * this.hand, 'YXZ')
+    this.impulse *= Math.exp(-dt * 11)
     this.camera.updateMatrixWorld()
     this.canyon(this.time, this.cameraHeading, pitch, this.camera)
   }
 
   effect(e: BattleEvent) {
     this.effects.trigger(e, this.camera)
-    if (e.name === 'hurt' || e.name === 'burst') this.shake = 0.24
-    if (e.name === 'strike') this.shake = 0.105
-    if (e.name === 'wave') this.yaw = 0
+    if (e.name === 'punch') this.hand = e.value === 2 ? -1 : 1
+    if (e.name === 'hurt' || e.name === 'strike' || e.name === 'burst') {
+      const power = e.heavy || e.name === 'burst' ? 1 : e.name === 'hurt' ? 0.72 : 0.43
+      this.impulse = Math.max(this.impulse, power)
+    }
+    if (e.name === 'wave') this.snap = true
   }
-
   draw(b: Battle, dt: number) {
     // Reduce fill rate on slow GPUs during combat without downscaling the HUD.
     if (dt > 0.046) this.slowFrames = Math.min(12, this.slowFrames + 1)
     else this.slowFrames = Math.max(0, this.slowFrames - 1)
-    const scale =
-      b.mode === 'ready'
-        ? 1
-        : this.slowFrames > 6
-          ? Math.min(0.62, Math.sqrt(320000 / (innerWidth * innerHeight)))
-          : this.scale
-    if (scale !== this.scale) {
-      this.scale = scale
+    const low = b.mode !== 'ready' && (this.slowFrames > 5 || this.lowResolution)
+    if (low !== this.lowResolution) {
+      this.lowResolution = low
       this.resize()
     }
     this.effects.tick(dt, b.shots)
-    this.time += dt
+    const motion = b.stop > 0 ? 0 : dt
+    this.time += motion
     this.follow(b, dt)
-    const fighters = [b.player, ...b.enemies]
+    const fighters = [b.player, ...b.enemies, ...b.fallen]
     for (const [f, { rig, label, warning }] of this.rigs) {
       if (!fighters.includes(f)) {
         this.scene.remove(rig.root, warning)
@@ -135,12 +174,21 @@ export class View {
     for (const f of fighters) {
       if (!this.rigs.has(f)) this.add(f)
       const { rig, label, warning } = this.rigs.get(f)!
-      rig.animate(f, this.time, dt, f === b.player && !!b.dash)
+      rig.animate(f, this.time, motion, f === b.player && !!b.dash)
       warning.visible = !!f.windup
       if (f === b.player) continue
+      if (!f.hp) {
+        label.hidden = true
+        continue
+      }
       warning.position.set(f.x, 0.046, f.z)
-      warning.scale.setScalar(f.kind === 'chief' ? 3.9 : f.kind === 'guard' ? 2.5 : 0.97)
-      toScreen.set(f.x, f.size * 2.84, f.z).project(this.camera)
+      warning.scale.setScalar(threatRadius(f))
+      const timer = warning.children[0] as T.Mesh | undefined
+      if (timer && f.windup) {
+        timer.scale.setScalar(1 - f.windup / windupTime(f))
+        timer.material = f.windup <= perfectWindow ? this.perfectMat : this.timingMat
+      }
+      toScreen.set(f.x, f.y + f.size * 2.84, f.z).project(this.camera)
       label.hidden = Math.abs(toScreen.z) > 1 || Math.abs(toScreen.x) > 1.05
       label.style.transform =
         'translate(' +

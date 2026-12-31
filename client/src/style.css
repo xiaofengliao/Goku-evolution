@@ -465,6 +465,12 @@ kbd {
   font: italic 1000 2.5rem Arial;
   -webkit-text-stroke: 1px white;
 }
+.enemy.chief.alert span:after {
+  width: auto;
+  left: calc(50% + 2.5rem);
+  bottom: .43rem;
+  font-size: 1.5rem;
+}
 .enemy.alert b {
   display: none;
 }
@@ -651,5 +657,29 @@ h1 {
   #stick {
     width: 9rem;
     height: 9rem;
+  }
+}
+#perfect {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  transform: translateX(-50%) skew(-12deg);
+  font-size: 1.54rem;
+  padding: 0.27rem 0.85rem;
+  color: #71ffe6;
+  border-left: 0.22rem solid;
+  background: linear-gradient(90deg, #13253ceb, #15213ec2);
+  text-shadow: var(--outlined);
+  white-space: nowrap;
+  animation: counter-in 170ms ease-out;
+}
+#perfect small {
+  font-size: 1rem;
+  color: white;
+}
+@keyframes counter-in {
+  from {
+    opacity: 0;
+    translate: -2rem 0;
   }
 }

@@ -167,10 +167,17 @@ export function buildCanyon(scene: T.Scene) {
   const rand = random(125)
   const between = (a: number, b: number) => a + (b - a) * rand()
   const pick = (arr: string[]) => arr[Math.floor(arr.length * rand())]
-  const terrain = new Shapes()
-  const props = new Shapes()
+  // Allow frustum culling to skip the rock walls and plants behind the camera.
+  const sectors = Array.from({ length: 12 }, () => ({
+    cliff: new Shapes(),
+    rocks: new Shapes(),
+    plants: new Shapes(),
+  }))
+  const sector = (x: number, z: number) =>
+    sectors[Math.floor(((Math.atan2(z, x) + pi) * sectors.length) / tau) % sectors.length]
   // Each eroded pillar has an irregular footprint, undercuts and strata.
   function mesa(x: number, z: number, r: number, h: number, base = -1) {
+    const terrain = sector(x, z).cliff
     const sides = Math.floor(between(7, 12)),
       phase = rand() * tau
     const far = Math.hypot(x, z) > 47
@@ -270,6 +277,7 @@ export function buildCanyon(scene: T.Scene) {
     mesa(Math.sin(a) * d, Math.cos(a) * d, between(2, 5), between(2, 6))
   }
   function stone(x: number, z: number, r: number) {
+    const terrain = sector(x, z).rocks
     const h = r * between(0.46, 1.1),
       a = rand() * tau
     const points: XYZ[] = [],
@@ -297,6 +305,7 @@ export function buildCanyon(scene: T.Scene) {
     }
   }
   function agave(x: number, z: number, h: number, dry: boolean) {
+    const props = sector(x, z).plants
     for (let i = 0; i < 10; i++) {
       const a = rand() * tau,
         s = Math.sin(a),
@@ -412,9 +421,10 @@ export function buildCanyon(scene: T.Scene) {
   flags(-16, 6, -1)
   flags(16, 6, 1)
   flags(0, 18, 1)
-  scene.add(terrain.mesh(new T.MeshBasicMaterial({ vertexColors: true })))
-  const details = props.mesh(fabric)
-  scene.add(details)
+  const stoneMat = new T.MeshBasicMaterial({ vertexColors: true })
+  for (const s of sectors) {
+    scene.add(s.cliff.mesh(stoneMat), s.rocks.mesh(stoneMat), s.plants.mesh(fabric))
+  }
   const boundary = new T.Mesh(
     new T.RingGeometry(radius + 0.3, radius + 0.37, 180),
     new T.MeshBasicMaterial({ color: '#fff4af', transparent: true, opacity: 0.68 }),

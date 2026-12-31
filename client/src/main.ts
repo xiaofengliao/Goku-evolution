@@ -38,6 +38,7 @@ function resetStick() {
 }
 function clearInput() {
   resetStick()
+  battle.clearInput()
   held.clear()
   keys.clear()
   pending.clear()
@@ -52,6 +53,7 @@ function restart() {
   clearInput()
   paused = false
   battle = new Battle()
+  endDelay = 0
   view.effects.tick(2, [])
   menu(battle, false)
 }
@@ -141,12 +143,13 @@ function input() {
 }
 
 const step = 1 / 120
+let endDelay = 0
 let last = performance.now(),
   debt = 0
 function frame(now: number) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.12))
   last = now
-  if (!paused) {
+  if (!paused && (!finished() || endDelay > 0)) {
     if (battle.mode === 'ready') battle.frameOpening(innerWidth / innerHeight)
     debt += dt
     while (debt >= step) {
@@ -157,7 +160,11 @@ function frame(now: number) {
     for (const event of battle.events) {
       view.effect(event)
       sound(event)
-      if (event.name === 'lost' || event.name === 'won') menu(battle, false)
+      if (event.name === 'lost' || event.name === 'won') endDelay = 0.94
+    }
+    if (endDelay > 0) {
+      endDelay -= dt
+      if (endDelay <= 0) menu(battle, false)
     }
     battle.events.length = 0
     refresh(battle, new Set(held.values()))

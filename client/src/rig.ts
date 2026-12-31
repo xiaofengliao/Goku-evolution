@@ -1,7 +1,9 @@
 import * as T from 'three'
-import { Fighter } from './combat'
+import { Fighter, turn } from './combat'
 import { Shapes, pi, tau, type XYZ } from './shapes'
 
+const ease = T.MathUtils.smoothstep
+const approach = T.MathUtils.damp
 const ink = '#141328',
   fabric = '#253253',
   dark = '#191d39',
@@ -102,6 +104,7 @@ export class Rig {
   private torso = part(this.hips, 0, 0.045)
   private head = part(this.torso, 0, 1, -0.035)
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  private headMaterial = this.material.clone()
   private limbs: { arm: T.Group; elbow: T.Group; leg: T.Group; knee: T.Group; side: number }[] = []
   private ribbons: T.Group[][] = []
   private stride = 0
@@ -206,7 +209,7 @@ export class Rig {
       )
       hair(portrait)
     } else mask(portrait, chief)
-    const headMat = this.material.clone()
+    const headMat = this.headMaterial
     headMat.side = T.DoubleSide
     if (hero) headMat.emissive.setHex(0x615f76)
     // Only single sided surfaces can carry an expanded inverted outline.
@@ -371,62 +374,177 @@ export class Rig {
     }
   }
 
+  private gait = 0
+  private dashBlend = 0
+  private strafe = 0
+  private drive = 0
+  private facing?: number
+
   animate(f: Fighter, time: number, dt: number, dash = false) {
-    this.root.position.set(f.x, f.y, f.z)
-    this.root.rotation.y = -f.yaw
+    // The same contact time drives the striking limb and the damage window.
+    const age = f.duration - f.attack
+    const winding = f.windup > 0 && f.windup < 0.082
+    const until = winding ? f.windup : f.contact - age
+    const swing = winding ? (f.kind === 'archer' ? 5 : 6) : f.attack > 0 ? f.swing : 0
+    const kick = swing === 3
+    const burst = swing === 4
+    const turnTime = kick ? 0.118 : burst ? 0.079 : swing === 6 ? 0.082 : 0.05
+    const recovery = Math.max(0.001, f.duration - f.contact)
+    const returnToGuard = ease(-until, 0.026, recovery)
+    const extend = swing ? ease(-until, -turnTime, 0) * (1 - returnToGuard) : 0
+    const prep =
+      swing && !winding
+        ? ease(age, 0, Math.max(0.01, f.contact - turnTime)) * (1 - ease(-until, -turnTime, 0))
+        : 0
+    const chase =
+      f.contact > 0.18 && swing > 0 && swing <= 3
+        ? ease(age, 0, 0.065) * (1 - ease(-until, -turnTime - 0.024, 0))
+        : 0
+    const guard = f.windup ? ease(0.54 - f.windup, 0, 0.29) * (1 - extend) : 0
+    const releasing = swing === 6
+    const side = swing === 2 || releasing ? -1 : 1
+    const recoil = f.hit / f.hitDuration
+    const landing = Math.sin((pi * f.landing) / 0.18)
+    const fall = ease(f.down, 0, 0.42)
+    const airborne = f.hp && !f.hit ? ease(f.y, 0, 0.43) : 0
     const t = time * 3.3 + this.phase
-    const run = f.moving && !dash && !f.y && !f.attack
-    const hit = !!f.hit,
-      guard = !!f.windup,
-      swing = f.swing
-    this.stride += dt * (run ? 14 : 0)
-    const step = run ? Math.sin(this.stride) : 0
-    const power = Math.min(1, f.attack * 9)
-    const attack = power * (swing === 1 ? 1 : swing >= 4 ? 0 : -1)
-    this.material.emissive.setHex(hit ? 0xdb4231 : guard ? 0x680400 : 0)
-    this.hips.position.y = (run ? 1.01 + Math.abs(step) * 0.067 : dash ? 0.8 : 0.987) + Math.sin(t) * 0.018
-    this.hips.rotation.y = run ? 0.15 * step : -0.2
-    this.torso.rotation.x = hit ? 0.34 : dash ? -0.85 : guard ? -0.34 : run ? -0.29 : -0.091 - power * 0.19
-    this.torso.rotation.y = guard ? 1.15 : run ? -0.39 * step : 0.51 * (1 - power) + attack * 0.8
-    this.head.rotation.y = -this.torso.rotation.y * 0.7
-    this.head.rotation.x = 0.09 + Math.sin(t) * 0.024
+    const breathing = Math.sin(t)
+    const stepping = f.moving && !swing && !dash && f.hp && !f.hit && !f.y && !guard
+    const dx = f.x - this.root.position.x,
+      dz = f.z - this.root.position.z
+    const speed = Math.hypot(dx, dz)
+    if (stepping && speed > 0.0001) {
+      this.strafe = approach(this.strafe, (dx * Math.cos(f.yaw) + dz * Math.sin(f.yaw)) / speed, 22, dt)
+      this.drive = approach(this.drive, (dx * Math.sin(f.yaw) - dz * Math.cos(f.yaw)) / speed, 22, dt)
+      this.stride += Math.min(speed, 0.62) * 2.72
+    }
+    this.gait = approach(this.gait, stepping ? 1 : 0, stepping ? 17 : 29, dt)
+    this.dashBlend = approach(this.dashBlend, dash ? 1 : 0, dash ? 42 : 20, dt)
+    const run = this.gait,
+      dodge = this.dashBlend
+    const step = run * Math.sin(this.stride)
+    const lean = dodge * 0.78 + chase * 0.62 + this.drive * run * 0.28
+    const crouch = 0.145 * prep + 0.17 * guard + 0.16 * landing + 0.17 * dodge
+    this.root.position.set(f.x, f.y, f.z)
+    this.facing =
+      this.facing === undefined
+        ? f.yaw
+        : this.facing + turn(this.facing, f.yaw) * (1 - Math.exp(-(swing ? 50 : 24) * dt))
+    this.root.rotation.y = -this.facing
+    this.root.scale.setScalar(f.size * (1 - ease(f.down, 0.61, 0.84)))
+    this.material.emissive.setHex(
+      recoil > 0.94
+        ? 0xffe1a0
+        : recoil > 0.48
+          ? 0x961e15
+          : guard > 0.35
+            ? 0x680400
+            : f.kind === 'chief' && f.hp <= f.maxHp * 0.5
+              ? 0x500007
+              : 0,
+    )
+    if (f.kind !== 'hero') this.headMaterial.emissive.copy(this.material.emissive)
+    const slam = f.kind === 'chief'
+    const twist = side * (extend * 0.76 - prep * 0.67)
+    const pivot = kick ? 1.39 * extend - 0.54 * prep : twist * 0.32
+    this.hips.position.y =
+      0.987 + breathing * 0.018 + 0.06 * Math.abs(step) - crouch + 0.045 * extend - 0.68 * fall
+    this.hips.rotation.set(
+      1.3 * fall,
+      -0.2 + step * 0.14 + pivot,
+      -0.2 * this.strafe * run + 0.16 * recoil,
+      'YXZ',
+    )
+    this.torso.rotation.x =
+      -0.091 -
+      lean +
+      0.52 * recoil -
+      0.36 * landing -
+      0.22 * guard +
+      (kick ? 0.37 : burst ? 0.21 : -0.21) * extend
+    this.torso.rotation.y =
+      0.51 * (1 - run - extend) - 0.39 * step + (kick ? -0.69 * extend : burst ? 0 : twist) + guard * 0.81
+    this.torso.rotation.z = -0.18 * this.strafe * run + side * 0.14 * prep + (kick ? 0.34 : 0.08) * extend
+    if (slam) {
+      this.torso.rotation.y *= 1 - guard - extend
+      this.torso.rotation.x += 0.46 * guard - 0.57 * extend
+      this.hips.position.y -= 0.12 * extend
+    }
+    this.head.rotation.y = -0.74 * (this.torso.rotation.y + pivot)
+    this.head.rotation.x = 0.09 + 0.024 * breathing + lean * 0.6 + 0.24 * recoil
     for (const { arm, leg, knee, elbow, side: a } of this.limbs) {
-      const strike = power && (swing >= 4 || (swing === 1 ? 1 : -1) === a)
+      const activeArm = swing && !kick && (side === a || swing === 5 || burst)
+      const reach = activeArm ? extend : 0
+      const load = activeArm ? prep : 0
+      const back = 1 - reach
       arm.rotation.order = 'YXZ'
-      arm.rotation.y = 0
-      arm.rotation.z = a * (dash ? 0.22 : guard ? 0.89 : 0.32 + 0.044 * Math.cos(t))
-      arm.rotation.x = dash
-        ? -0.98
-        : guard
-          ? -0.67
-          : run
-            ? -a * step * 1.1
-            : 0.17 + a * 0.13 + Math.sin(t) * 0.053
-      elbow.rotation.x = run ? 1.3 : dash ? 0.28 : 1.79 + a * 0.24
-      elbow.rotation.z = -a * 0.21
-      if (strike) {
-        arm.rotation.y = power * (-this.torso.rotation.y - this.hips.rotation.y + a * 0.24)
-        arm.rotation.x += 1.46 * power
-        arm.rotation.z *= 1 - power
-        elbow.rotation.x *= 1 - 0.94 * power
+      arm.rotation.x =
+        (0.17 + a * 0.13 + 0.053 * Math.sin(t)) * (1 - run) -
+        a * step * 1.01 -
+        0.92 * dodge -
+        0.63 * guard -
+        0.9 * load -
+        0.54 * recoil -
+        0.72 * chase -
+        0.55 * fall -
+        0.49 * (kick ? extend : 0)
+      arm.rotation.x = arm.rotation.x * back + reach * (burst ? 1.33 : 1.69)
+      arm.rotation.y = reach * (-this.torso.rotation.y - this.hips.rotation.y + a * 0.29)
+      arm.rotation.z =
+        a *
+        ((0.32 +
+          0.043 * Math.cos(t) +
+          0.38 * recoil +
+          0.66 * guard +
+          0.41 * load +
+          0.49 * (kick ? extend : 0)) *
+          back +
+          (burst ? 1.35 : 0.09) * reach)
+      elbow.rotation.x =
+        (1.79 + a * 0.24 - 0.62 * run - 1.22 * dodge - 0.74 * chase - 0.64 * recoil - 0.92 * fall) * back +
+        0.075 * reach
+      elbow.rotation.z = -a * 0.21 * back
+      if (slam) {
+        const rest = 1 - guard - extend
+        arm.rotation.x = arm.rotation.x * rest + 2.76 * guard + 1.13 * extend
+        arm.rotation.y = arm.rotation.y * rest
+        arm.rotation.z = arm.rotation.z * rest + a * 0.16 * (1 - rest)
+        elbow.rotation.x = elbow.rotation.x * rest + 0.68 * guard + 0.18 * extend
       }
-      leg.rotation.z = a * (run ? 0.12 : 0.37 + power * 0.12)
-      leg.rotation.x = f.y
-        ? 0.78 + a * 0.65
-        : run
-          ? 0.32 + a * step * 0.87
-          : dash
-            ? 0.21 + a * 0.88
-            : 0.26 + a * 0.27
-      knee.rotation.x = f.y ? -1.05 : run ? -0.58 - 0.47 * Math.cos(this.stride) * a : dash ? -0.89 : -0.52
+      leg.rotation.order = 'YXZ'
+      leg.rotation.y = 0
+      leg.rotation.z = a * (0.37 - 0.22 * run + 0.1 * prep) + this.strafe * step * a * 0.62
+      leg.rotation.x =
+        0.26 +
+        a * 0.27 +
+        run * (0.09 - a * 0.21) +
+        a * step * 0.85 * this.drive +
+        0.66 * crouch +
+        (a * 0.57 + 0.47) * airborne +
+        a * 0.62 * dodge +
+        0.23 * extend +
+        a * 0.94 * chase
+      knee.rotation.x =
+        -0.52 -
+        0.49 * Math.cos(this.stride) * a * run -
+        0.64 * airborne -
+        1.06 * crouch -
+        0.36 * dodge -
+        0.37 * chase
+      if (kick && a === 1) {
+        const chamber = prep + extend
+        leg.rotation.x = leg.rotation.x * (1 - chamber) + 1.25 * prep + 1.97 * extend
+        leg.rotation.y = -1.05 * extend
+        knee.rotation.x = knee.rotation.x * (1 - chamber) - 1.65 * prep - 0.09 * extend
+      }
     }
     this.ribbons.forEach((ribbon, k) =>
       ribbon.forEach((bone, j) => {
         bone.rotation.order = 'YXZ'
         bone.rotation.z =
-          j === 0 ? -1.55 : 0.134 + Math.sin(t * 1.78 - j * 0.95 + k) * 0.18 - (run ? 0.13 : 0)
-        bone.rotation.y = j === 0 ? 0.74 + k * 0.23 : 0.07 * Math.sin(j + t)
-        bone.rotation.x = j === 0 ? -0.36 : 0.07
+          j === 0 ? -1.55 : 0.134 + Math.sin(t * 1.78 - j * 0.95 + k) * 0.18 - 0.12 * (run + dodge + chase)
+        bone.rotation.y = j === 0 ? 0.74 + k * 0.23 + lean * 0.68 - 0.62 * twist : 0.07 * Math.sin(j + t)
+        bone.rotation.x = j === 0 ? -0.36 - lean * 0.55 : 0.07
       }),
     )
   }
