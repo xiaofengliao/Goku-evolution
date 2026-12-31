@@ -10,7 +10,7 @@ import { floor } from '../src/island/map.ts'
 test('island footwork', async (t) => {
   const vite = await createServer({
     configFile: false,
-    server: { middlewareMode: true, watch: null, hmr: false },
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true },
   })
   try {
@@ -117,8 +117,9 @@ test('island footwork', async (t) => {
             vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
             clearance = Math.min(clearance, vertex.y - 0.19)
           }
-          const center = new Vector3(0, -0.131, -0.082).applyMatrix4(mesh.matrixWorld)
-          return { clearance, center }
+          // The sole's middle rises at push-off. The toe should stay planted.
+          const toe = new Vector3(0, -0.137, -0.27).applyMatrix4(mesh.matrixWorld)
+          return { clearance, toe }
         })
       avatar.update(p, 0, 0, dt, 0)
       avatar.root.updateMatrixWorld(true)
@@ -132,10 +133,11 @@ test('island footwork', async (t) => {
         avatar.update(p, 4 * dt, 0, dt, i * dt)
         avatar.root.updateMatrixWorld(true)
         const now = read()
+        assert.ok(Math.min(now[0].clearance, now[1].clearance) < 0.01, 'walking needs ground contact')
         for (const [j, foot] of now.entries()) {
           assert.ok(foot.clearance >= -0.001)
           if (i > 24 && foot.clearance < 0.03 && last[j].clearance < 0.03) {
-            const diff = foot.center.distanceTo(last[j].center)
+            const diff = foot.toe.distanceTo(last[j].toe)
             near++
             slide += diff
             if (diff < 0.00001) still++
@@ -143,8 +145,58 @@ test('island footwork', async (t) => {
         }
         last = now
       }
-      assert.ok(still > 75)
+      assert.ok(still > 120)
       assert.ok(slide / (near * dt) < 0.4)
+    })
+
+    await t.test('the supporting knee extends while the opposite leg swings through', () => {
+      const avatar: Walker = new Avatar()
+      const legs = ['L', 'R'].map((side) => ({
+        knee: avatar.root.getObjectByName('Shin_' + side)!,
+        ankle: avatar.root.getObjectByName('Foot_' + side)!,
+      }))
+      const foot = new Vector3(),
+        free = new Vector3()
+      const toe = new Vector3(),
+        heel = new Vector3()
+      for (const speed of [2.76, 4]) {
+        avatar.reset()
+        const p = { x: 9.3, z: 0.3 }
+        const ground = floor(p.x, p.z)
+        const passes = [0, 0]
+        const rolls = [0, 0]
+        for (let i = 1; i * speed * dt < 5.35; i++) {
+          const d = speed * dt
+          p.z -= d
+          avatar.update(p, 0, -d, dt, i * dt)
+          if (i * d < 1.5) continue
+          avatar.root.updateMatrixWorld(true)
+          for (const [j, leg] of legs.entries()) {
+            const other = legs[1 - j]
+            foot.setFromMatrixPosition(leg.ankle.matrixWorld)
+            free.setFromMatrixPosition(other.ankle.matrixWorld)
+            toe.set(0, -0.137, -0.27).applyMatrix4(leg.ankle.matrixWorld)
+            heel.set(0, -0.137, 0.106).applyMatrix4(leg.ankle.matrixWorld)
+            if (Math.abs(toe.y - ground) > 0.001) continue
+            // The opposite boot passes under the hips while this foot carries weight.
+            if (free.y > ground + 0.21 && Math.abs(free.z - p.z) < 0.14) {
+              const flex = (-leg.knee.rotation.x * 180) / Math.PI
+              assert.ok(flex > 3 && flex < 16, 'support should be nearly straight without locking')
+              assert.ok(-other.knee.rotation.x > Math.PI / 4, 'swinging leg should fold')
+              passes[j]++
+            }
+            if (heel.y > ground + 0.06 && foot.z > p.z && free.z < p.z) rolls[j]++
+          }
+        }
+        assert.ok(
+          passes.every((n) => n >= 3),
+          'both legs should take weight',
+        )
+        assert.ok(
+          rolls.every((n) => n >= 3),
+          'each heel should rise before toe-off',
+        )
+      }
     })
 
     await t.test('direction changes, a stop on the stairs, and reset leave no stale step', () => {

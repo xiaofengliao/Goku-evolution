@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { character } from '../goku/motion'
 import { clamp, floor, trees, type Point } from './map'
-import { Gait } from './gait'
+import { ankleHeight, Gait } from './gait'
 
 const { sin, cos, hypot, sqrt, atan2, acos, min, max } = Math
 const rotation = new T.Quaternion()
@@ -63,10 +63,14 @@ export class Walker {
     return gait.touchdown
   }
   private placeLegs(p: Point) {
-    const { feet, yaw, bounce, activity, run } = this.gait
+    const { feet, yaw, compression, run } = this.gait
     const hip = this.hips.position
     const twist = yaw + this.hips.rotation.y
-    let pelvis = this.root.position.y + 1.103 - (0.065 + 0.048 * run) * activity + bounce
+    // Derive hip height from leg extension. Leave a small bend at full support
+    // so the knee never snaps into a locked position.
+    const cosKnee = cos(0.145 + compression)
+    // Cap the rise during a sprint when neither boot is carrying weight.
+    let pelvis = this.root.position.y + 1.115 - 0.05 * run ** 2
     // Transform the ankle targets into the hip frame before choosing pelvis height.
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
       const boot = feet[i]
@@ -75,10 +79,11 @@ export class Walker {
       const lateral = x * cos(twist) - z * sin(twist) - thigh.position.x
       const along = z * cos(twist) + x * sin(twist)
       // Keep the toe clear of the ground while the heel is raised.
-      const angle = sin(boot.pitch)
-      const y = boot.y + 0.137 * cos(boot.pitch) - 0.082 * angle + 0.188 * Math.abs(angle)
-      const reach = -knee.position.y - foot.position.y - 0.003
-      const height = sqrt(max(0.52, reach * reach - lateral * lateral - along * along))
+      const y = boot.y + ankleHeight(boot.pitch)
+      const upper = -knee.position.y,
+        lower = -foot.position.y
+      const reachSquared = upper ** 2 + lower ** 2 + 2 * upper * lower * cosKnee
+      const height = sqrt(max(0.52, reachSquared - lateral * lateral - along * along))
       pelvis = min(pelvis, y + height - thigh.position.y)
       this.targets[i].set(lateral, y - thigh.position.y, along)
     }
