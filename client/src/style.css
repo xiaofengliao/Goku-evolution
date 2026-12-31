@@ -1,0 +1,655 @@
+:root {
+  --ink: #101321;
+  --yellow: #ffca21;
+  --pad: clamp(18px, 2.35vw, 48px);
+  --outlined: 0 2px 2px #15101b, 1px 0 3px #26142688;
+  color: white;
+  font-family: 'Noto Sans SC', 'Microsoft Yahei', system-ui, sans-serif;
+  font-size: clamp(12px, 1.15vw, 21px);
+  font-weight: 800;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+canvas,
+#hud,
+#markers,
+#damage,
+#overlay {
+  position: fixed;
+  inset: 0;
+}
+#hud,
+#markers,
+#damage {
+  pointer-events: none;
+  overflow: hidden;
+}
+#hud {
+  background: linear-gradient(
+    180deg,
+    #0c16372e,
+    transparent 17%,
+    transparent 77%,
+    #28121c12 84%,
+    #180f2299 100%
+  );
+}
+canvas {
+  display: block;
+  cursor: crosshair;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  pointer-events: auto;
+}
+button:hover {
+  filter: brightness(1.22);
+}
+button:active {
+  scale: 0.95;
+}
+button:focus-visible {
+  outline: 3px solid white;
+}
+svg {
+  width: 1.45rem;
+  display: block;
+}
+.player,
+.options,
+.stage,
+.guide,
+.moves,
+#stick {
+  position: absolute;
+}
+.player {
+  left: var(--pad);
+  top: var(--pad);
+  width: 24rem;
+  height: 6rem;
+  filter: drop-shadow(0 3px 2px #08081955);
+}
+.portrait,
+.portrait img {
+  clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+}
+.portrait {
+  width: 6.65rem;
+  height: 6.05rem;
+  background: var(--ink);
+  padding: 0.22rem;
+  position: relative;
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.meter {
+  width: 20rem;
+  position: absolute;
+  left: 4.15rem;
+  top: 0.31rem;
+  transform: skew(-10deg);
+}
+.meter strong {
+  display: inline-block;
+  vertical-align: bottom;
+  background: linear-gradient(100deg, #101321 65%, #101321b8 100%);
+  font-size: 1.27rem;
+  font-weight: 950;
+  letter-spacing: 0.09em;
+  padding: 0 1rem 0.11rem 2.96rem;
+  line-height: 1.5;
+}
+.meter i,
+.meter i:after,
+.meter i:before {
+  display: inline-block;
+  width: 0.29rem;
+  height: 1.65rem;
+  background: var(--yellow);
+  vertical-align: bottom;
+  transform: skew(-14deg);
+  margin-left: 0.33rem;
+}
+.meter i:before,
+.meter i:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  transform: none;
+  left: 0.18rem;
+}
+.meter i:after {
+  left: 0.68rem;
+  opacity: 0.7;
+}
+.bar {
+  border: 0.22rem solid var(--ink);
+  position: relative;
+  height: 1.72rem;
+  background: #3b3345;
+  display: flex;
+  align-items: center;
+}
+.bar b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(#91ffbd 8%, #39e980 17%, #14c967 90%, #11a555 91%);
+  transition: width 0.12s;
+}
+.bar svg {
+  position: absolute;
+  width: 1rem;
+  left: 2.42rem;
+  filter: drop-shadow(0 1px 1px #1228);
+}
+.bar span {
+  margin-left: auto;
+  padding-right: 0.72rem;
+  position: relative;
+  font:
+    italic 800 0.86rem Arial,
+    sans-serif;
+  text-shadow:
+    0 1px 2px #1238,
+    1px 1px 0 #26425583;
+}
+.bar em {
+  font-size: 1.04rem;
+}
+.power {
+  width: 87%;
+  height: 1.36rem;
+  border-top-width: 0;
+}
+.power svg {
+  left: 2.42rem;
+}
+.power b {
+  background: linear-gradient(#82faff 6%, #26dfff 17%, #139de3 92%, #136bcf 95%);
+}
+.power span,
+.power em {
+  font-size: 0.82rem;
+}
+.stage {
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  text-shadow: var(--outlined);
+  filter: drop-shadow(0 2px 3px #08081533);
+}
+.map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 87% 100%, 13% 100%);
+  height: 3.15rem;
+  width: 16.4rem;
+  letter-spacing: 0.16em;
+  font-size: 1.15rem;
+  border-bottom: 3px solid var(--yellow);
+  font-weight: 950;
+}
+.map svg {
+  color: var(--yellow);
+  width: 1.9rem;
+}
+.waves {
+  display: flex;
+  gap: 0.42rem;
+  align-items: center;
+  line-height: 1.2;
+  font-size: 0.98rem;
+  padding: 0.24rem 0;
+  font-style: italic;
+  -webkit-text-stroke: 0.16rem #141524;
+  paint-order: stroke fill;
+}
+.waves em {
+  font:
+    bold italic 2rem Impact,
+    Arial,
+    sans-serif;
+  color: var(--yellow);
+  letter-spacing: -0.05em;
+}
+.waves span {
+  font:
+    bold italic 1.22rem Arial,
+    sans-serif;
+}
+.waves i {
+  display: block;
+  width: 2.5rem;
+  height: 0.26rem;
+  background: linear-gradient(90deg, transparent, #fff);
+  transform: skew(-25deg);
+  filter: drop-shadow(0 1px 1px #1118);
+}
+.waves i:last-child {
+  transform: rotate(180deg) skew(-25deg);
+}
+.options {
+  right: var(--pad);
+  top: var(--pad);
+  display: flex;
+  gap: 0.69rem;
+  transform: skew(-9deg);
+}
+.options button,
+.touch {
+  background: #111622ed;
+  box-shadow:
+    inset 0 0 0 2px #ffffff36,
+    0 2px 3px #1114;
+  outline: 2px solid #121829;
+  border-radius: 0.12rem;
+  width: 2.76rem;
+  height: 2.7rem;
+  display: grid;
+  place-content: center;
+}
+.options svg {
+  transform: skew(9deg);
+}
+.guide,
+.moves,
+.guide > div {
+  display: flex;
+  align-items: center;
+}
+.guide {
+  left: var(--pad);
+  bottom: var(--pad);
+  gap: 1.25rem;
+  font-size: 0.92rem;
+  text-shadow: var(--outlined);
+}
+kbd {
+  font:
+    800 0.8rem Arial,
+    sans-serif;
+  display: inline-block;
+  line-height: 1.7rem;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0 0.39rem;
+  text-align: center;
+  border-radius: 0.25rem;
+  background: #141727e8;
+  box-shadow: 0 2px 0 #070916;
+  outline: 1px solid #ffffff9c;
+  outline-offset: -2px;
+  margin: 0 0.09rem;
+}
+.guide kbd:last-child {
+  margin-right: 0.55rem;
+}
+.moves {
+  right: calc(var(--pad) + 0.45rem);
+  bottom: calc(var(--pad) - 0.28rem);
+  gap: 0.85rem;
+  align-items: flex-end;
+}
+.skill {
+  text-align: center;
+}
+.skill strong {
+  font-size: 0.98rem;
+  display: block;
+  line-height: 1.18;
+  margin: 0.68rem 0.5rem 0 0;
+  text-shadow: var(--outlined);
+  letter-spacing: 0.09em;
+  font-weight: 900;
+  font-style: italic;
+}
+.skill button {
+  position: relative;
+  width: 4.7rem;
+  height: 4.55rem;
+  background: #111323;
+  padding: 0.21rem;
+  border-radius: 0.23rem;
+  box-shadow: 0 0.2rem 0.3rem #10102088;
+  transform: skew(-10deg);
+  transition: scale 0.12s;
+}
+.skill button.pressed {
+  scale: 0.92;
+  filter: brightness(1.35);
+}
+.tile {
+  border: 0.12rem solid var(--tint);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.08rem;
+  background:
+    linear-gradient(145deg, #11142299, #111422d6 50%, #11142224 100%),
+    repeating-linear-gradient(135deg, transparent 0 6px, #1224 6px 8px), var(--tint);
+}
+.tile svg {
+  fill: var(--tint);
+  width: 78%;
+  transform: skew(10deg);
+  filter: drop-shadow(0 1px 2px #000);
+  margin-bottom: 0.24rem;
+}
+.tile b {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #0b1129ba;
+  display: grid;
+  place-content: center;
+  font-size: 1.4rem;
+  font-style: italic;
+  text-shadow: var(--outlined);
+}
+.skill .empty .tile b {
+  height: 100% !important;
+  font-size: 0.8rem;
+}
+.skill kbd {
+  position: absolute;
+  white-space: nowrap;
+  bottom: -0.48rem;
+  right: -0.38rem;
+  background: #fffaf1;
+  color: var(--ink);
+  height: 1.49rem;
+  line-height: 1.23rem;
+  min-width: 1.63rem;
+  font-weight: 950;
+  font-size: 0.81rem;
+  border: 0.14rem solid var(--ink);
+  outline: none;
+  box-shadow: none;
+  border-radius: 0.13rem;
+}
+#burst {
+  width: 5.25rem;
+  height: 5rem;
+}
+.touch,
+#stick,
+.mobile {
+  display: none;
+}
+.enemy {
+  width: clamp(48px, 6.5vw, 122px);
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.enemy i {
+  display: block;
+  height: clamp(7px, 0.69vw, 12px);
+  border: 2px solid var(--ink);
+  transform: skew(-20deg);
+  background: linear-gradient(to right, #ff4037 var(--hp), #392135 var(--hp));
+  box-shadow:
+    0 1px 2px #2226,
+    inset 0 1px #ff8e70;
+}
+.enemy b {
+  display: none;
+  position: absolute;
+  width: 1.6rem;
+  height: 1.09rem;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 1.06rem;
+  background: var(--ink);
+  clip-path: polygon(0 0, 50% 18%, 100% 0, 50% 100%);
+}
+.enemy b:after {
+  content: '';
+  position: absolute;
+  clip-path: inherit;
+  background: var(--yellow);
+  inset: 16%;
+}
+.enemy.target b {
+  display: block;
+}
+.enemy.chief {
+  width: 12rem;
+}
+.enemy.chief:before,
+.enemy.alert span:after {
+  content: '赤岩统领';
+  display: block;
+  text-align: center;
+  margin-bottom: 0.36rem;
+  text-shadow: var(--outlined);
+  font-weight: 900;
+}
+.enemy.chief b {
+  bottom: 3rem;
+}
+.enemy.alert span:after {
+  content: '!';
+  position: absolute;
+  bottom: 0.47rem;
+  width: 100%;
+  color: #ff3522;
+  font: italic 1000 2.5rem Arial;
+  -webkit-text-stroke: 1px white;
+}
+.enemy.alert b {
+  display: none;
+}
+#damage {
+  background: radial-gradient(ellipse, transparent 44%, #e70903bb);
+  opacity: 0;
+}
+#combo,
+#next,
+.number {
+  position: absolute;
+  font-weight: 1000;
+  font-style: italic;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.3rem var(--ink);
+  text-shadow: var(--outlined);
+  font-size: 1.6rem;
+}
+#combo {
+  right: 6%;
+  top: 32%;
+  transform: rotate(-8deg);
+}
+#combo em {
+  color: var(--yellow);
+  font:
+    bold italic 3.2rem Impact,
+    Arial;
+}
+#next {
+  left: 50%;
+  top: 23%;
+  transform: translateX(-50%);
+  font-size: 3.2rem;
+  text-align: center;
+  color: var(--yellow);
+}
+#next small {
+  display: block;
+  font-size: 1.18rem;
+  color: white;
+}
+.number {
+  font: bold italic 2rem Arial;
+  color: #ffe33c;
+  position: absolute;
+}
+#overlay {
+  pointer-events: auto;
+  background: #14122c80;
+  backdrop-filter: blur(5px);
+  display: grid;
+  place-items: center;
+}
+.dialog {
+  background: linear-gradient(120deg, #181c30, #131321);
+  padding: 2.2rem 3.35rem;
+  text-align: center;
+  max-width: 94vw;
+  border-block: 0.22rem solid var(--yellow);
+  transform: skew(-3deg);
+  box-shadow: 0 2rem 5rem #08081566;
+}
+.eyebrow {
+  color: var(--yellow);
+  letter-spacing: 0.3em;
+}
+h1 {
+  margin: 0.1em 0;
+  font-size: 3.2rem;
+  font-weight: 1000;
+  font-style: italic;
+}
+#stats {
+  margin-top: 0;
+  font-size: 1rem;
+}
+#instructions {
+  color: #d4def2;
+  font-size: 0.9rem;
+  line-height: 1.72;
+  font-weight: 500;
+  padding: 0.65rem 0;
+  border-top: 1px solid #fff3;
+}
+.buttons {
+  display: flex;
+  justify-content: center;
+  gap: 0.9rem;
+}
+.dialog button {
+  padding: 0.72rem 2rem;
+  background: #fff2;
+}
+#resume,
+.result #retry {
+  background: var(--yellow);
+  color: var(--ink);
+}
+@media (pointer: coarse), (max-width: 700px) {
+  #stick {
+    display: grid;
+    place-items: center;
+    bottom: var(--pad);
+    left: var(--pad);
+    width: 8rem;
+    height: 8rem;
+    border-radius: 50%;
+    background: #15192e5e;
+    border: 2px solid #fff7;
+    pointer-events: auto;
+  }
+  #stick div {
+    width: 40%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #fffd;
+    box-shadow: 0 1px 6px #14132755;
+  }
+  .touch {
+    display: grid;
+    position: absolute;
+    bottom: 6.5rem;
+    right: 0;
+  }
+  #lock {
+    right: 3.6rem;
+  }
+  .guide,
+  .skill kbd {
+    display: none;
+  }
+  .keyboard {
+    display: none;
+  }
+  .mobile {
+    display: block;
+  }
+  .skill strong {
+    margin-top: 0.32rem;
+  }
+}
+@media (max-width: 920px), (max-height: 548px) {
+  :root {
+    font-size: clamp(9px, 1.35vw, 12px);
+    --pad: 1.5rem;
+  }
+  .player {
+    transform: scale(0.91);
+    transform-origin: top left;
+  }
+  .guide {
+    gap: 0.7rem;
+  }
+  .dialog {
+    padding: 1.1rem 2rem;
+  }
+}
+@media (max-width: 600px) {
+  .stage {
+    top: 7.7rem;
+  }
+  .map {
+    clip-path: polygon(0 0, 100% 0, 87% 100%, 13% 100%);
+    height: 2.65rem;
+    width: 13.2rem;
+  }
+  .moves {
+    gap: 0.48rem;
+  }
+  .skill button,
+  #burst {
+    width: 4.6rem;
+    height: 4.7rem;
+  }
+  .options button,
+  .touch {
+    width: 3.4rem;
+    height: 3.4rem;
+  }
+  #lock {
+    right: 4rem;
+  }
+  #stick {
+    width: 9rem;
+    height: 9rem;
+  }
+}
