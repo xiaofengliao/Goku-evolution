@@ -6,6 +6,23 @@ import type { Walker } from '../src/island/walker.ts'
 import type { Gait as IslandGait } from '../src/island/gait.ts'
 import { floor } from '../src/island/map.ts'
 
+function bootReader(avatar: Walker, ground: number) {
+  const boots = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s + '_surface') as Mesh)
+  const vertex = new Vector3()
+  return () =>
+    boots.map((mesh) => {
+      const position = mesh.geometry.getAttribute('position')
+      let clearance = Infinity
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+        clearance = Math.min(clearance, vertex.y - ground)
+      }
+      // The sole's middle rises at push-off. The toe should stay planted.
+      const toe = new Vector3(0, -0.137, -0.27).applyMatrix4(mesh.matrixWorld)
+      return { clearance, toe }
+    })
+}
+
 // Exercise the actual Three.js joints, not just the requested ankle positions.
 test('island footwork', async (t) => {
   const vite = await createServer({
@@ -107,20 +124,7 @@ test('island footwork', async (t) => {
       // Use a level section of the foundation as a test plane without navigation.
       const avatar: Walker = new Avatar(),
         p = { x: 6.42, z: -2.6 }
-      const boots = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s + '_surface') as Mesh)
-      const vertex = new Vector3()
-      const read = () =>
-        boots.map((mesh) => {
-          const position = mesh.geometry.getAttribute('position')
-          let clearance = Infinity
-          for (let i = 0; i < position.count; i++) {
-            vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
-            clearance = Math.min(clearance, vertex.y - 0.19)
-          }
-          // The sole's middle rises at push-off. The toe should stay planted.
-          const toe = new Vector3(0, -0.137, -0.27).applyMatrix4(mesh.matrixWorld)
-          return { clearance, toe }
-        })
+      const read = bootReader(avatar, floor(p.x, p.z))
       avatar.update(p, 0, 0, dt, 0)
       avatar.root.updateMatrixWorld(true)
       let last = read(),
@@ -147,6 +151,58 @@ test('island footwork', async (t) => {
       }
       assert.ok(still > 120)
       assert.ok(slide / (near * dt) < 0.4)
+    })
+
+    await t.test(
+      'accelerating and braking to a nearby destination always leave a boot on the ground',
+      () => {
+        const avatar: Walker = new Avatar()
+        // Replay the 5.52-tile dash, including the last slow step and the recovery.
+        for (const hz of [90, 120]) {
+          const p = { x: 6.54, z: -2.6 },
+            end = p.x + 5.52
+          const pace = new Pace(),
+            read = bootReader(avatar, floor(p.x, p.z))
+          avatar.reset()
+          avatar.update(p, 0, 0, 0, 0)
+          let peak = 0
+          for (let i = 1; i <= hz * 1.6; i++) {
+            const d = pace.distance(p, 1, 0, true, end - p.x, 1 / hz)
+            p.x += d
+            peak = Math.max(peak, d * hz)
+            avatar.update(p, d, 0, 1 / hz, i / hz, end - p.x)
+            avatar.root.updateMatrixWorld(true)
+            const [a, b] = read()
+            const gap = Math.min(a.clearance, b.clearance)
+            assert.ok(gap >= -0.001 && gap < 0.01, `support gap ${gap} at ${i}/${hz}`)
+          }
+          assert.ok(Math.abs(peak - 6.5) < 1e-6)
+          assert.equal(p.x, end)
+          assert.ok(read().every((foot) => foot.clearance < 0.01))
+        }
+      },
+    )
+
+    await t.test('turning during a fast step keeps the planted leg within reach', () => {
+      const avatar: Walker = new Avatar()
+      for (const angle of [-Math.PI / 3, Math.PI / 4, Math.PI / 2]) {
+        const p = { x: 9.3, z: -2.6 },
+          pace = new Pace(),
+          read = bootReader(avatar, floor(p.x, p.z))
+        avatar.reset()
+        avatar.update(p, 0, 0, 0, 0)
+        for (let i = 1; i <= 70; i++) {
+          const yaw = i < 41 ? 0 : angle
+          const x = -Math.sin(yaw),
+            z = -Math.cos(yaw)
+          const d = pace.distance(p, x, z, true, Infinity, dt)
+          p.x += x * d
+          p.z += z * d
+          avatar.update(p, x * d, z * d, dt, i * dt)
+          avatar.root.updateMatrixWorld(true)
+          assert.ok(read().some((boot) => Math.abs(boot.clearance) < 0.01))
+        }
+      }
     })
 
     await t.test('the supporting knee extends while the opposite leg swings through', () => {

@@ -22,7 +22,7 @@ function pushOff(foot: Foot, behind: number): Foot {
   // Roll the heel up around a stationary toe as the hip travels past the foot.
   if (behind <= 0.24) return foot
   const d = behind - 0.24
-  const roll = min(0.72, d * (0.91 + 1.45 * d ** 2))
+  const roll = min(0.86, d * (0.91 + 1.45 * d ** 2))
   const shift = toe * (1 - cos(roll)) + sole * sin(roll)
   return { ...foot, x: foot.x - shift * sin(foot.yaw), z: foot.z - shift * cos(foot.yaw), pitch: -roll }
 }
@@ -49,13 +49,24 @@ function swing(from: Foot, to: Foot, t: number, lift: number, roll: number): Foo
   }
 }
 
-// The distance between alternating touchdowns grows with speed.
+// Above walking speed gain speed mostly through cadence. The trailing leg
+// must still reach the ground when the opposite boot touches down.
 function stepLength(speed: number) {
-  return clamp(0.48 + speed * 0.17, 0.49, 1.59)
+  return clamp(0.48 + min(4, speed) * 0.17 + max(0, speed - 4) * 0.056, 0.49, 1.3)
+}
+
+// A change of heading can leave the planted toe far to one side. Shorten
+// the current step so the hip stays within reach of that toe through transfer.
+function supportTravel(foot: Foot, side: number, p: Point, heading: number) {
+  const offset = toe * cos(foot.pitch) + sole * sin(foot.pitch)
+  const x = foot.x - offset * sin(foot.yaw) - p.x
+  const z = foot.z - offset * cos(foot.yaw) - p.z
+  const across = x * cos(heading) - z * sin(heading) - side * 0.134
+  const behind = x * sin(heading) + z * cos(heading)
+  return max(0, Math.sqrt(max(0, 0.59 ** 2 - across ** 2)) - behind)
 }
 const landTime = 0.115
 const recoverTime = 0.15
-const maxLead = 0.405
 
 export class Gait {
   yaw = PI - 0.45
@@ -64,11 +75,8 @@ export class Gait {
   touchdown: Foot | undefined
   private heading = 0
   private support = 0
-  private grounded = true
   private travel = 0
   private length = 0.41
-  private contact = 0.41
-  private previousContact = 1
   private wasMoving = false
   private stopping = 0
   private speed = 0
@@ -95,10 +103,8 @@ export class Gait {
       this.support = abs(dot) < 0.01 ? 1 - this.support : dot > 0 ? 1 : 0
     }
     this.planted = this.feet.slice()
-    this.grounded = true
     this.travel = 0
-    this.contact = this.length = clamp(total, 0.05, 0.41)
-    this.previousContact = 1
+    this.length = clamp(total, 0.05, 0.41)
     this.stopping = 0
   }
   update(p: Point, dx: number, dz: number, dt: number, remaining = Infinity) {
@@ -146,63 +152,40 @@ export class Gait {
     }
     this.wasMoving = moving && !finishing
   }
-  private rollSupport(p: Point) {
-    const foot = this.planted[this.support]
-    const behind = (foot.x - p.x) * sin(this.yaw) + (foot.z - p.z) * cos(this.yaw)
-    // Save the exact toe-off pose even when the frame straddles a step boundary.
-    const rolled = pushOff(foot, behind - max(0, this.travel - this.contact))
-    this.feet[this.support] = rolled
-    if (this.travel >= this.contact) {
-      this.planted[this.support] = rolled
-      this.grounded = false
-    }
-  }
   private move(p: Point, d: number, remaining: number, blend: number) {
     this.travel += d
     const next = stepLength(this.speed)
-    const half = min(maxLead, next * 0.5)
+    const lead = min(0.405 + 0.055 * smooth(4, 6.5, this.speed), next * 0.5)
     const width = 0.186 - 0.043 * this.run
-    if (this.grounded) this.rollSupport(p)
+    // One support boot stays planted until the other lands, even while braking.
+    const foot = this.planted[this.support]
+    this.length = min(this.length, this.travel + supportTravel(foot, 2 * this.support - 1, p, this.heading))
+    const behind = (foot.x - p.x) * sin(this.yaw) + (foot.z - p.z) * cos(this.yaw)
+    const rolled = pushOff(foot, behind - max(0, this.travel - this.length))
+    this.feet[this.support] = rolled
     if (this.travel >= this.length) {
       this.travel -= this.length
-      this.previousContact = this.contact / this.length
+      this.planted[this.support] = rolled
       this.support = 1 - this.support
       this.length = next
-      // Walk through to the opposite touchdown. Only running has a flight phase.
-      this.contact = next - max(0, next - 2 * maxLead) * smooth(4, 6.5, this.speed)
-      this.grounded = true
-      const lead = min(remaining * 0.5, half - this.travel)
-      this.touchdown = this.planted[this.support] = landing(p, this.yaw, 2 * this.support - 1, lead, width)
+      const ahead = min(remaining * 0.5, lead - this.travel)
+      this.touchdown = this.planted[this.support] = landing(p, this.yaw, 2 * this.support - 1, ahead, width)
       this.feet[this.support] = this.touchdown
     }
     const phase = this.travel / this.length
-    const stance = this.contact / this.length
     const sign = this.support * 2 - 1
     const left = this.length - this.travel
-    const reach = min(remaining, left + clamp((remaining - left) * 0.5, 0, half))
+    const reach = min(remaining, left + clamp((remaining - left) * 0.5, 0, lead))
     const other = 1 - this.support
-    // The free foot began swinging when the previous stance ended.
-    const t = (1 + phase - this.previousContact) / (2 - this.previousContact)
     const target = landing(p, this.yaw, -sign, reach, width)
-    const lift = (0.096 + 0.106 * this.run) * clamp(this.length / 0.37, 0.54, 1)
-    const roll = (0.22 + 0.51 * this.run) * clamp(this.length / 0.37, 0.42, 1)
-    this.feet[other] = swing(this.planted[other], target, t, lift, roll)
-    if (!this.grounded) {
-      const release = (phase - stance) / (2 - stance)
-      const ahead = min(remaining, this.length - this.travel + next + half)
-      this.feet[this.support] = swing(
-        this.planted[this.support],
-        landing(p, this.yaw, sign, ahead, width),
-        release,
-        lift,
-        roll,
-      )
-    }
+    const lift = (0.096 + min(0.106 * this.run, 0.06)) * clamp(this.length / 0.37, 0.54, 1)
+    const roll = (0.22 + min(0.51 * this.run, 0.23)) * clamp(this.length / 0.37, 0.42, 1)
+    this.feet[other] = swing(this.planted[other], target, phase, lift, roll)
     this.stride += (sign * cos(PI * phase) * min(1, this.length / 0.82) - this.stride) * blend
     this.sway += (sign * sin(PI * phase) * (0.036 - 0.021 * this.run) - this.sway) * blend
     // Absorb the landing early, then extend as the other leg passes under the body.
-    const load = sin(PI * min(1, phase / (0.46 * stance))) ** 2
-    this.compression = 0.17 * load + 0.4 * this.run ** 2
+    const load = sin(PI * min(1, phase / 0.46)) ** 2
+    this.compression = 0.17 * load + 0.22 * this.run ** 2
   }
   private settle(p: Point, dt: number) {
     // Finish the interrupted step, then bring in the trailing boot. Never
@@ -213,13 +196,12 @@ export class Gait {
         to = this.rest(p, i)
       const distance = hypot(to.x - from.x, to.z - from.z)
       const support = i === this.support
-      const delayed = support && this.grounded
-      const t = clamp(delayed ? (this.stopping - landTime) / recoverTime : this.stopping / landTime, 0, 1)
+      const t = clamp(support ? (this.stopping - landTime) / recoverTime : this.stopping / landTime, 0, 1)
       const lift = min(0.105, 0.25 * Math.sqrt(distance) + 0.026 * abs(angle(from.yaw, to.yaw)))
       // Don't lift an already airborne foot twice when braking mid-stride.
       const clearance = max(0, from.y - floor(from.x, from.z))
       this.feet[i] = t === 1 ? to : swing(from, to, smooth(0, 1, t), max(0, lift - clearance), 0.74 * lift)
-      if (!delayed && t === 1 && this.stopping - dt < landTime && distance > 0.04) this.touchdown = to
+      if (!support && t === 1 && this.stopping - dt < landTime && distance > 0.04) this.touchdown = to
     }
     if (this.stopping >= landTime + recoverTime) {
       this.stopping = 0

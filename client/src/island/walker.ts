@@ -69,7 +69,7 @@ export class Walker {
     // Derive hip height from leg extension. Leave a small bend at full support
     // so the knee never snaps into a locked position.
     const cosKnee = cos(0.145 + compression)
-    // Cap the rise during a sprint when neither boot is carrying weight.
+    // Limit the rise of the hips as steps get faster.
     let pelvis = this.root.position.y + 1.115 - 0.05 * run ** 2
     // Transform the ankle targets into the hip frame before choosing pelvis height.
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
