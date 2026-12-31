@@ -96,7 +96,7 @@ export class Gait {
   private rest(p: Point, i: number) {
     return landing(p, this.yaw, i * 2 - 1, 0, 0.273)
   }
-  private start(heading: number, total: number) {
+  private start(heading: number, total: number, projection: number) {
     if (this.stopping > 0 || this.wasMoving) {
       const air = this.feet.map((f) => f.y - floor(f.x, f.z))
       // A tap can resume just as the leading boot finishes landing.
@@ -110,10 +110,10 @@ export class Gait {
     }
     this.planted = this.feet.slice()
     this.travel = 0
-    this.length = clamp(total, 0.05, 0.41)
+    this.length = clamp(total, 0.05, 0.41 * projection)
     this.stopping = 0
   }
-  update(p: Point, dx: number, dz: number, dt: number, remaining = Infinity) {
+  update(p: Point, dx: number, dz: number, dt: number, remaining = Infinity, projection = 1) {
     this.touchdown = undefined
     const d = hypot(dx, dz)
     const moving = d > 1e-7
@@ -122,7 +122,8 @@ export class Gait {
       this.feet = [this.rest(origin, 0), this.rest(origin, 1)]
     }
     const blend = 1 - Math.exp(-19 * dt)
-    this.speed += ((dt > 0 ? d / dt : 0) - this.speed) * blend
+    // Time the steps by surface speed, then project each stride onto the map.
+    this.speed += ((dt > 0 ? d / (dt * projection) : 0) - this.speed) * blend
     this.activity += ((moving ? 1 : 0) - this.activity) * blend
     this.run = smooth(3, 6.5, this.speed)
     // A burst of taps should finish the landing in progress. Restarting it
@@ -131,7 +132,7 @@ export class Gait {
     const turning = abs(angle(this.heading, heading)) > 1.5
     const finishing = this.stopping > 0 && this.stopping < landTime && !turning
     if (moving && !finishing) {
-      if (!this.wasMoving || turning) this.start(heading, d + remaining)
+      if (!this.wasMoving || turning) this.start(heading, d + remaining, projection)
       this.heading = heading
       this.yaw += angle(this.yaw, heading) * (1 - Math.exp(-29 * dt))
       // Start a reversal from the settled stance. Pivoting around the map
@@ -151,7 +152,7 @@ export class Gait {
         foot.z = pivot.z + z * cos(turn) - x * sin(turn)
         foot.yaw += turn
       }
-      this.move(pivot, d, remaining + lag, 1 - Math.exp(-54 * dt))
+      this.move(pivot, d, remaining + lag, 1 - Math.exp(-54 * dt), projection)
     } else if (this.wasMoving || this.stopping > 0) {
       if (this.wasMoving) {
         this.settling = this.feet.slice()
@@ -166,7 +167,7 @@ export class Gait {
     }
     this.wasMoving = moving && !finishing
   }
-  private move(p: Point, d: number, remaining: number, blend: number) {
+  private move(p: Point, d: number, remaining: number, blend: number, projection: number) {
     const shift = this.weightShift
     const offset = hypot(shift.x, shift.z)
     if (offset > 0) {
@@ -175,8 +176,8 @@ export class Gait {
       shift.z *= fraction
     }
     this.travel += d
-    const next = stepLength(this.speed)
-    const lead = min(0.405 + 0.055 * smooth(4, 6.5, this.speed), next * 0.5)
+    const next = stepLength(this.speed) * projection
+    const lead = min((0.405 + 0.055 * smooth(4, 6.5, this.speed)) * projection, next * 0.5)
     // On a known route widen the last landing to an idle stance so neither
     // boot has to take another sideways step at the destination.
     const width = (after: number) => 0.273 - (0.087 + 0.043 * this.run) * smooth(0.45, 0.85, after)
