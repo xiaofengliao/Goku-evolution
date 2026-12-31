@@ -1,64 +1,21 @@
 import * as T from 'three'
+import { dressGoku, type Limb } from './goku/model'
 import { Fighter, turn } from './combat'
-import { Shapes, pi, tau, type XYZ } from './shapes'
+import { Shapes, pi } from './shapes'
 
 const ease = T.MathUtils.smoothstep
 const approach = T.MathUtils.damp
 const ink = '#141328',
-  fabric = '#253253',
   dark = '#191d39',
   gold = '#ffaf1d',
-  trim = '#ffe364'
-const skin = '#f99b5c',
+  trim = '#ffe364',
   red = '#f6261b',
-  scarf = '#b71320',
-  bone = '#fff3c2',
-  cyan = '#47faff'
-const steel = '#556488'
+  bone = '#fff3c2'
 const part = (parent: T.Object3D, x = 0, y = 0, z = 0) => {
   const node = new T.Group()
   parent.add(node)
   node.position.set(x, y, z)
   return node
-}
-
-function hair(s: Shapes) {
-  s.loft(
-    [
-      [-0.13, 0.232, 0.177, 0, 0.11],
-      [0.12, 0.312, 0.26, 0, 0.049],
-      [0.25, 0.23],
-    ],
-    '#707da4',
-    10,
-  )
-  // Tapered, swept locks with individual cool shadow facets.
-  for (let layer = 0; layer < 3; layer++) {
-    for (let i = 0; i < 11; i++) {
-      const a = (i * tau) / 11 + 0.2 + layer * 0.27,
-        x = Math.sin(a),
-        z = Math.cos(a)
-      const r = 0.225 - layer * 0.054
-      const extent = 0.38 + Math.sin(i * 12.23 + layer) * 0.064
-      const h = -0.02 + layer * 0.108 + Math.max(0, -z) * 0.134
-      const base: XYZ = [x * r, h - 0.058, z * r]
-      const peak: XYZ = [
-        x * extent * (1 - layer * 0.21) - 0.066,
-        h + 0.07 + 0.13 * layer + 0.1 * z + 0.055 * Math.sin(i * 36),
-        z * extent + 0.057 + layer * 0.035,
-      ]
-      const l: XYZ = [x * (r + 0.04) - z * 0.118, h + 0.13, z * (r + 0.04) + x * 0.118]
-      const right: XYZ = [l[0] + z * 0.236, l[1], l[2] - x * 0.236]
-      const mid: XYZ = [x * (r + 0.095), h + 0.045, z * (r + 0.095)]
-      const tint = layer === 0 ? '#c8d7ef' : '#fffaff'
-      s.face(l, peak, mid, tint)
-      s.face(mid, peak, right, '#dceaff')
-      s.face(base, l, mid, '#abbbe2')
-      s.face(base, mid, right, '#a8b4d5')
-      s.face(l, right, peak, '#fffaff')
-    }
-  }
-  s.rod([0, 0.22, 0.03], [-0.16, 0.57, 0.2], 0.19, 0.004, '#f9fcff', 7)
 }
 
 function mask(s: Shapes, chief: boolean) {
@@ -105,8 +62,8 @@ export class Rig {
   private head = part(this.torso, 0, 1, -0.035)
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   private headMaterial = this.material.clone()
-  private limbs: { arm: T.Group; elbow: T.Group; leg: T.Group; knee: T.Group; side: number }[] = []
-  private ribbons: T.Group[][] = []
+  private limbs: Limb[] = []
+  private heroMotion?: ReturnType<typeof dressGoku>
   private stride = 0
   private phase = 0
   private add(parent: T.Group, make: (s: Shapes) => void) {
@@ -117,13 +74,17 @@ export class Rig {
     parent.add(mesh)
   }
   constructor(f: Fighter) {
-    const hero = f.kind === 'hero',
-      chief = f.kind === 'chief'
-    const color = hero ? fabric : chief ? '#781229' : f.kind === 'archer' ? '#532994' : '#362642'
-    const edge = hero || chief ? gold : '#dd2633'
     this.phase = f.z * 1.7
     this.root.scale.setScalar(f.size)
-    // Outlines are back-facing shells. The separate hair and mask facets are two-sided.
+    if (f.kind === 'hero') {
+      this.root.name = 'Goku'
+      this.heroMotion = dressGoku(this.hips, this.torso, this.head, this.limbs)
+      return
+    }
+    const chief = f.kind === 'chief'
+    const color = chief ? '#781229' : f.kind === 'archer' ? '#532994' : '#362642'
+    const edge = chief ? gold : '#dd2633'
+    // Outlines are back-facing shells. The separate mask facets are two-sided.
     this.material.side = T.FrontSide
     this.add(this.hips, (s) => {
       s.loft(
@@ -142,7 +103,7 @@ export class Rig {
           [0.09, 0.327, 0.22],
           [0.155, 0.31, 0.2],
         ],
-        [hero ? scarf : ink, hero ? red : edge],
+        [ink, edge],
         10,
         0.009,
       )
@@ -164,15 +125,6 @@ export class Rig {
         s.rod([0.11 * d, 0.7, -0.22], [-0.24 * d, 0.16, -0.13], 0.059, 0.044, ink)
         s.rod([0.29 * d, 0.63, 0.151], [0.15 * d, 0.09, 0.169], 0.039, 0.022, edge)
       }
-      if (hero) {
-        // Double chevron and a lightning crest embroidered on the back.
-        for (const a of [-1, 1]) {
-          s.rod([0, 0.235, 0.222], [a * 0.195, 0.405, 0.222], 0.023, 0.024, gold, 5)
-          s.rod([a * 0.195, 0.405, 0.222], [0, 0.622, 0.248], 0.024, 0.023, gold, 5)
-        }
-        s.face([0.075, 0.665, 0.27], [-0.11, 0.421, 0.27], [0.007, 0.421, 0.27], trim)
-        s.face([-0.056, 0.21, 0.27], [0.113, 0.47, 0.27], [-0.004, 0.47, 0.27], gold)
-      }
       s.loft(
         [
           [0.69, 0.25, 0.235],
@@ -180,48 +132,15 @@ export class Rig {
           [0.84, 0.31, 0.273],
           [0.89, 0.283, 0.24],
         ],
-        hero ? [scarf, red, '#ff4924'] : [ink, edge, ink],
+        [ink, edge, ink],
         10,
         0.012,
       )
     })
     const portrait = new Shapes()
-    if (hero) {
-      // Keep the eyes clear of the hair and scarf in a run toward the camera.
-      this.head.position.set(0, 1.062, -0.086)
-      portrait.loft(
-        [
-          [-0.223, 0.125, 0.162, 0, -0.085],
-          [-0.072, 0.249, 0.247, 0, -0.033],
-          [0.137, 0.249, 0.25, 0, -0.02],
-        ],
-        skin,
-        8,
-      )
-      for (const a of [-1, 1]) {
-        portrait.rod([a * 0.226, -0.084, -0.024], [a * 0.249, 0.011, -0.05], 0.038, 0.046, skin)
-        portrait.face(
-          [a * 0.034, -0.027, -0.273],
-          [a * 0.193, 0.015, -0.203],
-          [a * 0.142, -0.081, -0.252],
-          '#fffdf7',
-        )
-        portrait.rod([a * 0.033, -0.02, -0.279], [a * 0.185, 0.026, -0.212], 0.018, 0.023, ink)
-        portrait.rod([a * 0.101, -0.021, -0.274], [a * 0.107, -0.064, -0.271], 0.023, 0.018, ink)
-      }
-      portrait.loft(
-        [
-          [0.042, 0.254, 0.268, 0, -0.02],
-          [0.114, 0.266, 0.274, 0, -0.02],
-        ],
-        dark,
-      )
-      hair(portrait)
-    } else mask(portrait, chief)
+    mask(portrait, chief)
     const headMat = this.headMaterial
     headMat.side = T.DoubleSide
-    if (hero) headMat.emissive.setHex(0x615f76)
-    // Only single sided surfaces can carry an expanded inverted outline.
     const head = portrait.mesh(headMat)
     head.castShadow = true
     this.head.add(head)
@@ -242,7 +161,7 @@ export class Rig {
             [0.084, 0.175],
             [0.14, 0.09],
           ],
-          hero ? [skin, '#ef8144', skin, skin, skin] : ink,
+          ink,
           8,
           0.011,
         )
@@ -256,20 +175,18 @@ export class Rig {
           8,
           0.009,
         )
-        if (!hero) {
-          s.loft(
-            [
-              [-0.139, 0.225],
-              [-0.065, 0.256],
-              [0.108, 0.194],
-              [0.193, 0.119],
-            ],
-            [edge, color, edge],
-            7,
-            0.019,
-          )
-          s.rod([0, 0.06, 0], [a * 0.286, 0.233, 0], 0.121, 0, chief ? gold : bone)
-        }
+        s.loft(
+          [
+            [-0.139, 0.225],
+            [-0.065, 0.256],
+            [0.108, 0.194],
+            [0.193, 0.119],
+          ],
+          [edge, color, edge],
+          7,
+          0.019,
+        )
+        s.rod([0, 0.06, 0], [a * 0.286, 0.233, 0], 0.121, 0, chief ? gold : bone)
       })
       this.add(elbow, (s) => {
         s.loft(
@@ -281,7 +198,7 @@ export class Rig {
             [-0.031, 0.157],
             [0.06, 0.115],
           ],
-          [ink, dark, edge, ink, hero ? skin : dark],
+          [ink, dark, edge, ink, dark],
           8,
           0.012,
         )
@@ -291,10 +208,10 @@ export class Rig {
             [-0.284, 0.159],
             [-0.254, 0.164],
           ],
-          [edge, hero ? cyan : red],
+          [edge, red],
           8,
         )
-        s.rod([a * 0.143, -0.115, 0], [a * 0.133, -0.27, 0], 0.044, 0.022, hero ? trim : edge, 4)
+        s.rod([a * 0.143, -0.115, 0], [a * 0.133, -0.27, 0], 0.044, 0.022, edge, 4)
         s.loft(
           [
             [-0.585, 0.107],
@@ -302,7 +219,7 @@ export class Rig {
             [-0.397, 0.144],
             [-0.365, 0.09],
           ],
-          [ink, hero ? '#39405d' : ink, dark],
+          [ink, ink, dark],
           7,
           0.012,
         )
@@ -344,7 +261,7 @@ export class Rig {
             [-0.414, 0.14, 0.213, 0, -0.068],
             [-0.345, 0.119, 0.118],
           ],
-          [ink, hero ? gold : edge, dark],
+          [ink, edge, dark],
           8,
           0.009,
         )
@@ -354,32 +271,10 @@ export class Rig {
             [0, -0.249 - j * 0.061, 0],
             0.152 - j * 0.009,
             0.15 - j * 0.009,
-            hero ? steel : edge,
+            edge,
             8,
           )
       })
-      if (hero) {
-        const segments: T.Group[] = []
-        let link = part(this.torso, -0.18, 0.79, 0.19)
-        for (let j = 0; j < 7; j++) {
-          const w = (a === 1 ? 0.106 : 0.075) * (1 - 0.024 * j),
-            len = a === 1 ? 0.233 : 0.179
-          this.add(link, (s) => {
-            s.loft(
-              [
-                [-len, j === 6 ? 0.016 : w, 0.029],
-                [-0.034, w, 0.031],
-                [0.008, w, 0.033],
-              ],
-              [a === 1 ? red : scarf, red],
-              5,
-            )
-          })
-          segments.push(link)
-          link = part(link, 0, -len)
-        }
-        this.ribbons.push(segments)
-      }
     }
   }
 
@@ -443,18 +338,20 @@ export class Rig {
         : this.facing + turn(this.facing, f.yaw) * (1 - Math.exp(-(swing ? 50 : 24) * dt))
     this.root.rotation.y = -this.facing
     this.root.scale.setScalar(f.size * (1 - ease(f.down, 0.61, 0.84)))
-    this.material.emissive.setHex(
-      recoil > 0.94
-        ? 0xffe1a0
-        : recoil > 0.48
-          ? 0x961e15
-          : guard > 0.35
-            ? 0x680400
-            : f.kind === 'chief' && f.hp <= f.maxHp * 0.5
-              ? 0x500007
-              : 0,
-    )
-    if (f.kind !== 'hero') this.headMaterial.emissive.copy(this.material.emissive)
+    if (!this.heroMotion) {
+      this.material.emissive.setHex(
+        recoil > 0.94
+          ? 0xffe1a0
+          : recoil > 0.48
+            ? 0x961e15
+            : guard > 0.35
+              ? 0x680400
+              : f.kind === 'chief' && f.hp <= f.maxHp * 0.5
+                ? 0x500007
+                : 0,
+      )
+      this.headMaterial.emissive.copy(this.material.emissive)
+    }
     const slam = f.kind === 'chief'
     const twist = side * (extend * 0.76 - prep * 0.67)
     const pivot = kick ? 1.39 * extend - 0.54 * prep : twist * 0.32
@@ -483,7 +380,7 @@ export class Rig {
     }
     this.head.rotation.y = -0.74 * (this.torso.rotation.y + pivot)
     this.head.rotation.x = 0.09 + 0.024 * breathing + lean * 0.6 + 0.24 * recoil + 0.2 * run
-    for (const { arm, leg, knee, elbow, side: a } of this.limbs) {
+    for (const { arm, leg, knee, ankle, elbow, side: a } of this.limbs) {
       const activeArm = swing && !kick && (side === a || swing === 5 || burst)
       const reach = activeArm ? extend : 0
       const load = activeArm ? prep : 0
@@ -557,21 +454,38 @@ export class Rig {
         leg.rotation.y = -1.05 * extend
         knee.rotation.x = knee.rotation.x * (1 - chamber) - 1.65 * prep - 0.09 * extend
       }
+      if (ankle) {
+        // Keep the boot sole level while planted. Release it on a kick.
+        const plant = (1 - airborne) * (1 - dodge) * (1 - run * 0.77) * (1 - (kick && a === 1 ? extend : 0))
+        ankle.rotation.set(
+          -(leg.rotation.x + knee.rotation.x) * plant,
+          -a * 0.18,
+          -leg.rotation.z * plant,
+          'ZXY',
+        )
+      }
     }
-    this.ribbons.forEach((ribbon, k) =>
-      ribbon.forEach((bone, j) => {
-        bone.rotation.order = 'YXZ'
-        bone.rotation.z =
-          j === 0 ? -1.55 : 0.134 + Math.sin(t * 1.78 - j * 0.95 + k) * 0.18 - 0.12 * (run + dodge + chase)
-        bone.rotation.y = j === 0 ? 0.74 + k * 0.23 + lean * 0.68 - 0.62 * twist : 0.07 * Math.sin(j + t)
-        bone.rotation.x = j === 0 ? -0.36 - lean * 0.55 : 0.07
-      }),
-    )
+    if (this.heroMotion) {
+      this.heroMotion(t, recoil, step, dodge, twist)
+      if (!f.y && !fall) {
+        // Measure the extremum of the elliptical sole in world space. The
+        // swinging leg may lift, but neither toe should go through the floor.
+        let bottom = Infinity
+        for (const { ankle } of this.limbs) {
+          if (!ankle) continue
+          ankle.updateWorldMatrix(true, false)
+          const m = ankle.matrixWorld.elements
+          const center = m[13] - 0.131 * m[5] - 0.082 * m[9]
+          bottom = Math.min(bottom, center - Math.hypot(0.11 * m[1], 0.188 * m[9]))
+        }
+        this.hips.position.y += T.MathUtils.clamp(0.005 - bottom, 0, 0.16)
+      }
+    }
   }
   dispose() {
     this.root.traverse((o) => {
       if (o instanceof T.Mesh) {
-        o.geometry.dispose()
+        if (!this.heroMotion) o.geometry.dispose()
         o.material.dispose()
       }
     })

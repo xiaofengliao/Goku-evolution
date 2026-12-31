@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <link rel="icon" href="/wind.svg" />
+    <link rel="icon" href="/goku.png" />
     <title>裂空 · 武道会资源</title>
     <style>
       body {
@@ -40,13 +40,13 @@
   </head>
   <body>
     <h1>武道会资源</h1>
-    <p>3D 擂台与龙珠模型、场景贴图、龙珠与雷达图标</p>
+    <p>孙悟空普通形态、3D 擂台与龙珠模型、场景贴图、龙珠与雷达图标</p>
     <div id="art"></div>
     <button id="save">导出 ZIP</button>
     <script type="module">
       import { pack } from './assets.ts'
       import { orbImages, radarSVG, imageSource } from '../src/relics.ts'
-      for (const src of [...orbImages, imageSource(radarSVG)]) {
+      for (const src of ['/goku.png', ...orbImages, imageSource(radarSVG)]) {
         const img = new Image()
         img.src = src
         document.querySelector('#art').append(img)

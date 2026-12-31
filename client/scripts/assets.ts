@@ -3,6 +3,7 @@ import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { strToU8, zipSync } from 'three/addons/libs/fflate.module.js'
 import { imageSource, orbSVG, radarSVG, starCounts } from '../src/relics'
+import { character, motions } from '../src/goku/motion'
 import { makeOrb } from '../src/treasure'
 import { buildTournament } from '../src/tournament'
 
@@ -13,8 +14,8 @@ async function png(canvas: HTMLCanvasElement) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-async function model(object: T.Object3D) {
-  const glb = await new GLTFExporter().parseAsync(object, { binary: true })
+async function model(object: T.Object3D, animations: T.AnimationClip[] = []) {
+  const glb = await new GLTFExporter().parseAsync(object, { binary: true, animations })
   if (!(glb instanceof ArrayBuffer)) throw new Error('GLB 导出失败')
   return new Uint8Array(glb)
 }
@@ -41,6 +42,7 @@ export async function pack() {
     const ball = makeOrb(n, new T.Texture(img))
     files['models/' + name + '.glb'] = await model(ball)
   }
+  files['models/goku-base.glb'] = await model(character(), motions())
   const arena = new T.Scene()
   buildTournament(arena)
   files['textures/sky.png'] = await png((arena.background as T.CanvasTexture).image)
@@ -58,14 +60,15 @@ export async function pack() {
   for (const [name, map] of maps)
     files['textures/' + name.toLowerCase().replaceAll(' ', '-') + '.png'] = await png(map)
   files['models/tournament.glb'] = await model(arena)
-  files['README.txt'] = strToU8(`裂空 · 武道会主题资源 0.3.0
+  files['README.txt'] = strToU8(`裂空 · 武道会主题资源 0.4.0
 
+models/goku-base.glb 为普通形态孙悟空，正面朝 +Z，Y 轴向上。使用分段关节和顶点色，含 Guard、Run、Combo 三段原地动画。
 models/ball-1.glb 至 ball-7.glb 为独立龙珠模型，直径 1，正面朝 +Z。材质带自发光，推荐加环境光和方向光。
 models/tournament.glb 包含擂台、武馆、观众席、棕榈树和远山。中心在原点，Y 轴向上。场地 32 × 32，战斗范围半径 14。推荐相机位置 (0, 3.18, 12.15)，俯角 0.165 弧度，垂直视角 50°。游戏使用的天空背景、雾和角色阴影需由渲染器设置。
 textures/ 为场景贴图和天空。GLB 模型已内嵌所需材质和贴图。
 icons/ 提供七颗龙珠和寻珠雷达的 SVG 和透明 PNG（512 × 512）。雷达信号点由游戏实时绘制。
 
-本项目自行制作的主题素材，不含官方模型、音乐或原作角色。
+孙悟空造型基于用户提供的参考图制作。非官方作品。
 `)
   return new Blob([new Uint8Array(zipSync(files, { level: 5 }))], { type: 'application/zip' })
 }

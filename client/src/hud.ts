@@ -11,12 +11,12 @@ const orbs = starCounts.map((n) => `<img src="${orbImages[n - 1]}" alt="${n}星�
 hud.innerHTML = `
   <section class="player">
     <div class="meter">
-      <strong>凌风</strong><i></i>
+      <strong>孙悟空</strong><i></i>
       <div class="bar life"><b id="life"></b>${icon('cross')}<span><em id="hp"></em> / 100</span></div>
       <div class="bar power"><b id="power"></b>${icon('bolt')}<span><em id="ki"></em> / 100</span></div>
     </div>
     <div id="collection"><div>${orbs}</div><span><em id="count">0</em> / 7</span></div>
-    <div class="portrait"><img alt="" src="/wind.svg" /></div>
+    <button id="character" class="portrait" aria-label="查看孙悟空模型" title="查看角色 (C)"><img alt="" src="/goku.png" /></button>
   </section>
   <section class="stage">
     <div class="map" id="map"></div>

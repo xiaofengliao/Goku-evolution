@@ -1,3 +1,4 @@
+import { Showcase } from './goku/showcase'
 import { Battle, emptyInput, type Action, type Point } from './combat'
 import { View } from './view'
 import { byId, menu, refresh, stageInfo } from './hud'
@@ -64,6 +65,14 @@ function press(key: string, action: Action) {
   held.set(key, action)
   pending.add(action)
 }
+let showcase: Showcase | undefined
+function inspect() {
+  if (paused || finished() || showcase?.dialog.open) return
+  clearInput()
+  showcase ??= new Showcase()
+  showcase.open()
+}
+byId('character').onclick = inspect
 byId('pause').onclick = pause
 byId('resume').onclick = pause
 byId('retry').onclick = restart
@@ -80,10 +89,15 @@ byId('audio').onclick = () => {
 }
 byId('lock').onclick = () => battle.cycle()
 window.addEventListener('keydown', (e) => {
+  if (showcase?.dialog.open) {
+    if (e.code === 'KeyC' && !e.repeat) showcase.dialog.close()
+    return
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault()
   if (e.repeat) return
   wake()
+  if (e.code === 'KeyC') return inspect()
   if (e.code === 'Escape' || e.code === 'KeyP') return pause()
   if (finished() && e.code === 'Enter') return restart()
   if (paused || finished()) return
@@ -97,10 +111,10 @@ window.addEventListener('keyup', (e) => {
 })
 window.addEventListener('blur', () => {
   clearInput()
-  if (!paused && battle.mode === 'playing') pause()
+  if (!paused && !showcase?.dialog.open && battle.mode === 'playing') pause()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !paused && battle.mode === 'playing') pause()
+  if (document.hidden && !paused && !showcase?.dialog.open && battle.mode === 'playing') pause()
 })
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 document.addEventListener('pointerdown', (e) => {
@@ -161,7 +175,8 @@ let last = performance.now(),
 function frame(now: number) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.12))
   last = now
-  if (!paused && (!finished() || endDelay > 0)) {
+  if (showcase?.dialog.open) showcase.draw(dt)
+  else if (!paused && (!finished() || endDelay > 0)) {
     if (battle.mode === 'ready') battle.frameOpening(innerWidth / innerHeight)
     debt += dt
     while (debt >= step) {

@@ -55,7 +55,7 @@ function threatens(f: Fighter, p: Fighter) {
   )
 }
 const smooth = (t: number) => t * t * (3 - 2 * t)
-const melee = [
+export const melee = [
   { contact: 0.067, duration: 0.222, damage: 16, reach: 1.38, arc: 1.13 },
   { contact: 0.083, duration: 0.241, damage: 16, reach: 1.48, arc: 1.32 },
   { contact: 0.158, duration: 0.46, damage: 30, reach: 1.86, arc: 2.22 },

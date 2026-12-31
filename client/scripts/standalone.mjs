@@ -13,7 +13,7 @@ const result = await build({
 const { output } = Array.isArray(result) ? result[0] : result
 const js = output.find((f) => f.type === 'chunk' && f.isEntry).code
 const css = output.find((f) => f.fileName.endsWith('.css')).source
-const svg = await readFile('public/wind.svg', 'base64')
+const portrait = await readFile('public/goku.png', 'base64')
 const license = await readFile('node_modules/three/LICENSE', 'utf8')
 const html = (await readFile('index.html', 'utf8'))
   .replace('</head>', () => '<style>' + css + '</style></head>')
@@ -21,7 +21,7 @@ const html = (await readFile('index.html', 'utf8'))
     '<script type="module" src="/src/main.ts"></script>',
     () => '<script>' + js.replaceAll('</script>', '<\\/script>') + '</script>',
   )
-  .replaceAll('/wind.svg', 'data:image/svg+xml;base64,' + svg)
+  .replaceAll('/goku.png', 'data:image/png;base64,' + portrait)
 await mkdir('dist', { recursive: true })
 await writeFile('dist/canyon-brawl.html', html + '\n<!-- ' + license + ' -->\n')
 console.log('dist/canyon-brawl.html')
