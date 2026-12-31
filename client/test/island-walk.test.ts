@@ -124,7 +124,7 @@ test('island footwork', async (t) => {
     await t.test('scaled boots plant in map coordinates and report splashes at the actual step', () => {
       const avatar: Walker = new Avatar(heroScale)
       const p = { x: 6.54, z: -2.6 }
-      assert.equal(avatar.root.scale.x, 2 / 3)
+      assert.equal(avatar.root.scale.x, 5 / 6)
       const read = bootReader(avatar, floor(p.x, p.z))
       avatar.update(p, 0, 0, 0, 0)
       let hits = 0

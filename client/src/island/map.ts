@@ -1,3 +1,4 @@
+import { addOutcrops, spaceFor, thinCherries } from './groves.ts'
 import { landmarkScale, sizeBag } from './scale.ts'
 
 // One world unit is one logical tile. Z increases toward the bottom of the map.
@@ -113,6 +114,8 @@ export interface Rock extends Point {
   rx: number
   rz: number
   h: number
+  passable?: boolean
+  outcrop?: boolean
 }
 export const trees: Tree[] = []
 export const stones: Rock[] = []
@@ -205,6 +208,28 @@ function sizeLandscape() {
     stone.rx *= factor
     stone.rz *= factor
     stone.h *= factor
+    stone.passable = factor === 0.25 || stone.rx < 0.26
   }
 }
 sizeLandscape()
+
+function groveDetails() {
+  const r = seed(611)
+  const sample = () => ({ x: 44 * r() - 22, z: 34 * r() - 17 })
+  const open = ({ x, z }: Point, radius: number) =>
+    bank(x, z) > radius + 0.6 &&
+    trail(x, z) > radius + 0.35 &&
+    abs(z - lip) > radius + 1.4 &&
+    hypot(x - house.x, z - house.z) > radius + 4 &&
+    hypot(x - spawn.x, z - spawn.z) > radius + 3 &&
+    fences.every((f) => hypot(x - f.x, z - f.z) > radius + f.length / 2)
+  let extras = thinCherries(trees)
+  for (let i = 0; i < 1000 && extras > 0; i++) {
+    const p = sample()
+    if (!open(p, 0.6) || !spaceFor(p, 0.6, trees, stones)) continue
+    trees.push({ ...p, size: extras % 2 ? 0.25 : 0.375, variety: 4 })
+    extras--
+  }
+  addOutcrops(trees, stones, 7, r, sample, open)
+}
+groveDetails()

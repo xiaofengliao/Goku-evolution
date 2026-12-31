@@ -1,5 +1,5 @@
 // Scales are relative to the authored meshes, not the camera or the world grid.
-export const heroScale = 2 / 3
+export const heroScale = 5 / 6
 export const landmarkScale = 2 / 3
 export const sizes = [0.25, 0.375, 0.5, 0.625, 0.75] as const
 

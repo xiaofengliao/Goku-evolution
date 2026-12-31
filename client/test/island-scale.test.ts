@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { house, immersed, seed, trees } from '../src/island/map.ts'
+import { house, immersed, seed, trees, stones } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { travelHeight } from '../src/island/pace.ts'
 import { landmarkScale, sizeBag, sizes } from '../src/island/scale.ts'
@@ -8,20 +8,23 @@ import { landmarkScale, sizeBag, sizes } from '../src/island/scale.ts'
 test('decoration sizes are reproducible and evenly mixed in groups of five', () => {
   const pick = sizeBag(seed(47))
   assert.deepEqual(sizes, [0.25, 0.375, 0.5, 0.625, 0.75])
-  assert.deepEqual(
-    trees.map((t) => t.size),
-    trees.map(() => pick()),
+  for (let i = 0; i < 20; i++) assert.deepEqual(Array.from({ length: 5 }, pick).sort(), sizes)
+  assert.ok(trees.every((t) => sizes.some((s) => s === t.size)))
+})
+test('cherry saplings outnumber large crowns', () => {
+  const pink = trees.filter((t) => t.variety === 4)
+  assert.equal(pink.filter((t) => t.size < 0.5).length, 18)
+  assert.equal(pink.filter((t) => t.size > 0.5).length, 7)
+})
+test('the smallest stones are traversable while the new outcrops block travel', () => {
+  const nav = new Navigation()
+  const pebbles = stones.filter((t) => t.passable)
+  assert.ok(
+    pebbles.filter((p) => nav.clear({ x: p.x - 0.35, z: p.z }, { x: p.x + 0.35, z: p.z })).length > 10,
   )
-  const counts = sizes.map((size) => trees.filter((t) => t.size === size).length)
-  assert.ok(Math.min(...counts) > 0 && Math.max(...counts) - Math.min(...counts) <= 1)
-  for (let i = 0; i + 5 <= trees.length; i += 5)
-    assert.deepEqual(
-      trees
-        .slice(i, i + 5)
-        .map((t) => t.size)
-        .sort(),
-      sizes,
-    )
+  const big = stones.filter((t) => t.outcrop)
+  assert.ok(big.length >= 5)
+  for (const p of big) assert.ok(!nav.valid(p.x, p.z))
 })
 
 test('the cottage has a smaller footprint and the meadow has broad level stretches', () => {
