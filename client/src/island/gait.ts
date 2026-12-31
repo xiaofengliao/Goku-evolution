@@ -81,9 +81,6 @@ export class Gait {
   private stopping = 0
   private speed = 0
   private settling: Foot[] = []
-  private stopOffsets: number[] = []
-  private balance = 0
-  private plantedFront = false
   private initialShift: Point = { x: 0, z: 0 }
   // World-space offset so turning on the next step doesn't swing the hips
   // around the (already stationary) map position.
@@ -99,19 +96,17 @@ export class Gait {
   private rest(p: Point, i: number) {
     return landing(p, this.yaw, i * 2 - 1, 0, 0.273)
   }
-  private start(p: Point, heading: number, total: number) {
+  private start(heading: number, total: number) {
     if (this.stopping > 0 || this.wasMoving) {
       const air = this.feet.map((f) => f.y - floor(f.x, f.z))
       // A tap can resume just as the leading boot finishes landing.
       this.support = abs(air[0] - air[1]) < 0.001 ? 1 - this.support : air[0] < air[1] ? 0 : 1
-    } else if (hypot(this.weightShift.x, this.weightShift.z) > 0.025) {
-      // Move off a staggered stance with the rear leg.
-      const [left, right] = this.feet
-      this.support = (right.x - left.x) * sin(heading) + (right.z - left.z) * cos(heading) < 0 ? 1 : 0
     } else {
-      // Lead with the foot closest to the requested direction.
-      const dot = (this.feet[1].x - p.x) * sin(heading) + (this.feet[1].z - p.z) * cos(heading)
-      this.support = abs(dot) < 0.01 ? 1 - this.support : dot > 0 ? 1 : 0
+      // Measure from the stance itself, since the hips and both feet may
+      // have settled ahead of the map position.
+      const [left, right] = this.feet
+      const dot = (right.x - left.x) * sin(heading) + (right.z - left.z) * cos(heading)
+      this.support = abs(dot) < 0.02 ? 1 - this.support : dot > 0 ? 1 : 0
     }
     this.planted = this.feet.slice()
     this.travel = 0
@@ -136,24 +131,32 @@ export class Gait {
     const turning = abs(angle(this.heading, heading)) > 1.5
     const finishing = this.stopping > 0 && this.stopping < landTime && !turning
     if (moving && !finishing) {
-      if (!this.wasMoving || turning) this.start({ x: p.x - dx, z: p.z - dz }, heading, d + remaining)
+      if (!this.wasMoving || turning) this.start(heading, d + remaining)
       this.heading = heading
       this.yaw += angle(this.yaw, heading) * (1 - Math.exp(-29 * dt))
+      // Start a reversal from the settled stance. Pivoting around the map
+      // position would place the first step too far from the hips.
+      const shift = this.weightShift
+      const lag = max(0, -(shift.x * dx + shift.z * dz) / d)
+      const pivot = lag ? { x: p.x - (dx / d) * lag, z: p.z - (dz / d) * lag } : p
       // During a sharp pivot let the planted boot turn on its ball before
       // the pelvis crosses over it. Straight steps keep their exact anchor.
       for (const foot of this.planted) {
         const twist = angle(foot.yaw, this.yaw)
         const turn = twist - clamp(twist, -1.12, 1.12)
         if (!turn) continue
-        const x = foot.x - p.x,
-          z = foot.z - p.z
-        foot.x = p.x + x * cos(turn) + z * sin(turn)
-        foot.z = p.z + z * cos(turn) - x * sin(turn)
+        const x = foot.x - pivot.x,
+          z = foot.z - pivot.z
+        foot.x = pivot.x + x * cos(turn) + z * sin(turn)
+        foot.z = pivot.z + z * cos(turn) - x * sin(turn)
         foot.yaw += turn
       }
-      this.move(p, d, remaining, 1 - Math.exp(-54 * dt))
+      this.move(pivot, d, remaining + lag, 1 - Math.exp(-54 * dt))
     } else if (this.wasMoving || this.stopping > 0) {
-      if (this.wasMoving) this.beginStop(p)
+      if (this.wasMoving) {
+        this.settling = this.feet.slice()
+        this.initialShift = { ...this.weightShift }
+      }
       this.heading = heading
       this.yaw += angle(this.yaw, this.heading) * (1 - Math.exp(-29 * dt))
       this.settle(p, dt)
@@ -215,41 +218,35 @@ export class Gait {
     const load = sin(PI * min(1, phase / 0.46)) ** 2
     this.compression = 0.17 * load + 0.22 * this.run ** 2
   }
-  private beginStop(p: Point) {
-    this.settling = this.feet.slice()
-    this.initialShift = { ...this.weightShift }
+  private settle(p: Point, dt: number) {
+    this.stopping += dt
+    // Project the original contacts onto the current heading. A second tap
+    // can move the map position while the first landing is still finishing.
     const ahead = (foot: Foot) => (p.x - foot.x) * sin(this.heading) + (p.z - foot.z) * cos(this.heading)
-    const support = ahead(this.feet[this.support])
-    const free = ahead(this.feet[1 - this.support])
-    // Either boot can be leading at key-up. Hold an existing front contact,
-    // or let the airborne foot finish in front before lifting the back one.
-    const planted = this.feet[this.support]
+    const planted = this.settling[this.support]
+    const plantedAhead = ahead(planted)
+    const free = ahead(this.settling[1 - this.support])
     const side = (planted.x - p.x) * cos(this.heading) - (planted.z - p.z) * sin(this.heading)
     const aligned =
       abs(side - (this.support * 2 - 1) * 0.2) < 0.125 &&
       abs(angle(planted.yaw, this.heading)) < 0.48 &&
       abs(planted.pitch) < 0.01
-    this.plantedFront = aligned && support >= -0.14 && support >= free - 0.001
-    // Keep a small stagger. Even a foot that has to turn into alignment
-    // must not step backwards along the direction of travel.
-    const lead = max(0, support, free)
-    this.stopOffsets = this.feet.map((foot) => max(ahead(foot), lead * 0.3))
-    this.balance = min(0.33, (this.stopOffsets[0] + this.stopOffsets[1]) * 0.5)
-  }
-  private settle(p: Point, dt: number) {
-    this.stopping += dt
-    const transfer = this.plantedFront ? this.stopping : this.stopping - landTime
-    const t = smooth(0, recoverTime, transfer)
-    this.weightShift.x = this.initialShift.x * (1 - t) - this.balance * sin(this.heading) * t
-    this.weightShift.z = this.initialShift.z * (1 - t) - this.balance * cos(this.heading) * t
+    const plantedFront = aligned && plantedAhead >= -0.14 && plantedAhead >= free - 0.001
+    // Use one line across the path for both ankles and the hips. If the
+    // leading boot is already down, keep its exact contact even at midstep.
+    const line = plantedFront ? plantedAhead : max(0, plantedAhead, free)
+    const transfer = plantedFront ? this.stopping : this.stopping - landTime
+    const blend = smooth(0, recoverTime, transfer)
+    this.weightShift.x = this.initialShift.x * (1 - blend) - line * sin(this.heading) * blend
+    this.weightShift.z = this.initialShift.z * (1 - blend) - line * cos(this.heading) * blend
     for (let i = 0; i < 2; i++) {
       const from = this.settling[i]
       const support = i === this.support
-      if (support && this.plantedFront) {
+      if (support && plantedFront) {
         this.feet[i] = from
         continue
       }
-      const to = landing(p, this.heading, i * 2 - 1, this.stopOffsets[i], 0.273)
+      const to = landing(p, this.heading, i * 2 - 1, line, 0.273)
       const distance = hypot(to.x - from.x, to.z - from.z)
       const t = clamp(support ? (this.stopping - landTime) / recoverTime : this.stopping / landTime, 0, 1)
       const lift = min(0.105, 0.25 * Math.sqrt(distance) + 0.026 * abs(angle(from.yaw, to.yaw)))

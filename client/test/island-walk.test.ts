@@ -183,7 +183,7 @@ test('island footwork', async (t) => {
       },
     )
 
-    await t.test('key release leaves the leading boot ahead and brings the rear boot forward', () => {
+    await t.test('key release brings the rear boot level without retracting the front boot', () => {
       const avatar: Walker = new Avatar()
       const ankles = ['L', 'R'].map((side) => avatar.root.getObjectByName('Foot_' + side)!)
       const positions = () =>
@@ -223,10 +223,43 @@ test('island footwork', async (t) => {
             assert.equal(avatar.root.position.distanceTo(stop), 0)
           }
           const end = positions()
-          assert.ok(end[rear] > start[rear] + 0.2 && end[rear] <= end[front])
+          assert.ok(end[rear] > start[rear] + 0.2)
+          assert.ok(Math.abs(end[rear] - end[front]) < 0.001, 'ankles must finish side by side')
           assert.ok(read().every((boot) => Math.abs(boot.clearance) < 0.01))
         }
         assert.ok(planted && airborne, 'cover both planted and airborne leading feet')
+      }
+    })
+
+    await t.test('both ankles and hips settle on the same line after a tap, turn or reversal', () => {
+      const avatar: Walker = new Avatar()
+      const joints = ['Foot_L', 'Foot_R', 'Hips'].map((name) => avatar.root.getObjectByName(name)!)
+      for (const hz of [90, 120]) {
+        const p = { x: 9.3, z: -1.5 },
+          pace = new Pace()
+        avatar.reset()
+        let time = 0
+        for (const [angle, duration] of [
+          [0, 0.53],
+          [Math.PI, 0.18],
+          [Math.PI / 4, 0.04],
+          [-Math.PI / 2, 0.3],
+        ]) {
+          const x = -Math.sin(angle),
+            z = -Math.cos(angle)
+          for (let i = 0; i < (duration + 0.4) * hz; i++) {
+            const moving = i < duration * hz
+            const d = pace.distance(p, moving ? x : 0, moving ? z : 0, true, Infinity, 1 / hz)
+            p.x += d * x
+            p.z += d * z
+            avatar.update(p, d * x, d * z, 1 / hz, (time += 1 / hz))
+          }
+          const [left, right, hips] = joints.map((joint) => joint.getWorldPosition(new Vector3()))
+          const forward = new Vector3(x, 0, z)
+          assert.ok(Math.abs(left.dot(forward) - right.dot(forward)) < 0.001)
+          assert.ok(Math.abs(hips.dot(forward) - right.dot(forward)) < 0.001)
+          assert.ok(Math.abs((right.x - left.x) * z - (right.z - left.z) * x) > 0.3, 'keep lateral spacing')
+        }
       }
     })
 
