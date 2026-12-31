@@ -53,8 +53,8 @@ export function creek(scene: T.Scene) {
     scene.add(mesh)
   }
   for (const upper of [true, false]) {
-    const g = strip(256, 28, (t, u) => {
-      const z = upper ? -36 + t * 30.18 : lip + t * 42,
+    const g = strip(upper ? 416 : 288, 28, (t, u) => {
+      const z = upper ? T.MathUtils.lerp(-56, lip + 0.18, t) : T.MathUtils.lerp(lip, 40, t),
         x = river(z) + (width(z) + 0.66) * (u * 2 - 1),
         y = upper ? rise : 0
       return [x, y, z, y - height(x, z)]

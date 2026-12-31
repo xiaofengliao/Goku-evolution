@@ -8,6 +8,7 @@ import { butterflies } from './wildlife'
 import { creek } from './stream'
 import { Walker } from './walker'
 import { Pace } from './pace'
+import { pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
 
@@ -36,7 +37,7 @@ function start() {
   sun.shadow.bias = -0.00019
   scene.add(sun, sun.target, new T.HemisphereLight(0xfff9ff, 0xb9bdf4, 1.65))
   const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 85)
-  const pitch = T.MathUtils.degToRad(46)
+  const angle = pitchControl()
   const nav = new Navigation()
   const pos = { ...spawn }
   const pace = new Pace()
@@ -98,6 +99,7 @@ function start() {
     renderer.shadowMap.needsUpdate = true
   }
   function hide() {
+    angle.close()
     byId('overlay').classList.toggle('hidden')
   }
   byId('near').onclick = () => focus(zoom * 1.22)
@@ -106,6 +108,7 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (angle.handleKey(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.code === 'KeyH' && !e.repeat) hide()
     if (e.code === 'KeyR') home()
@@ -236,6 +239,7 @@ function start() {
     }
     taps.clear()
     const y = hero.root.position.y + 1.19
+    const pitch = T.MathUtils.degToRad(angle.degrees)
     camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)

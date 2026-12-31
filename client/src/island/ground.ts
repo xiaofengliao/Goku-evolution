@@ -81,13 +81,22 @@ function surface() {
   return tex
 }
 export function terrain(feet: T.Vector3) {
-  const geo = new T.PlaneGeometry(80, 80, 400, 400).rotateX(-Math.PI / 2)
+  // At 25° in portrait the far edge can reach 30 units north of the player.
+  // Add two rows beyond the painted clearing without changing its UV scale.
+  const rows = 480
+  const depth = rows * 0.2
+  const geo = new T.PlaneGeometry(80, depth, 400, rows)
+    .rotateX(-Math.PI / 2)
+    .translate(0, 0, 40 - depth / 2)
   const p = geo.attributes.position
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)))
   geo.computeVertexNormals()
   // Keep common normals and UVs at tile boundaries. Share attributes, cull indices by tile.
   const ground = new T.Group()
-  const material = new T.MeshLambertMaterial({ map: surface() })
+  const map = surface()
+  map.wrapT = T.MirroredRepeatWrapping
+  map.repeat.y = depth / 80
+  const material = new T.MeshLambertMaterial({ map })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.feet = { value: feet }
     shader.vertexShader =
@@ -110,7 +119,7 @@ export function terrain(feet: T.Vector3) {
   `,
       )
   }
-  for (let j = 0; j < 400; j += 40)
+  for (let j = 0; j < rows; j += 40)
     for (let i = 0; i < 400; i += 40) {
       const tile = new T.BufferGeometry()
       for (const [name, attr] of Object.entries(geo.attributes)) tile.setAttribute(name, attr)
@@ -121,7 +130,10 @@ export function terrain(feet: T.Vector3) {
           indices.push(a, a + 401, a + 1, a + 401, a + 402, a + 1)
         }
       tile.setIndex(indices)
-      tile.boundingSphere = new T.Sphere(new T.Vector3((i + 20) * 0.2 - 40, 1, (j + 20) * 0.2 - 40), 7)
+      tile.boundingSphere = new T.Sphere(
+        new T.Vector3((i + 20) * 0.2 - 40, 1, (j + 20) * 0.2 + 40 - depth),
+        7,
+      )
       const mesh = new T.Mesh(tile, material)
       mesh.receiveShadow = true
       ground.add(mesh)
