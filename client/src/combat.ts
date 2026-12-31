@@ -145,12 +145,19 @@ export class Battle {
   locked = false
   dash = 0
   dashDir: Point = { x: 0, z: 0 }
+  backstep = false
   invincible = 0
   cd = { dash: 0, burst: 0, shot: 0, punch: 0 }
   fallen: Fighter[] = []
   counter = 0
   stop = 0
   private walk: Point = { x: 0, z: 0 }
+  private moveYaw = 0
+  private moveHold = 0
+  // Keep camera-relative controls stable through quick changes of direction.
+  get freeMovement() {
+    return this.moveHold > 0 && !this.player.hit
+  }
   private focus?: Fighter
   private travel = 0
   private chain = 0
@@ -179,6 +186,8 @@ export class Battle {
     })
     this.counter = this.chain = this.chainTime = this.invincible = 0
     this.walk = { x: 0, z: 0 }
+    this.moveHold = 0
+    this.backstep = false
     this.focus = undefined
     this.fallen = []
     this.clearInput()
@@ -253,13 +262,18 @@ export class Battle {
 
   // Keep one intentional tap through recovery or hit-stop. Holding a button
   // still repeats it, but releasing it never queues another automatic attack.
-  private buffered?: { action: Action; remaining: number }
+  private buffered?: { action: Action; remaining: number; direction?: Point }
   private previous = emptyInput()
   private capture(input: Input, dt: number) {
     if (this.buffered && (this.buffered.remaining -= dt) <= 0) this.buffered = undefined
     for (const action of actions) {
       if (input[action] && !this.previous[action]) {
-        this.buffered = { action, remaining: action === 'punch' ? 0.21 : 0.16 }
+        const length = Math.hypot(input.x, input.z)
+        this.buffered = {
+          action,
+          remaining: action === 'punch' ? 0.21 : 0.16,
+          direction: action === 'dash' && length ? { x: input.x / length, z: input.z / length } : undefined,
+        }
       }
       this.previous[action] = input[action]
     }
@@ -284,7 +298,7 @@ export class Battle {
     this.cd.punch = p.duration
     this.focus = target
     this.travel = Math.min(gap, 1.45 + approach * 24)
-    if (approach > 0.06) this.emit('rush', p)
+    if (approach > 0.06) this.emit('rush', p, 0, angle(p, target))
   }
 
   private meleeContact() {
@@ -315,7 +329,10 @@ export class Battle {
     if (p.connected) return
     if (target && target.hp && p.swing !== 4) {
       const dir = angle(p, target)
-      p.yaw += turn(p.yaw, dir) * Math.min(1, dt * 48)
+      // Even a shot fired straight out of a 180-degree turn must line up
+      // by the contact frame. Never use a partially turned aim for a hit.
+      const remaining = Math.max(0, p.contact - elapsed)
+      p.yaw += turn(p.yaw, dir) * Math.max(1 - Math.exp(-38 * dt), dt / (remaining + dt))
       if (p.swing <= 3) {
         const progress = Math.min(1, elapsed / p.contact)
         const prior = Math.max(0, (elapsed - dt) / p.contact)
@@ -338,13 +355,44 @@ export class Battle {
     }
   }
 
+  private locomotion(dt: number, dir: Point, length: number, target: Fighter, aiming = false) {
+    const p = this.player
+    if (aiming) {
+      this.moveHold = 0
+    } else if (length) {
+      this.moveYaw = Math.atan2(dir.x, -dir.z)
+      this.moveHold = 0.2
+    } else if (!p.y) {
+      this.moveHold = Math.max(0, this.moveHold - dt)
+    }
+
+    // Brake into a reversal. Forward acceleration resumes as the hips turn.
+    const error = turn(p.yaw, this.moveYaw)
+    const pace = aiming ? 2.4 : 7.5 * (1 - 0.75 * Math.max(0, -Math.cos(error)))
+    const speed = pace * Math.min(length, 1)
+    const response = 1 - Math.exp(-dt * (length ? 24 : 36))
+    this.walk.x += (dir.x * speed - this.walk.x) * response
+    this.walk.z += (dir.z * speed - this.walk.z) * response
+    const x = p.x,
+      z = p.z
+    move(p, this.walk, dt)
+    contain(p)
+    p.moving = Math.hypot(p.x - x, p.z - z) > dt * 0.15
+    // At the arena rim, follow the tangent if the wall deflected our step.
+    if (!aiming && length && p.moving && Math.hypot(p.x, p.z) >= radius - 1e-6) {
+      this.moveYaw = Math.atan2(p.x - x, z - p.z)
+    }
+    const yaw = this.freeMovement ? this.moveYaw : angle(p, target)
+    p.yaw += turn(p.yaw, yaw) * (1 - Math.exp(-dt * (this.freeMovement ? 30 : 10)))
+  }
+
   private act(dt: number, input: Input) {
     const p = this.player
     const target = this.target!
     const length = Math.hypot(input.x, input.z)
-    const dir = length ? { x: input.x / length, z: input.z / length } : forward(p.yaw)
+    const dir = length ? { x: input.x / length, z: input.z / length } : forward(angle(p, target))
     const queued = this.buffered?.action
-    p.moving = length > 0
+    p.moving = false
     this.energy = Math.min(100, this.energy + dt * 5)
     this.invincible -= dt
     this.chainTime -= dt
@@ -363,6 +411,9 @@ export class Battle {
         this.energy = Math.min(100, this.energy + 15)
         this.emit('perfect', p)
       }
+      // A quick directional tap can end before hit-stop releases the dodge.
+      const dodge = this.buffered?.direction ?? (length ? dir : undefined)
+      const facing = dodge ?? forward(angle(p, target))
       this.consume('dash')
       if (p.attack && p.swing === 5 && !p.connected) {
         this.energy = Math.min(100, this.energy + cost.shot)
@@ -373,12 +424,16 @@ export class Battle {
       this.cd.dash = cooldown.dash
       // A neutral dodge retreats at melee range instead of crossing the
       // opponent and flipping the camera. Directional dashes still cross.
-      this.dashDir = !length && distance(p, target) < 3.6 ? forward(p.yaw + Math.PI) : dir
+      this.backstep = !dodge && distance(p, target) < 3.6
+      this.moveYaw = Math.atan2(facing.x, -facing.z)
+      this.moveHold = 0.15
+      this.dashDir = this.backstep ? { x: -facing.x, z: -facing.z } : facing
       p.attack = p.hit = this.cd.punch = 0
       p.vx = p.vz = this.walk.x = this.walk.z = 0
       this.emit('dash', p, 0, angle({ x: 0, z: 0 }, this.dashDir))
     }
     if (this.dash > 0) {
+      p.yaw += turn(p.yaw, this.moveYaw) * (1 - Math.exp(-dt * 65))
       const before = this.dash / dashDuration
       this.dash = Math.max(0, this.dash - dt)
       move(p, this.dashDir, 4.15 * (before ** 2 - (this.dash / dashDuration) ** 2))
@@ -391,15 +446,7 @@ export class Battle {
       p.vy = 9
       p.y = 0.001
     }
-    const speed = p.attack > 0 ? (p.connected ? 2.4 : 0) : 7.5
-    const desired = speed * Math.min(length, 1)
-    const factor = 1 - Math.exp(-dt * (length ? 24 : 32))
-    this.walk.x += (dir.x * desired - this.walk.x) * factor
-    this.walk.z += (dir.z * desired - this.walk.z) * factor
-    move(p, this.walk, dt)
-    const yaw = angle(p, target)
     if (!p.attack) {
-      p.yaw += turn(p.yaw, yaw) * Math.min(1, dt * 19)
       const canBurst = !this.cd.burst && this.energy >= cost.burst
       const canShoot = !this.cd.shot && this.energy >= cost.shot
       if ((input.burst || queued === 'burst') && canBurst) {
@@ -420,7 +467,19 @@ export class Battle {
         this.startMelee(target)
       }
     }
-    if (p.attack) this.advanceAttack(dt)
+    // Let a directional input lead out of the recovery of a single strike.
+    // Continuous combos retain their aim between contacts.
+    const recovering = p.connected && p.attack < (p.duration - p.contact) * 0.45
+    if (input.shot && p.swing === 5 && p.connected && this.cd.shot > 0) {
+      // Stay aimed between sustained shots instead of spinning twice per shot.
+      this.locomotion(dt, dir, length, target, true)
+    } else if (p.attack && !(recovering && length && !input.punch && !input.shot)) {
+      // During a strike only the authored lunge moves the planted feet.
+      this.walk.x = this.walk.z = this.moveHold = 0
+      this.advanceAttack(dt)
+    } else {
+      this.locomotion(dt, dir, length, target)
+    }
   }
   private ai(f: Fighter, dt: number, i: number) {
     const p = this.player

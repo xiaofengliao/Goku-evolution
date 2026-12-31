@@ -25,8 +25,8 @@ const part = (parent: T.Object3D, x = 0, y = 0, z = 0) => {
 function hair(s: Shapes) {
   s.loft(
     [
-      [-0.13, 0.244, 0.245, 0, 0.047],
-      [0.12, 0.32, 0.31],
+      [-0.13, 0.232, 0.177, 0, 0.11],
+      [0.12, 0.312, 0.26, 0, 0.049],
       [0.25, 0.23],
     ],
     '#707da4',
@@ -40,7 +40,7 @@ function hair(s: Shapes) {
         z = Math.cos(a)
       const r = 0.225 - layer * 0.054
       const extent = 0.38 + Math.sin(i * 12.23 + layer) * 0.064
-      const h = -0.02 + layer * 0.108
+      const h = -0.02 + layer * 0.108 + Math.max(0, -z) * 0.134
       const base: XYZ = [x * r, h - 0.058, z * r]
       const peak: XYZ = [
         x * extent * (1 - layer * 0.21) - 0.066,
@@ -187,23 +187,32 @@ export class Rig {
     })
     const portrait = new Shapes()
     if (hero) {
+      // Keep the eyes clear of the hair and scarf in a run toward the camera.
+      this.head.position.set(0, 1.062, -0.086)
       portrait.loft(
         [
-          [-0.233, 0.11, 0.152, 0, -0.05],
-          [-0.09, 0.234, 0.232],
-          [0.137, 0.24, 0.246],
+          [-0.223, 0.125, 0.162, 0, -0.085],
+          [-0.072, 0.249, 0.247, 0, -0.033],
+          [0.137, 0.249, 0.25, 0, -0.02],
         ],
         skin,
         8,
       )
       for (const a of [-1, 1]) {
-        portrait.rod([a * 0.055, 0, -0.229], [a * 0.18, 0.033, -0.174], 0.022, 0.032, ink)
-        portrait.rod([a * 0.11, 0, -0.212], [a * 0.118, -0.058, -0.212], 0.018, 0.022, ink)
+        portrait.rod([a * 0.226, -0.084, -0.024], [a * 0.249, 0.011, -0.05], 0.038, 0.046, skin)
+        portrait.face(
+          [a * 0.034, -0.027, -0.273],
+          [a * 0.193, 0.015, -0.203],
+          [a * 0.142, -0.081, -0.252],
+          '#fffdf7',
+        )
+        portrait.rod([a * 0.033, -0.02, -0.279], [a * 0.185, 0.026, -0.212], 0.018, 0.023, ink)
+        portrait.rod([a * 0.101, -0.021, -0.274], [a * 0.107, -0.064, -0.271], 0.023, 0.018, ink)
       }
       portrait.loft(
         [
-          [-0.007, 0.253, 0.25],
-          [0.108, 0.262, 0.27],
+          [0.042, 0.254, 0.268, 0, -0.02],
+          [0.114, 0.266, 0.274, 0, -0.02],
         ],
         dark,
       )
@@ -380,7 +389,7 @@ export class Rig {
   private drive = 0
   private facing?: number
 
-  animate(f: Fighter, time: number, dt: number, dash = false) {
+  animate(f: Fighter, time: number, dt: number, dash = false, backstep = false) {
     // The same contact time drives the striking limb and the damage window.
     const age = f.duration - f.attack
     const winding = f.windup > 0 && f.windup < 0.082
@@ -409,25 +418,27 @@ export class Rig {
     const airborne = f.hp && !f.hit ? ease(f.y, 0, 0.43) : 0
     const t = time * 3.3 + this.phase
     const breathing = Math.sin(t)
-    const stepping = f.moving && !swing && !dash && f.hp && !f.hit && !f.y && !guard
+    const stepping = f.moving && !dash && f.hp && !f.hit && !f.y && !guard
     const dx = f.x - this.root.position.x,
       dz = f.z - this.root.position.z
-    const speed = Math.hypot(dx, dz)
-    if (stepping && speed > 0.0001) {
-      this.strafe = approach(this.strafe, (dx * Math.cos(f.yaw) + dz * Math.sin(f.yaw)) / speed, 22, dt)
-      this.drive = approach(this.drive, (dx * Math.sin(f.yaw) - dz * Math.cos(f.yaw)) / speed, 22, dt)
-      this.stride += Math.min(speed, 0.62) * 2.72
+    const travel = Math.hypot(dx, dz)
+    const speed = stepping && dt ? travel / dt : 0
+    if (speed > 0.15) {
+      this.strafe = approach(this.strafe, (dx * Math.cos(f.yaw) + dz * Math.sin(f.yaw)) / travel, 22, dt)
+      this.drive = approach(this.drive, (dx * Math.sin(f.yaw) - dz * Math.cos(f.yaw)) / travel, 22, dt)
+      this.stride += travel * 2.72
     }
-    this.gait = approach(this.gait, stepping ? 1 : 0, stepping ? 17 : 29, dt)
+    this.gait = approach(this.gait, ease(speed, 0.15, f.kind === 'hero' ? 5 : 2.3), stepping ? 20 : 29, dt)
     this.dashBlend = approach(this.dashBlend, dash ? 1 : 0, dash ? 42 : 20, dt)
     const run = this.gait,
       dodge = this.dashBlend
     const step = run * Math.sin(this.stride)
-    const lean = dodge * 0.78 + chase * 0.62 + this.drive * run * 0.28
+    const retreat = backstep ? dodge : 0
+    const lean = dodge * 0.78 - retreat * 1.04 + chase * 0.62 + this.drive * run * 0.28
     const crouch = 0.145 * prep + 0.17 * guard + 0.16 * landing + 0.17 * dodge
     this.root.position.set(f.x, f.y, f.z)
     this.facing =
-      this.facing === undefined
+      f.kind === 'hero' || this.facing === undefined
         ? f.yaw
         : this.facing + turn(this.facing, f.yaw) * (1 - Math.exp(-(swing ? 50 : 24) * dt))
     this.root.rotation.y = -this.facing
@@ -451,7 +462,7 @@ export class Rig {
       0.987 + breathing * 0.018 + 0.06 * Math.abs(step) - crouch + 0.045 * extend - 0.68 * fall
     this.hips.rotation.set(
       1.3 * fall,
-      -0.2 + step * 0.14 + pivot,
+      -0.2 * (1 - run) + step * 0.14 + pivot,
       -0.2 * this.strafe * run + 0.16 * recoil,
       'YXZ',
     )
@@ -471,7 +482,7 @@ export class Rig {
       this.hips.position.y -= 0.12 * extend
     }
     this.head.rotation.y = -0.74 * (this.torso.rotation.y + pivot)
-    this.head.rotation.x = 0.09 + 0.024 * breathing + lean * 0.6 + 0.24 * recoil
+    this.head.rotation.x = 0.09 + 0.024 * breathing + lean * 0.6 + 0.24 * recoil + 0.2 * run
     for (const { arm, leg, knee, elbow, side: a } of this.limbs) {
       const activeArm = swing && !kick && (side === a || swing === 5 || burst)
       const reach = activeArm ? extend : 0
@@ -481,7 +492,8 @@ export class Rig {
       arm.rotation.x =
         (0.17 + a * 0.13 + 0.053 * Math.sin(t)) * (1 - run) -
         a * step * 1.01 -
-        0.92 * dodge -
+        0.92 * dodge +
+        1.38 * retreat -
         0.63 * guard -
         0.9 * load -
         0.54 * recoil -
@@ -501,7 +513,15 @@ export class Rig {
           back +
           (burst ? 1.35 : 0.09) * reach)
       elbow.rotation.x =
-        (1.79 + a * 0.24 - 0.62 * run - 1.22 * dodge - 0.74 * chase - 0.64 * recoil - 0.92 * fall) * back +
+        (1.79 +
+          a * 0.24 -
+          0.62 * run -
+          1.22 * dodge +
+          0.94 * retreat -
+          0.74 * chase -
+          0.64 * recoil -
+          0.92 * fall) *
+          back +
         0.075 * reach
       elbow.rotation.z = -a * 0.21 * back
       if (slam) {

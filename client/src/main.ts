@@ -117,10 +117,15 @@ function steer(e: PointerEvent) {
   const { x, y, width } = stick.getBoundingClientRect()
   const u = e.clientX - x - width / 2,
     v = e.clientY - y - width / 2
-  const m = Math.max(width * 0.32, Math.hypot(u, v))
-  joystick = { x: u / m, z: v / m }
+  // A tap near the center should not change facing or turn a backstep into a dash.
+  const distance = Math.hypot(u, v)
+  const radius = width * 0.32
+  const deadZone = radius * 0.16
+  const amount = Math.min(1, Math.max(0, (distance - deadZone) / (radius - deadZone)))
+  const scale = distance ? amount / distance : 0
+  joystick = { x: u * scale, z: v * scale }
   ;(stick.firstElementChild as HTMLElement).style.transform =
-    'translate(' + (u / m) * 78 + '%,' + (v / m) * 78 + '%)'
+    'translate(' + joystick.x * 78 + '%,' + joystick.z * 78 + '%)'
 }
 stick.onpointerdown = (e) => {
   stickId = e.pointerId

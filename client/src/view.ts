@@ -26,7 +26,6 @@ export class View {
   canyon = buildCanyon(this.scene)
   rigs = new Map<Fighter, Visual>()
   effects = new Effects()
-  yaw = 0
   cameraHeading = 0
   private active = 0
   private lowResolution = false
@@ -95,18 +94,13 @@ export class View {
     const screen = Math.max(0, 1.35 - aspect)
     const ready = b.mode === 'ready'
     if (ready || this.snap) {
-      this.active = this.near = this.zoom = this.sprint = this.impulse = this.yaw = 0
+      this.active = this.near = this.zoom = this.sprint = this.impulse = this.cameraHeading = 0
       this.focus.set(p.x, p.y, p.z)
       this.snap = false
     }
     const damp = T.MathUtils.damp
     if (!ready) {
       this.active = damp(this.active, 1, 4, dt)
-      if (b.target && !b.stop) {
-        const delta = turn(this.yaw, angle(p, b.target))
-        const maxTurn = dt * (b.dash ? 1.65 : 4.4)
-        this.yaw += T.MathUtils.clamp(delta * (1 - Math.exp(-5.5 * dt)), -maxTurn, maxTurn)
-      }
       // Absorb short root-motion impulses without leaving the player behind.
       this.focus.x = damp(this.focus.x, p.x, 18, dt)
       this.focus.z = damp(this.focus.z, p.z, 18, dt)
@@ -116,7 +110,14 @@ export class View {
     this.near = damp(this.near, ready ? 0 : proximity, 5, dt)
     const active = this.active,
       near = this.near
-    this.cameraHeading = this.yaw - (0.28 + 0.78 * near) * active * Math.min(1, aspect)
+    // Movement is relative to the camera. Orbiting here while the stick is
+    // held would turn straight runs into circles around the current target.
+    if (!ready && b.target && !b.stop && !b.freeMovement) {
+      const shoulder = (0.28 + 0.78 * near) * active * Math.min(1, aspect)
+      const delta = turn(this.cameraHeading, angle(p, b.target) - shoulder)
+      const limit = dt * (p.attack ? 5 : 2.6)
+      this.cameraHeading += T.MathUtils.clamp(delta * (1 - Math.exp(-5.5 * dt)), -limit, limit)
+    }
     const dir = forward(this.cameraHeading)
     const range = 5.65 + active * (1.15 + 0.18 * near) + screen * 3.2
     const offset =
@@ -174,7 +175,7 @@ export class View {
     for (const f of fighters) {
       if (!this.rigs.has(f)) this.add(f)
       const { rig, label, warning } = this.rigs.get(f)!
-      rig.animate(f, this.time, motion, f === b.player && !!b.dash)
+      rig.animate(f, this.time, motion, f === b.player && !!b.dash, f === b.player && b.backstep)
       warning.visible = !!f.windup
       if (f === b.player) continue
       if (!f.hp) {
