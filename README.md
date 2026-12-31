@@ -104,6 +104,7 @@ npm run dev
 | `npm test` | 检查岛屿寻路、涉水、石阶、障碍物、模型、动画和战斗模拟 |
 | `npm run build` | 运行 TypeScript 检查，生成用于静态托管的 `dist/` |
 | `npm run preview` | 在本机验证上一条命令生成的站点 |
+| `npm run gait:audit` | 生成离线[步态观察室](client/scripts/gait/README.md) `dist/gait-audit.html`，可逐帧检查关节和落脚位置 |
 | `npm run standalone` | 生成两个离线单文件 `dist/island.html` 和 `dist/canyon-brawl.html` |
 
 常规构建会清空 `dist/`。单文件构建会将其中的 `island.html` 替换为可独立运行的版本。

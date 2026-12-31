@@ -10,5 +10,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src", "scripts/assets.ts"]
+  "include": ["src", "scripts/assets.ts", "scripts/gait/*.ts"]
 }
