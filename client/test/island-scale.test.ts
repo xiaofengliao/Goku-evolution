@@ -14,6 +14,7 @@ import {
   sites,
   stones,
   trees,
+  zone,
 } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { travelHeight } from '../src/island/pace.ts'
@@ -22,22 +23,36 @@ import { landmarkScale, sizeBag, sizes } from '../src/island/scale.ts'
 test('decoration sizes are reproducible and evenly mixed in groups of five', () => {
   const pick = sizeBag(seed(47))
   assert.deepEqual(sizes, [0.25, 0.375, 0.5, 0.625, 0.75])
-  assert.deepEqual(
-    trees.map((t) => t.size),
-    trees.map(() => pick()),
+  for (let i = 0; i < 20; i++) assert.deepEqual(Array.from({ length: 5 }, pick).sort(), sizes)
+  assert.ok(trees.every((t) => sizes.some((s) => s === t.size)))
+})
+test('cherry saplings outnumber large crowns', () => {
+  const pink = trees.filter((t) => t.variety === 4)
+  assert.equal(pink.filter((t) => t.size < 0.5).length, 93)
+  assert.equal(pink.filter((t) => t.size > 0.5).length, 43)
+})
+test('the smallest stones are traversable while the new outcrops block travel', () => {
+  const nav = new Navigation()
+  const pebbles = stones.filter((t) => t.passable)
+  assert.ok(
+    pebbles.filter((p) => nav.clear({ x: p.x - 0.35, z: p.z }, { x: p.x + 0.35, z: p.z })).length > 10,
   )
-  const counts = sizes.map((size) => trees.filter((t) => t.size === size).length)
-  assert.ok(Math.min(...counts) > 0 && Math.max(...counts) - Math.min(...counts) <= 1)
-  for (let i = 0; i + 5 <= trees.length; i += 5)
-    assert.deepEqual(
-      trees
-        .slice(i, i + 5)
-        .map((t) => t.size)
-        .sort(),
-      sizes,
-    )
+  const big = stones.filter((t) => t.outcrop)
+  assert.ok(big.length >= 5)
+  for (const p of big) assert.ok(!nav.valid(p.x, p.z))
 })
 
+test('the two smallest sandstone tiers and yellow saplings each have their own quotas', () => {
+  const red = stones.filter((s) => s.spire && zone(s.x, s.z) === 2)
+  assert.deepEqual(
+    sizes.map((k) => red.filter((s) => s.tier === k).length),
+    [12, 11, 7, 8, 7],
+  )
+  const gold = trees.filter((t) => t.variety === 10)
+  assert.equal(gold.filter((t) => t.size < 0.5).length, 39)
+  const ash = trees.filter((t) => zone(t.x, t.z) === 8)
+  assert.ok(ash.length > 50 && ash.every((t) => t.variety === 11))
+})
 test('small rock spires keep the same silhouette as the taller ones', () => {
   const peaks = stones.filter((s) => s.spire)
   assert.ok(peaks.some((s) => s.h < 3.5) && peaks.some((s) => s.h > 3.5))
@@ -56,6 +71,34 @@ test('coastal slopes stop short of the upland lake shores', () => {
 })
 
 const nav = new Navigation()
+test('the tunnel is open both ways, the ridge walls require real detours', () => {
+  const south = { x: -45, z: -59 },
+    north = { x: -45, z: -77 }
+  for (const [a, b] of [
+    [north, south],
+    [south, north],
+  ]) {
+    assert.ok(nav.clear(a, b))
+    assert.deepEqual(nav.route(a, b), [b])
+  }
+  for (const [x, start, end] of [
+    [-56, -77, -59],
+    [39, -79, -63],
+    [-92, -123, -108],
+  ]) {
+    let from = { x, z: start }
+    const to = { x, z: end }
+    assert.ok(!nav.clear(from, to))
+    const route = nav.route(from, to)
+    assert.ok(route.length > 1)
+    assert.deepEqual(route.at(-1), to)
+    for (const p of route) {
+      assert.ok(nav.clear(from, p))
+      from = p
+    }
+  }
+})
+
 test('scaled solid footprints leave space beside buildings and under the garden gate', () => {
   assert.equal(landmarkScale, 2 / 3)
   assert.ok(!nav.valid(house.x, house.z))

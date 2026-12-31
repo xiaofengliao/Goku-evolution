@@ -1,3 +1,4 @@
+import { relief, lookout } from './ridges'
 import {
   bank,
   bridges,
@@ -38,8 +39,9 @@ const colors = [
   '#dac164',
   '#8cbe62',
   '#96bd62',
-  '#88c573',
+  '#4b3741',
 ]
+const destinations = [...sites, lookout]
 function chart() {
   const base = document.createElement('canvas')
   base.width = w
@@ -72,6 +74,10 @@ function chart() {
       else if (shore < 0.35 || edge < 0)
         tint = (shore < -0.5 || edge < -0.58) && !(ford(z) > 0.2 && edge < 0) ? '#3397b2' : '#78d8c2'
       else if (shore < 1 || edge < 0.76 || trail(x, z) < 0) tint = '#f4d896'
+      const h = relief(x, z)
+      if (h > -0.28)
+        tint = h > 4 ? (zone(x, z) === 0 ? '#ffffff' : '#cfad73') : h > 2 ? '#a27b61' : '#68524c'
+      if (zone(x, z) === 8 && tint === '#f4d896') tint = '#c78c70'
       c.fillStyle = tint
       c.fillRect(x, z, 0.51, 0.51)
       if (land > 3 && shore > 1 && edge > 1 && height(x, z) > rise + 0.76) {
@@ -97,6 +103,11 @@ function chart() {
   }
   for (const t of trees) {
     const r = t.size * 1.6
+    if (t.variety === 11) {
+      dot(t.x, t.z, r, '#241c2c')
+      dot(t.x, t.z, r * 0.5, '#fb7435')
+      continue
+    }
     dot(t.x + 0.23, t.z + 0.23, r, '#25463575')
     dot(t.x, t.z, r, t.variety === 4 ? '#d76768' : t.variety === 10 ? '#b86826' : '#2e744c')
     dot(
@@ -188,7 +199,7 @@ export function radar(
     itinerary(c, pos, path)
     c.textAlign = 'center'
     c.font = 'bold 39px system-ui,sans-serif'
-    for (const site of sites) {
+    for (const site of destinations) {
       const { x, y } = pin(site),
         wide = c.measureText(site.name).width + 50
       const active = target === site
@@ -239,7 +250,7 @@ export function radar(
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
-    const site = sites.find((p) => Math.abs(pin(p).x - u) < 119 && Math.abs(pin(p).y - v - 15) < 62)
+    const site = destinations.find((p) => Math.abs(pin(p).x - u) < 119 && Math.abs(pin(p).y - v - 15) < 62)
     const path = nav.route(pos, site ?? { x: (u - w / 2) / scale, z: (v - h / 2) / scale + midZ })
     target = site ?? path[path.length - 1]
     const distance = routeDistance(pos, path)

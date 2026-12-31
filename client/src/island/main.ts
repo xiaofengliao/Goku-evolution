@@ -1,3 +1,4 @@
+import { inhabitants } from './bestiary'
 import { heroScale } from './scale'
 import * as T from 'three'
 import { clamp, floor, immersed, limits, midZ, region, spawn, type Point } from './map'
@@ -54,6 +55,11 @@ function start() {
   // Capture directional taps that begin and end between two render frames.
   const taps = new Set<string>()
   const overlay = byId('overlay')
+  const book = inhabitants(scene, () => {
+    angle.close()
+    keys.clear()
+    taps.clear()
+  })
   const hint = byId('hint')
   let expires = 8
   if (matchMedia('(pointer:coarse)').matches) hint.textContent = '轻触地面或小地图前往　·　双指缩放'
@@ -131,12 +137,18 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.code === 'KeyM' && !e.repeat) {
+    if (e.code === 'KeyM' && !e.repeat && !book.dialog.open) {
       if (map.dialog.open) map.dialog.close()
       else openMap()
       return
     }
     if (map.dialog.open) return
+    if (e.code === 'KeyB' && !e.repeat) {
+      if (book.dialog.open) book.dialog.close()
+      else book.open()
+      return
+    }
+    if (book.dialog.open) return
     if (angle.handleKey(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.code === 'KeyH' && !e.repeat) hide()
@@ -186,6 +198,7 @@ function start() {
       camera,
     )
     const hit = cast.intersectObject(ground, true)[0]
+    if (book.pick(cast, hit?.distance ?? Infinity)) return
     if (hit) go(hit.point)
   }
   window.addEventListener('blur', () => {
@@ -208,7 +221,8 @@ function start() {
   function frame(now: number) {
     const dt = clamp((now - then) * 0.001, 0, 0.09)
     then = now
-    if (map.dialog.open) {
+    if (map.dialog.open || book.dialog.open) {
+      if (book.dialog.open) book.draw(now * 0.001)
       requestAnimationFrame(frame)
       return
     }
@@ -244,6 +258,7 @@ function start() {
       byId('region').textContent = current
     }
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
+    book.animate(time, pos)
     flutter(time)
     rotateMill(time)
     breeze.value = time

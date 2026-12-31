@@ -1,3 +1,5 @@
+import { relief, inPass, tunnel } from './ridges.ts'
+import { addOutcrops, spaceFor, thinCherries } from './groves.ts'
 import { landmarkScale, sizeBag } from './scale.ts'
 
 // One world unit is one logical tile. Z increases toward the bottom of the map.
@@ -18,7 +20,7 @@ export const sites = [
   { x: 83, z: -63, name: '风车原野' },
   { x: -84, z: 5, name: '潮汐湾' },
   { ...spawn, name: '溪畔小径' },
-  { x: 85, z: 4, name: '星海研究所' },
+  { x: 85, z: 4, name: '烬火荒原' },
 ]
 export function zone(x: number, z: number) {
   const longitude = x + 5 * sin(z * 0.136)
@@ -155,7 +157,7 @@ export function height(x: number, z: number) {
     }
   }
   const foundation = smooth(4.6, 3.1, max(abs(x - house.x) * 0.77, abs(z - house.z)))
-  return y * (1 - foundation) + 0.19 * foundation
+  return y * (1 - foundation) + 0.19 * foundation + max(0, relief(x, z))
 }
 export function floor(x: number, z: number) {
   if (inBridge(x, z)) {
@@ -183,7 +185,7 @@ export function southTrail(z: number) {
 export function northTrail(x: number) {
   return -11.7 + 1.52 * cos(0.4 * x)
 }
-export function trail(x: number, z: number) {
+function originalTrail(x: number, z: number) {
   const crossroads = abs(z - westTrail(x)) - 0.07
   const climb = max(abs(x - stairsX), z - 1.3, -12.6 - z)
   const downhill = max(abs(x - southTrail(z)) + 0.18, 0.8 - z)
@@ -211,7 +213,13 @@ export function trail(x: number, z: number) {
   const paths = min(lanes, max(way, abs(x) - 94), local)
   return min(paths - 1.07, plaza(x, z) - 4.7)
 }
+export function trail(x: number, z: number) {
+  const pass = max(abs(x - tunnel.x) - 1.35, abs(z - tunnel.z) - 12)
+  return min(pass, max(originalTrail(x, z), relief(x, z) + 0.48))
+}
 export function region(x: number, z: number) {
+  if (inPass(x, z)) return '穿云隧道'
+
   if (inBridge(x, z) && z < 0) return z < -100 ? '星泉桥' : z < -50 ? '云门桥' : '双松桥'
   if (abs(x) > 27 || z < -24 || z > 20) {
     if (coast(x, z) < 4.2) return '白沙海岸'
@@ -242,6 +250,9 @@ export interface Rock extends Point {
   rz: number
   h: number
   spire?: boolean
+  tier?: number
+  passable?: boolean
+  outcrop?: boolean
 }
 export const trees: Tree[] = []
 export const stones: Rock[] = []
@@ -359,7 +370,7 @@ function districtProps() {
         z = v + 1.67 * (r() - 0.5)
       if (!outside(x, z) || coast(x, z) < 2.2 || lake(x, z) < 1.25 || bank(x, z) < 1.25 || plaza(x, z) < 7)
         continue
-      const t = trail(x, z),
+      const t = originalTrail(x, z),
         i = zone(x, z)
       if (t < 0.98) continue
       const density = 0.42 + 0.18 * sin(0.19 * x + 0.21 * z) + 0.17 * cos(0.31 * x - z * 0.17)
@@ -409,6 +420,105 @@ function sizeLandscape() {
     stone.rx *= factor
     stone.rz *= factor
     stone.h *= factor
+    stone.tier = factor
+    stone.passable = !stone.spire && (factor === 0.25 || stone.rx < 0.26)
   }
 }
 sizeLandscape()
+
+function groveDetails() {
+  const r = seed(611)
+  const sample = () => ({ x: 44 * r() - 22, z: 34 * r() - 17 })
+  const open = ({ x, z }: Point, radius: number) =>
+    bank(x, z) > radius + 0.6 &&
+    trail(x, z) > radius + 0.35 &&
+    abs(z - lip) > radius + 1.4 &&
+    hypot(x - house.x, z - house.z) > radius + 4 &&
+    hypot(x - spawn.x, z - spawn.z) > radius + 3 &&
+    fences.every((f) => hypot(x - f.x, z - f.z) > radius + f.length / 2)
+  addOutcrops(trees, stones, 7, r, sample, open)
+  // One prominent boulder beside the southern fork, next to the low stones.
+  stones.push({ x: 11.91, z: 5.71, rx: 1.4, rz: 1.12, h: 1.33, outcrop: true })
+}
+groveDetails()
+
+// Adjust a seeded landscape rather than rerolling every district when a
+// mountain or a size class changes. Keep old counts for unaffected sizes.
+function districtDetails() {
+  const rand = seed(4206)
+  function clear(p: Point, r: number) {
+    const { x, z } = p
+    return (
+      coast(x, z) > r + 1.2 &&
+      lake(x, z) > r + 0.6 &&
+      bank(x, z) > r + 0.8 &&
+      plaza(x, z) > r + 5.1 &&
+      trail(x, z) > r + 0.17 &&
+      relief(x, z) < -r - 0.5 &&
+      !inPass(x, z) &&
+      abs(z - lip) > 1.65 &&
+      (abs(x) > 27 || z < -25 || z > 21) &&
+      spaceFor(p, r, trees, stones)
+    )
+  }
+  function spot(district: number, r: number, near = sites[district]) {
+    for (let j = 0; j < 1800; j++) {
+      const range = j < 30 ? 11 : 43
+      const p = { x: near.x + (rand() - 0.5) * 2 * range, z: near.z + (rand() - 0.5) * 1.6 * range }
+      if (zone(p.x, p.z) === district && clear(p, r)) return p
+    }
+    throw new Error('No free ground in ' + sites[district].name)
+  }
+  // Reserve both entrances before placing the new outcrops.
+  for (const item of [...trees, ...stones]) {
+    const { x, z } = item
+    const d = zone(x, z),
+      tree = 'variety' in item
+    const r = tree ? 1.35 * item.size : item.rx
+    const moveCherry = tree && d === 8 && item.variety === 4
+    if (moveCherry || relief(x, z) > -r - 0.5 || inPass(x, z))
+      Object.assign(item, spot(moveCherry ? 3 : d, r))
+    if (tree && zone(item.x, item.z) === 8) item.variety = 11
+  }
+  const young = thinCherries(trees)
+  for (let i = 0; i < young; i++) trees.push({ ...spot(3, 0.62), size: i % 2 ? 0.25 : 0.375, variety: 4 })
+  for (let i = 0; i < 20; i++)
+    trees.push({ ...spot(5, 0.6), size: i % 4 === 0 ? 0.375 : 0.25, variety: 10 })
+
+  // A few landmarks at the rim of the scorched observatory clearing.
+  for (const [x, z, size] of [
+    [78, 1, 0.75],
+    [91, 1, 0.625],
+    [75, 8, 0.5],
+    [94, 9, 0.75],
+    [80, 10, 0.375],
+  ]) {
+    if (spaceFor({ x, z }, 0.78, trees, stones)) trees.push({ x, z, size, variety: 11 })
+  }
+  for (const [x, z, rx] of [
+    [78, -2, 1.24],
+    [92, -1, 1.55],
+    [79, 8, 1.16],
+    [94, 7, 0.94],
+  ]) {
+    if (spaceFor({ x, z }, rx, trees, stones)) stones.push({ x, z, rx, rz: rx * 0.79, h: rx * 1.44 })
+  }
+  const sandstone = stones.filter((t) => t.spire && zone(t.x, t.z) === 2)
+  for (const tier of [0.25, 0.375]) {
+    const group = sandstone.filter((t) => t.tier === tier)
+    const extra = tier === 0.25 ? group.length : Math.round(group.length / 2)
+    for (let i = 0; i < extra; i++) {
+      const source = group[i]
+      stones.push({ ...source, ...spot(2, source.rx) })
+    }
+  }
+  addOutcrops(
+    trees,
+    stones,
+    52,
+    rand,
+    () => ({ x: 228 * rand() - 114, z: 178 * rand() - 152 }),
+    (p, r) => clear(p, r),
+  )
+}
+districtDetails()

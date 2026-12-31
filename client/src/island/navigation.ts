@@ -1,3 +1,4 @@
+import { relief } from './ridges.ts'
 import { heroScale, landmarkScale } from './scale.ts'
 import {
   bank,
@@ -65,6 +66,7 @@ export class Navigation {
         abs(z - midZ) >= limits.z ||
         coast(x, z) < 0.32 ||
         lake(x, z) < 0.35 ||
+        relief(x, z) > -0.36 ||
         cliff ||
         side ||
         rail ||
@@ -77,7 +79,8 @@ export class Navigation {
     for (const f of fences) ellipse(f.x, f.z, f.length / 2 + 0.27 * heroScale, 0.38 * landmarkScale, true)
     for (const p of trees)
       ellipse(p.x, p.z, 0.41 * p.size + 0.34 * heroScale, 0.41 * p.size + 0.34 * heroScale)
-    for (const p of stones) ellipse(p.x, p.z, p.rx + 0.24 * heroScale, p.rz + 0.24 * heroScale)
+    for (const p of stones)
+      if (!p.passable) ellipse(p.x, p.z, p.rx + 0.24 * heroScale, p.rz + 0.24 * heroScale)
   }
   valid(x: number, z: number) {
     return abs(x) <= limits.x && abs(z - midZ) <= limits.z && !this.blocked[index(x, z)]

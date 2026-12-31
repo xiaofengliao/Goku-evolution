@@ -17,6 +17,16 @@
         <img src="/goku.png" alt="悟空" />
         <div><span>龟 仙 岛</span><strong id="region">溪畔小径</strong></div>
       </div>
+      <button id="openBook" aria-haspopup="dialog" title="怪物图鉴 (B)">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <ellipse cx="5" cy="10" rx="2.3" ry="3.2" transform="rotate(-24 5 10)" />
+          <ellipse cx="10" cy="6" rx="2.2" ry="3.2" />
+          <ellipse cx="16" cy="7" rx="2.2" ry="3.2" transform="rotate(20 16 7)" />
+          <ellipse cx="20" cy="12" rx="2" ry="2.9" transform="rotate(30 20 12)" />
+          <path d="M6 16 Q12 5 18 17 Q20 23 13 20 Q3 22 6 16" />
+        </svg>
+        怪物图鉴
+      </button>
       <button id="chart" aria-label="点击小地图前往目的地" title="点击小地图前往目的地">
         <canvas id="map" width="320" height="320"></canvas>
       </button>
@@ -73,6 +83,20 @@
           <button id="inspect">看景直达</button><button id="depart">步行前往</button>
         </div>
       </footer>
+    </dialog>
+    <dialog id="bestiary" aria-labelledby="beastName">
+      <div class="guide">
+        <div id="beastIndex"></div>
+        <h2 id="beastName"></h2>
+        <button id="bookExit" aria-label="关闭图鉴" autofocus>×</button>
+        <div class="study">
+          <canvas id="portrait"></canvas>
+          <button id="bookLeft" aria-label="上一只">‹</button>
+          <button id="bookRight" aria-label="下一只">›</button>
+        </div>
+        <div class="turn">拖动旋转　·　左右切换</div>
+        <p id="beastText"></p>
+      </div>
     </dialog>
     <div id="loading">正在绘制龟仙岛…</div>
     <script type="module" src="/src/island/main.ts"></script>

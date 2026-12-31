@@ -1,3 +1,5 @@
+import { glacier, snag, lavaRock, tunnelArch } from './formations'
+import { relief } from './ridges'
 import * as T from 'three'
 import { landmarkScale, sizeBag } from './scale'
 import { Batch, C, tau, type XYZ } from './batch'
@@ -405,7 +407,7 @@ function mushrooms(grove: Grove, mat: T.Material) {
   cluster(4.95, -2.72)
   cluster(-6.16, 3.18)
   for (const t of trees) {
-    if (t.variety === 7 || t.variety === 8 || t.variety === 9 || r() > 0.34) continue
+    if (t.variety === 7 || t.variety === 8 || t.variety === 9 || t.variety === 11 || r() > 0.34) continue
     const a = tau * r(),
       radius = 0.68 + t.size * 0.62
     cluster(t.x + radius * sin(a), t.z + radius * cos(a))
@@ -433,20 +435,28 @@ export function woodland(scene: T.Scene) {
       )
   }
   const rocks = [boulder(2), boulder(47), boulder(95, 48, 24)]
+  tunnelArch(scene, rocks)
+  const burnt = [snag(1), snag(2), snag(3)]
+  const lava = lavaRock()
+  const coal = boulder(1, 9, 5)
+  const tint = coal.getAttribute('color')
+  for (let i = 0; i < tint.count; i++) {
+    const c = tint.getX(i)
+    tint.setXYZ(i, c * 0.66, c * 0.39, c * 0.52)
+  }
   const conifers = Array.from({ length: 11 }, (_, i) => tree(i))
-  for (const p of trees) {
-    const g = conifers[p.z < -8 && p.variety < 6 && p.variety !== 4 && p.variety % 2 ? 6 : p.variety]
+  for (const [index, p] of trees.entries()) {
+    const g =
+      p.variety === 11
+        ? burnt[index % 3]
+        : conifers[p.z < -8 && p.variety < 6 && p.variety !== 4 && p.variety % 2 ? 6 : p.variety]
     grove.add(g, mat, p.x, p.z, p.size, p.size, p.size, tau * rand())
   }
-  // Banded sandstone stacks and glacier-polished granite share collision
-  // radii with the normal rocks but have distinct silhouettes.
-  function spire(snow: boolean) {
+  function sandstone() {
     const b = new Batch()
-    const colors = snow
-      ? ['#51556a', '#686e85', '#9299a3', '#a8b0be', '#cfdfef', '#f5fbff']
-      : ['#993f2d', '#c8522b', '#e5743d', '#f7af62', '#c95a2b', '#fdc371']
+    const colors = ['#993f2d', '#c8522b', '#e5743d', '#f7af62', '#c95a2b', '#fdc371']
     for (let i = 0; i < 10; i++) {
-      const radius = snow ? 1.22 - 0.085 * i : 0.88 + 0.13 * sin(i * 1.71)
+      const radius = 0.88 + 0.13 * sin(i * 1.71)
       b.rod(
         [0, i * 0.105 - 0.048, 0],
         [0, i * 0.105 + 0.071, 0],
@@ -458,10 +468,15 @@ export function woodland(scene: T.Scene) {
     }
     return b.finish()
   }
-  const peaks = [spire(true), spire(false)]
+  const ice = [glacier(1), glacier(2), glacier(3)],
+    stack = sandstone()
   for (const [i, p] of stones.entries()) {
     if (p.spire) {
-      grove.add(peaks[zone(p.x, p.z) === 0 ? 0 : 1], mat, p.x, p.z, p.rx, p.h, p.rz, i)
+      grove.add(zone(p.x, p.z) === 0 ? ice[i % 3] : stack, mat, p.x, p.z, p.rx, p.h, p.rz, i)
+      continue
+    }
+    if (zone(p.x, p.z) === 8) {
+      grove.add(lava, mat, p.x, p.z, p.rx, p.h, p.rz, i)
       continue
     }
     grove.add(
@@ -568,6 +583,14 @@ export function woodland(scene: T.Scene) {
     const d = trail(x, z),
       biome = zone(x, z)
     if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
+    if (relief(x, z) > 0) continue
+    if (biome === 8) {
+      if (i % 4 === 0) {
+        const s = 0.084 + 0.19 * pebbleSize()
+        grove.add(coal, understory, x, z, s, 0.63 * s, 0.69 * s, z, height(x, z), 16)
+      }
+      continue
+    }
     if (abs(d) < 0.27 || biome === 0 || biome === 2) {
       if (i % 5 === 0) {
         const k = pebbleSize()
