@@ -81,6 +81,13 @@ export class Gait {
   private stopping = 0
   private speed = 0
   private settling: Foot[] = []
+  private stopOffsets: number[] = []
+  private balance = 0
+  private plantedFront = false
+  private initialShift: Point = { x: 0, z: 0 }
+  // World-space offset so turning on the next step doesn't swing the hips
+  // around the (already stationary) map position.
+  weightShift: Point = { x: 0, z: 0 }
   // Signed longitudinal stride, positive with right leg forward.
   stride = 0
   // Additional knee flexion in radians while taking weight.
@@ -97,6 +104,10 @@ export class Gait {
       const air = this.feet.map((f) => f.y - floor(f.x, f.z))
       // A tap can resume just as the leading boot finishes landing.
       this.support = abs(air[0] - air[1]) < 0.001 ? 1 - this.support : air[0] < air[1] ? 0 : 1
+    } else if (hypot(this.weightShift.x, this.weightShift.z) > 0.025) {
+      // Move off a staggered stance with the rear leg.
+      const [left, right] = this.feet
+      this.support = (right.x - left.x) * sin(heading) + (right.z - left.z) * cos(heading) < 0 ? 1 : 0
     } else {
       // Lead with the foot closest to the requested direction.
       const dot = (this.feet[1].x - p.x) * sin(heading) + (this.feet[1].z - p.z) * cos(heading)
@@ -121,11 +132,11 @@ export class Gait {
     this.run = smooth(3, 6.5, this.speed)
     // A burst of taps should finish the landing in progress. Restarting it
     // on every press would leave the same boot pinned indefinitely.
-    const finishing = this.stopping > 0 && this.stopping < landTime
+    const heading = moving ? atan2(-dx, -dz) : this.heading
+    const turning = abs(angle(this.heading, heading)) > 1.5
+    const finishing = this.stopping > 0 && this.stopping < landTime && !turning
     if (moving && !finishing) {
-      const heading = atan2(-dx, -dz)
-      if (!this.wasMoving || abs(angle(this.heading, heading)) > 1.5)
-        this.start({ x: p.x - dx, z: p.z - dz }, heading, d + remaining)
+      if (!this.wasMoving || turning) this.start({ x: p.x - dx, z: p.z - dz }, heading, d + remaining)
       this.heading = heading
       this.yaw += angle(this.yaw, heading) * (1 - Math.exp(-29 * dt))
       // During a sharp pivot let the planted boot turn on its ball before
@@ -142,8 +153,8 @@ export class Gait {
       }
       this.move(p, d, remaining, 1 - Math.exp(-54 * dt))
     } else if (this.wasMoving || this.stopping > 0) {
-      if (this.wasMoving) this.settling = this.feet.slice()
-      if (moving) this.heading = atan2(-dx, -dz)
+      if (this.wasMoving) this.beginStop(p)
+      this.heading = heading
       this.yaw += angle(this.yaw, this.heading) * (1 - Math.exp(-29 * dt))
       this.settle(p, dt)
       this.stride *= 1 - blend
@@ -153,10 +164,19 @@ export class Gait {
     this.wasMoving = moving && !finishing
   }
   private move(p: Point, d: number, remaining: number, blend: number) {
+    const shift = this.weightShift
+    const offset = hypot(shift.x, shift.z)
+    if (offset > 0) {
+      const fraction = max(0, 1 - (0.75 * d) / offset)
+      shift.x *= fraction
+      shift.z *= fraction
+    }
     this.travel += d
     const next = stepLength(this.speed)
     const lead = min(0.405 + 0.055 * smooth(4, 6.5, this.speed), next * 0.5)
-    const width = 0.186 - 0.043 * this.run
+    // On a known route widen the last landing to an idle stance so neither
+    // boot has to take another sideways step at the destination.
+    const width = (after: number) => 0.273 - (0.087 + 0.043 * this.run) * smooth(0.45, 0.85, after)
     // One support boot stays planted until the other lands, even while braking.
     const foot = this.planted[this.support]
     this.length = min(this.length, this.travel + supportTravel(foot, 2 * this.support - 1, p, this.heading))
@@ -167,17 +187,25 @@ export class Gait {
       this.travel -= this.length
       this.planted[this.support] = rolled
       this.support = 1 - this.support
-      this.length = next
-      const ahead = min(remaining * 0.5, lead - this.travel)
-      this.touchdown = this.planted[this.support] = landing(p, this.yaw, 2 * this.support - 1, ahead, width)
+      // Finish a short route at the destination instead of planting halfway
+      // there and making a second correction after the map position stops.
+      this.length = min(next, max(0.32, remaining + this.travel))
+      const ahead = min(remaining, lead - this.travel)
+      this.touchdown = this.planted[this.support] = landing(
+        p,
+        this.yaw,
+        2 * this.support - 1,
+        ahead,
+        width(remaining),
+      )
       this.feet[this.support] = this.touchdown
     }
     const phase = this.travel / this.length
     const sign = this.support * 2 - 1
     const left = this.length - this.travel
-    const reach = min(remaining, left + clamp((remaining - left) * 0.5, 0, lead))
+    const reach = min(remaining, left + lead)
     const other = 1 - this.support
-    const target = landing(p, this.yaw, -sign, reach, width)
+    const target = landing(p, this.yaw, -sign, reach, width(remaining - left))
     const lift = (0.096 + min(0.106 * this.run, 0.06)) * clamp(this.length / 0.37, 0.54, 1)
     const roll = (0.22 + min(0.51 * this.run, 0.23)) * clamp(this.length / 0.37, 0.42, 1)
     this.feet[other] = swing(this.planted[other], target, phase, lift, roll)
@@ -187,15 +215,42 @@ export class Gait {
     const load = sin(PI * min(1, phase / 0.46)) ** 2
     this.compression = 0.17 * load + 0.22 * this.run ** 2
   }
+  private beginStop(p: Point) {
+    this.settling = this.feet.slice()
+    this.initialShift = { ...this.weightShift }
+    const ahead = (foot: Foot) => (p.x - foot.x) * sin(this.heading) + (p.z - foot.z) * cos(this.heading)
+    const support = ahead(this.feet[this.support])
+    const free = ahead(this.feet[1 - this.support])
+    // Either boot can be leading at key-up. Hold an existing front contact,
+    // or let the airborne foot finish in front before lifting the back one.
+    const planted = this.feet[this.support]
+    const side = (planted.x - p.x) * cos(this.heading) - (planted.z - p.z) * sin(this.heading)
+    const aligned =
+      abs(side - (this.support * 2 - 1) * 0.2) < 0.125 &&
+      abs(angle(planted.yaw, this.heading)) < 0.48 &&
+      abs(planted.pitch) < 0.01
+    this.plantedFront = aligned && support >= -0.14 && support >= free - 0.001
+    // Keep a small stagger. Even a foot that has to turn into alignment
+    // must not step backwards along the direction of travel.
+    const lead = max(0, support, free)
+    this.stopOffsets = this.feet.map((foot) => max(ahead(foot), lead * 0.3))
+    this.balance = min(0.33, (this.stopOffsets[0] + this.stopOffsets[1]) * 0.5)
+  }
   private settle(p: Point, dt: number) {
-    // Finish the interrupted step, then bring in the trailing boot. Never
-    // continue moving the player's map position after release.
     this.stopping += dt
+    const transfer = this.plantedFront ? this.stopping : this.stopping - landTime
+    const t = smooth(0, recoverTime, transfer)
+    this.weightShift.x = this.initialShift.x * (1 - t) - this.balance * sin(this.heading) * t
+    this.weightShift.z = this.initialShift.z * (1 - t) - this.balance * cos(this.heading) * t
     for (let i = 0; i < 2; i++) {
-      const from = this.settling[i],
-        to = this.rest(p, i)
-      const distance = hypot(to.x - from.x, to.z - from.z)
+      const from = this.settling[i]
       const support = i === this.support
+      if (support && this.plantedFront) {
+        this.feet[i] = from
+        continue
+      }
+      const to = landing(p, this.heading, i * 2 - 1, this.stopOffsets[i], 0.273)
+      const distance = hypot(to.x - from.x, to.z - from.z)
       const t = clamp(support ? (this.stopping - landTime) / recoverTime : this.stopping / landTime, 0, 1)
       const lift = min(0.105, 0.25 * Math.sqrt(distance) + 0.026 * abs(angle(from.yaw, to.yaw)))
       // Don't lift an already airborne foot twice when braking mid-stride.

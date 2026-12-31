@@ -183,6 +183,75 @@ test('island footwork', async (t) => {
       },
     )
 
+    await t.test('key release leaves the leading boot ahead and brings the rear boot forward', () => {
+      const avatar: Walker = new Avatar()
+      const ankles = ['L', 'R'].map((side) => avatar.root.getObjectByName('Foot_' + side)!)
+      const positions = () =>
+        ankles.map((ankle) => new Vector3().setFromMatrixPosition(ankle.matrixWorld).x)
+      for (const fast of [false, true]) {
+        let planted = 0,
+          airborne = 0
+        // Sample a whole stride, including both sides of each weight transfer.
+        for (let release = 48; release <= 120; release += 4) {
+          const p = { x: 6.54, z: -2.6 },
+            pace = new Pace()
+          const read = bootReader(avatar, floor(p.x, p.z))
+          avatar.reset()
+          avatar.update(p, 0, 0, 0, 0)
+          for (let i = 1; i <= release; i++) {
+            const d = pace.distance(p, 1, 0, fast, Infinity, dt)
+            p.x += d
+            avatar.update(p, d, 0, dt, i * dt)
+          }
+          avatar.root.updateMatrixWorld(true)
+          const start = positions(),
+            front = start[0] > start[1] ? 0 : 1,
+            rear = 1 - front
+          if (start[front] < p.x + 0.15) continue
+          const contact = read()[front]
+          const anchored = Math.abs(contact.toe.y - floor(p.x, p.z)) < 0.001
+          if (anchored) planted++
+          else airborne++
+          const stop = avatar.root.position.clone()
+          for (let j = 1; j <= 36; j++) {
+            avatar.update(p, 0, 0, dt, (release + j) * dt)
+            avatar.root.updateMatrixWorld(true)
+            const boots = read()
+            assert.ok(boots.some((boot) => Math.abs(boot.clearance) < 0.01))
+            assert.ok(positions()[front] >= start[front] - 0.001, 'front ankle retreated')
+            if (anchored) assert.ok(boots[front].toe.distanceTo(contact.toe) < 0.001)
+            assert.equal(avatar.root.position.distanceTo(stop), 0)
+          }
+          const end = positions()
+          assert.ok(end[rear] > start[rear] + 0.2 && end[rear] <= end[front])
+          assert.ok(read().every((boot) => Math.abs(boot.clearance) < 0.01))
+        }
+        assert.ok(planted && airborne, 'cover both planted and airborne leading feet')
+      }
+    })
+
+    await t.test('arm swing stays compact at a walk and opens up at speed', () => {
+      const avatar: Walker = new Avatar()
+      const arm = avatar.root.getObjectByName('UpperArm_R')!
+      for (const fast of [false, true]) {
+        const p = { x: 6.54, z: -2.6 },
+          pace = new Pace()
+        avatar.reset()
+        const angles: number[] = []
+        for (let i = 1; i <= 125; i++) {
+          const d = pace.distance(p, 1, 0, fast, Infinity, dt)
+          p.x += d
+          avatar.update(p, d, 0, dt, i * dt)
+          if (i > 45) angles.push(arm.rotation.x)
+        }
+        const span = ((Math.max(...angles) - Math.min(...angles)) * 180) / Math.PI
+        assert.ok(
+          fast ? span > 48 && span < 63 : span > 30 && span < 42,
+          'upper arm arc in degrees: ' + span,
+        )
+      }
+    })
+
     await t.test('turning during a fast step keeps the planted leg within reach', () => {
       const avatar: Walker = new Avatar()
       for (const angle of [-Math.PI / 3, Math.PI / 4, Math.PI / 2]) {

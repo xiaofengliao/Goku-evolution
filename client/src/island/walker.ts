@@ -33,9 +33,11 @@ export class Walker {
       breath = sin(time * 3.1)
     this.root.position.set(p.x, floor(p.x, p.z), p.z)
     this.root.rotation.y = yaw
-    this.hips.position.x = gait.sway
+    const shift = gait.weightShift
+    this.hips.position.x = gait.sway + shift.x * cos(yaw) - shift.z * sin(yaw)
+    this.hips.position.z = shift.x * sin(yaw) + shift.z * cos(yaw)
     this.hips.rotation.y = 0.12 * stride
-    this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.29 * stride, 0.021 * stride)
+    this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.24 * stride, 0.021 * stride)
     this.head.rotation.x = 0.21 + (0.065 + 0.15 * run) * f + 0.017 * sin(time * 2.3)
     this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43) + 0.12 * stride
     this.placeLegs(p)
@@ -43,11 +45,11 @@ export class Walker {
       const side = i ? 1 : -1,
         step = stride * side
       arm.rotation.set(
-        -step * (0.49 + 0.37 * run) - (0.1 + 0.19 * run) * f,
+        -step * (0.28 + 0.22 * run) - (0.08 + 0.16 * run) * f,
         0,
         side * (0.17 + 0.052 * f + 0.023 * breath),
       )
-      elbow.rotation.x = 0.105 + f * (0.5 + 0.61 * run) - 0.16 * step
+      elbow.rotation.x = 0.105 + f * (0.32 + 0.55 * run) - 0.08 * step
       belt.rotation.set(
         0.08 * sin(time * 1.9 + i) + f * max(0.17, thigh.rotation.x),
         0,
@@ -74,8 +76,8 @@ export class Walker {
     // Transform the ankle targets into the hip frame before choosing pelvis height.
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
       const boot = feet[i]
-      const x = boot.x - p.x - hip.x * cos(yaw),
-        z = boot.z - p.z + hip.x * sin(yaw)
+      const x = boot.x - p.x - hip.x * cos(yaw) - hip.z * sin(yaw),
+        z = boot.z - p.z + hip.x * sin(yaw) - hip.z * cos(yaw)
       const lateral = x * cos(twist) - z * sin(twist) - thigh.position.x
       const along = z * cos(twist) + x * sin(twist)
       // Keep the toe clear of the ground while the heel is raised.
@@ -83,7 +85,7 @@ export class Walker {
       const upper = -knee.position.y,
         lower = -foot.position.y
       const reachSquared = upper ** 2 + lower ** 2 + 2 * upper * lower * cosKnee
-      const height = sqrt(max(0.52, reachSquared - lateral * lateral - along * along))
+      const height = sqrt(max(0.49, reachSquared - lateral * lateral - along * along))
       pelvis = min(pelvis, y + height - thigh.position.y)
       this.targets[i].set(lateral, y - thigh.position.y, along)
     }
