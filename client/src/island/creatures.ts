@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Monster } from './encounters'
 import { Batch, solid, tau, type XYZ } from './batch'
 
 export const species = [
@@ -18,7 +19,7 @@ export const species = [
     name: '铁拳犀',
     role: '守卫',
     height: 2.5,
-    text: '一对重甲拳套能封住狭窄的山口。正面是厚甲，转身时会露出背后的空隙。',
+    text: '巡逻时封住山口和桥面。它离开主路时会短暂放行，可以等它走开，也可以正面交战。',
   },
   {
     name: '巡光蝠',
@@ -131,8 +132,8 @@ function collector(root: T.Group) {
     b.ball('#168b79', s * 0.52, 0.34, 0, 0.4, 0.31, 0.45)
     for (let i = 0; i < 3; i++)
       b.ball(jade, s * (0.37 + i * 0.18), 0.105, 0.43 - 0.065 * i, 0.124, 0.092, 0.23)
+    b.part(root, 'Foot' + s)
   }
-  b.part(root, 'Feet')
   // Purse with a gathered fabric neck, metal frame and a kissing clasp.
   b.ball(plum, 0, 1.07, -0.58, 0.92, 0.91, 0.65)
   for (const s of sides) {
@@ -266,8 +267,8 @@ function guard(root: T.Group) {
     b.rod([s * 0.455, 0.25, 0.04], [s * 0.455, 0.344, 0.04], 0.283, 0.276, gold, 20)
     for (let i = 0; i < 3; i++)
       b.ball(ivory, s * (0.276 + i * 0.185), 0.129, 0.357 - 0.11 * Math.abs(i - 1), 0.101, 0.082, 0.161)
+    b.part(root, 'Foot' + s)
   }
-  b.part(root, 'Feet')
   b.ball(hide, 0, 1.112, -0.025, 0.89, 0.796, 0.539)
   b.ball(iron, 0, 0.949, 0.098, 0.78, 0.556, 0.47)
   for (let i = 0; i < 3; i++)
@@ -479,12 +480,15 @@ function boar(root: T.Group) {
   const b = new Clay(),
     coat = '#a64b30',
     fur = '#68303a'
-  b.ball(coat, 0, 0.63, -0.22, 0.68, 0.55, 0.86)
   for (const s of sides) {
     for (const z of [-0.64, 0.31]) {
       b.ball(fur, s * 0.39, 0.275, z, 0.195, 0.25, 0.186)
       b.ball(ink, s * 0.39, 0.108, z + 0.064, 0.207, 0.112, 0.23)
+      b.part(root, (z > 0 ? 'Foot' : 'Hind') + s)
     }
+  }
+  b.ball(coat, 0, 0.63, -0.22, 0.68, 0.55, 0.86)
+  for (const s of sides) {
     for (let i = 0; i < 3; i++)
       b.ball('#ffac58', s * 0.61, 0.79, -0.59 + i * 0.24, 0.059, 0.215, 0.069, 0, 0.42)
   }
@@ -568,12 +572,13 @@ function armadillo(root: T.Group) {
   const b = new Clay(),
     shell = '#585073',
     hide = '#449394'
-  b.ball(hide, 0, 0.53, -0.07, 0.66, 0.396, 0.84)
   for (const s of sides)
     for (const z of [-0.51, 0.36]) {
       b.ball('#245563', s * 0.499, 0.236, z, 0.2, 0.22, 0.218)
       for (let i = 0; i < 3; i++) b.ball(ivory, s * (0.368 + 0.126 * i), 0.11, z + 0.182, 0.073, 0.062, 0.125)
+      b.part(root, (z > 0 ? 'Foot' : 'Hind') + s)
     }
+  b.ball(hide, 0, 0.53, -0.07, 0.66, 0.396, 0.84)
   for (let j = -2; j <= 2; j++) {
     const width = 0.83 - 0.063 * j * j
     b.ball(shell, 0, 0.652, j * 0.289 - 0.2, width, width, 0.29)
@@ -614,10 +619,27 @@ export function creature(index: number) {
   const wings = sides.map((s) => rig.getObjectByName('Wing' + s))
   const fists = sides.map((s) => rig.getObjectByName('Fist' + s))
   const rest = rig.position.y
-  function animate(t: number) {
+  const feet = sides.flatMap((s) =>
+    ['Foot', 'Hind'].map((key, i) => ({ joint: rig.getObjectByName(key + s), side: i ? -s : s })),
+  )
+  function animate(t: number, m?: Monster, fighting = false) {
+    const sleep = m?.activity === 'sleep'
+    const hop = index === 0 || index === 5
+    const phase = (m?.walked ?? 0) * (hop ? Math.PI / 1.42 : 5.6)
+    const motion = m?.moving ? 1 : 0
+    const lift = motion * Math.abs(Math.sin(phase))
+    const kick = fighting ? Math.pow(Math.max(0, Math.cos(4 * Math.PI * t)), 5) : 0
+    for (const { joint, side } of feet)
+      if (joint) {
+        joint.position.z = motion * side * Math.cos(phase) * 0.19
+        joint.position.y = motion * Math.max(0, side * Math.sin(phase)) * 0.14
+      }
+    rig.rotation.x = (sleep ? 0.1 : 0) - kick * 0.13
+    rig.rotation.z = motion * 0.048 * Math.sin(phase)
+    rig.position.y = rest + (hop ? 0.37 : 0.045) * lift
     const breath = Math.sin(t * 2.7)
     head.rotation.y = 0.115 * Math.sin(1.87 * t)
-    head.rotation.x = -0.13 + 0.047 * breath
+    head.rotation.x = (sleep ? 0.4 : -0.13) + 0.047 * breath
     if (tail) tail.rotation.z = 0.16 * Math.sin(t * 3)
     if (drill) {
       drill.rotation.z = t * 3.3
@@ -626,11 +648,12 @@ export function creature(index: number) {
     for (const [i, s] of sides.entries()) {
       const wing = wings[i],
         fist = fists[i]
-      if (wing) wing.rotation.z = s * 0.39 * Math.sin(t * 6.7)
-      if (fist) fist.rotation.x = -0.18 + 0.15 * Math.sin(t * 2.1 + i * 2)
+      if (wing) wing.rotation.z = sleep ? s * 0.48 : s * 0.39 * Math.sin(t * 6.7)
+      if (fist)
+        fist.rotation.x = motion * s * Math.cos(phase) * 0.45 - 0.18 + 0.15 * Math.sin(t * 2.1 + i * 2)
     }
-    if (wings[0]) rig.position.y = rest + 0.63 + 0.12 * breath
-    else rig.scale.y = form!.scale.y * (1 + 0.017 * breath)
+    if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
+    rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
   }
   return { root, animate }
 }

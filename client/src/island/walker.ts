@@ -21,9 +21,8 @@ export class Walker {
   )
   private gait: Gait
   private readonly scale: number
-  private mat = (
-    this.root.getObjectByName('Spine_surface') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
-  ).material
+  private mat = (this.root.getObjectByName('Spine_surface') as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>)
+    .material
   constructor(scale = 1) {
     this.scale = scale
     this.root.scale.setScalar(scale)
@@ -32,7 +31,14 @@ export class Walker {
   reset() {
     this.gait = new Gait(this.scale)
   }
-  update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity) {
+  update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity, target?: Point) {
+    if (target) {
+      const face = atan2(p.x - target.x, p.z - target.z)
+      if (this.gait.yaw !== face) {
+        this.reset()
+        this.gait.yaw = face
+      }
+    }
     const gait = this.gait
     // Keep the rig and its IK dimensions in model units, including planted
     // feet. Navigation, terrain, and splash effects use world coordinates.
@@ -61,6 +67,12 @@ export class Walker {
         side * (0.17 + 0.052 * f + 0.023 * breath),
       )
       elbow.rotation.x = 0.105 + f * (0.32 + 0.55 * run) - 0.08 * step
+      if (target) {
+        const thrust = 0.5 + 0.5 * cos(4 * Math.PI * time + 1.2)
+        arm.rotation.set(0.88 + 0.53 * thrust, side * 0.23, side * 0.17)
+        elbow.rotation.x = 1.12 - 0.87 * thrust
+        this.torso.rotation.x = -0.18 + 0.09 * thrust
+      }
       belt.rotation.set(
         0.08 * sin(time * 1.9 + i) + f * max(0.17, thigh.rotation.x),
         0,

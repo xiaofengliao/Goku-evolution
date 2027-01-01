@@ -80,7 +80,15 @@ export class Pace {
     return Math.min(remaining, this.speed * dt)
   }
 
-  advance(pos: Point, dx: number, dz: number, route: Point[], nav: Pick<Navigation, 'valid'>, dt: number) {
+  advance(
+    pos: Point,
+    dx: number,
+    dz: number,
+    route: Point[],
+    nav: Pick<Navigation, 'valid'>,
+    dt: number,
+    permit?: (from: Point, to: Point) => boolean,
+  ) {
     const n = Math.hypot(dx, dz)
     if (n) route.length = 0
     const startX = pos.x,
@@ -98,6 +106,8 @@ export class Pace {
     while (travel > 1e-6) {
       const d = Math.min(maxStep, travel)
       travel -= d
+      const before = permit && { x: pos.x, z: pos.z }
+      let arrived = false
       if (n) {
         const scale = horizontalScale(pos, dx, dz, d)
         const x = pos.x + (dx * d * scale) / n,
@@ -119,13 +129,20 @@ export class Pace {
         const cost = Math.hypot(a, b) / horizontalScale(pos, a, b, d)
         if (cost <= d + 1e-6) {
           Object.assign(pos, next)
-          route.shift()
+          arrived = true
           travel += d - cost
         } else {
           pos.x += (a * d) / cost
           pos.z += (b * d) / cost
         }
       } else break
+      // Test manual and planned substeps alike. Keep the waypoint if a
+      // temporary guard or a warning stops us on the way to it.
+      if (before && !permit!(before, pos)) {
+        Object.assign(pos, before)
+        break
+      }
+      if (arrived) route.shift()
     }
     const movedX = pos.x - startX,
       movedZ = pos.z - startZ

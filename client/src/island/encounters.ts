@@ -1,0 +1,249 @@
+import { bridges, onBridge, type Point } from './map.ts'
+import { screen, wildlife } from './plan.ts'
+import type { Navigation } from './navigation.ts'
+import type { Orb } from './exploration.ts'
+
+export const damagePerSecond = 10
+export const reach = 4
+export const guardRadius = 2.45
+export const trainingSeconds = 15
+export const profiles: Record<
+  number,
+  { alert: number; radius: number; speed: number; hp: number; water: number }
+> = {
+  0: { alert: 0.8, radius: 4, speed: 3.3, hp: 60, water: 6 },
+  2: { alert: 0.72, radius: 8, speed: 2.1, hp: 80, water: 8 },
+  5: { alert: 0.34, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
+  6: { alert: 0.53, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
+  7: { alert: 0.65, radius: 7, speed: 3.6, hp: 25, water: 3 },
+  8: { alert: 0.43, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
+}
+type Activity = 'sleep' | 'chase' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
+export const activities: Record<Activity, string> = {
+  sleep: '熟睡',
+  chase: '抢珠',
+  patrol: '巡逻',
+  guard: '封路',
+  away: '让路',
+  train: '修炼',
+  trained: '已强化',
+  defeated: '已击败',
+}
+type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number }
+type Stop = Point & { pause?: number; breakFromGuard?: boolean }
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// The seal stays on the narrowest part of the crossing. The guard walks along
+// the road, then steps off it, leaving time to get through from either side.
+function post(home: Point) {
+  if (distance(bridges[1], home) < 5) {
+    const at = (along: number, across = 0) => onBridge(bridges[1], along, across)
+    return {
+      gate: at(0),
+      stops: [
+        { ...at(-0.85), pause: 2.8 },
+        { ...at(0.85), pause: 2.8 },
+        at(7),
+        { ...at(7, 4), pause: 4.5, breakFromGuard: true },
+        at(7),
+        at(0.85),
+      ],
+    }
+  }
+  const at = (along: number, across = 0) => ({ x: home.x + across, z: home.z + along })
+  return {
+    gate: at(-4),
+    stops: [
+      { ...at(-4.85), pause: 2.8 },
+      { ...at(-3.15), pause: 2.8 },
+      at(1),
+      { ...at(1, -5), pause: 4.5, breakFromGuard: true },
+      at(1),
+      at(-3.15),
+    ],
+  }
+}
+
+export class Monster implements Point {
+  readonly id: number
+  readonly home: Point
+  readonly profile: (typeof profiles)[number]
+  readonly post?: { gate: Point; stops: Stop[] }
+  x: number
+  z: number
+  yaw: number
+  hp: number
+  maxHp: number
+  seen?: Sighting
+  activity: Activity = 'sleep'
+  target?: Orb
+  carrying?: Orb
+  private wait = 0
+  private route: Stop[] = []
+  private next = 0
+  private chaseLength = 0
+  private trainedFor = 0
+  walked = 0
+  moving = false
+  constructor(index: number) {
+    const { x, z, id } = wildlife[index]
+    this.id = id
+    this.home = { x, z }
+    this.x = x
+    this.z = z
+    this.yaw = index % 2 ? 0.52 : -0.47
+    this.profile = profiles[id]
+    this.hp = this.maxHp = this.profile.hp
+    if (id === 2) this.post = post(this.home)
+  }
+  alerts(p: Point) {
+    return (
+      this.activity === 'sleep' &&
+      Math.hypot((p.x - this.x) / screen.x, (p.z - this.z) / screen.z) <= this.profile.alert
+    )
+  }
+  blocks(from: Point, to: Point) {
+    if (!this.post || this.activity !== 'guard') return false
+    const gate = this.post.gate
+    return distance(to, gate) < guardRadius && distance(from, gate) >= guardRadius
+  }
+  get opening() {
+    return this.activity === 'away' ? this.wait : 0
+  }
+  get untilOpening() {
+    if (this.activity !== 'guard') return 0
+    let seconds = this.wait,
+      from: Point = this
+    for (let i = 0; i < this.route.length; i++) {
+      const point = this.route[(this.next + i) % this.route.length]
+      seconds += distance(from, point) / this.profile.speed
+      if (point.breakFromGuard) break
+      seconds += point.pause ?? 0
+      from = point
+    }
+    return seconds
+  }
+  private patrol(nav: Navigation) {
+    this.activity = 'patrol'
+    this.route = []
+    this.next = 0
+    // Out-and-back spokes keep every leg on navigable ground, even in
+    // cluttered forests. Choose the trail once, never re-plan each frame.
+    const origin = { x: this.x, z: this.z }
+    for (let i = 0; i < 12 && this.route.length < 6; i++) {
+      const a = this.yaw + i * 2.4
+      const p = {
+        x: this.x + this.profile.radius * Math.sin(a),
+        z: this.z + this.profile.radius * Math.cos(a),
+      }
+      if (nav.clear(this, p)) this.route.push({ ...p, pause: 0.8 }, origin)
+    }
+  }
+  private wake(nav: Navigation, balls: Orb[]) {
+    this.wait = 0.65
+    if (this.post) {
+      this.activity = 'guard'
+      let last = this.home
+      for (const stop of this.post.stops) {
+        const path: Stop[] = nav.route(last, stop)
+        Object.assign(path[path.length - 1], stop)
+        this.route.push(...path)
+        last = stop
+      }
+      return
+    }
+    if (this.id === 0) {
+      const target = balls
+        .filter((b) => b.state === 'ground' && distance(this, b) <= screen.x)
+        .sort((a, b) => distance(this, a) - distance(this, b))[0]
+      if (target) {
+        this.activity = 'chase'
+        this.target = target
+        this.route = nav.route(this, target)
+        this.chaseLength = Math.max(0.01, distance(this, target))
+        return
+      }
+    }
+    this.patrol(nav)
+  }
+  private capture(nav: Navigation) {
+    const b = this.target!
+    this.target = undefined
+    if (b.state !== 'ground' || distance(this, b) > 0.1) {
+      this.patrol(nav)
+      return
+    }
+    this.activity = 'train'
+    this.carrying = b
+    b.state = 'carried'
+    this.yaw = 0
+    this.route = []
+  }
+  advance(p: Point, nav: Navigation, balls: Orb[], seconds: number) {
+    this.moving = false
+    if (this.activity === 'defeated') return
+    if (this.activity === 'sleep') {
+      if (!this.alerts(p)) return
+      this.wake(nav, balls)
+    }
+    if (this.target && this.target.state !== 'ground') {
+      this.target = undefined
+      this.patrol(nav)
+    }
+    while (seconds > 0) {
+      if (this.carrying) {
+        this.trainedFor += seconds
+        if (this.activity === 'train' && this.trainedFor >= trainingSeconds) {
+          this.activity = 'trained'
+          this.hp += 40
+          this.maxHp += 40
+        }
+        return
+      }
+      if (!this.route.length) return
+      const rest = Math.min(seconds, this.wait)
+      this.wait -= rest
+      seconds -= rest
+      if (seconds <= 0) return
+      if (this.activity === 'away') this.activity = 'guard'
+      const goal = this.route[this.next]
+      const length = distance(this, goal)
+      const speed =
+        this.profile.speed +
+        (this.target ? 4.5 * (1 - Math.min(1, distance(this, this.target) / this.chaseLength)) : 0)
+      const step = Math.min(length, seconds * speed)
+      if (length > 0) {
+        const dx = goal.x - this.x,
+          dz = goal.z - this.z
+        this.yaw = Math.atan2(dx, dz)
+        this.x += (dx * step) / length
+        this.z += (dz * step) / length
+        this.walked += step
+      }
+      if (step < length) {
+        this.moving = true
+        return
+      }
+      this.x = goal.x
+      this.z = goal.z
+      seconds -= step / speed
+      if (goal.breakFromGuard) this.activity = 'away'
+      this.wait = goal.pause ?? 0
+      if (++this.next === this.route.length) {
+        this.next = 0
+        if (this.target) this.capture(nav)
+      }
+    }
+  }
+  hit(player: Point, seconds: number) {
+    this.moving = false
+    this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
+    this.hp = Math.max(0, this.hp - damagePerSecond * seconds)
+    if (this.hp > 1e-6) return
+    this.activity = 'defeated'
+    this.hp = 0
+    if (this.carrying) this.carrying.state = 'ground'
+    this.carrying = this.target = undefined
+    this.seen = undefined
+  }
+}

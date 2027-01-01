@@ -1,3 +1,5 @@
+import { encounterDisplay } from './encounter-display'
+import type { Monster } from './encounters'
 import { Expedition } from './exploration'
 import { journal } from './journal'
 import { veil } from './fog'
@@ -40,6 +42,8 @@ function start() {
   const glimmer = islandOrbs(scene)
   const mist = veil(scene)
   let run: Expedition | undefined
+  let warning: Monster | undefined, accepted: Monster | undefined
+  const encounters = encounterDisplay(scene, act)
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
   const sun = new T.DirectionalLight(0xffefcb, 2.12)
@@ -112,6 +116,7 @@ function start() {
   function go(target: Point) {
     if (stick.active) return
     taps.clear()
+    warning = accepted = undefined
     route = nav.route(pos, target, run?.known)
     const end = route[route.length - 1]
     if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
@@ -141,6 +146,7 @@ function start() {
   }
   function home() {
     route = []
+    warning = accepted = undefined
     Object.assign(pos, spawn)
     zoom = 1
     releaseInputs()
@@ -155,10 +161,10 @@ function start() {
   function reset(mode: 'title' | 'hunt' | 'roam') {
     home()
     camera.zoom = 1
-    run = mode === 'hunt' ? new Expedition() : undefined
+    run = mode === 'hunt' ? new Expedition(nav) : undefined
     map.setRun(run)
     log.setMode(mode, run)
-    notify(run ? '靠近自动收集　·　神识可预览范围' : '自由漫游　·　打开全岛地图看景')
+    notify(run ? '虚线内会惊醒怪物　·　靠近后可交战' : '自由漫游　·　打开全岛地图看景')
     expires = time + 5
     skipClock = true
   }
@@ -195,6 +201,7 @@ function start() {
       log.open()
       return
     }
+    if (run && e.code === 'KeyF' && !e.repeat) act()
     if (run && e.code === 'KeyQ' && !e.repeat) {
       openMap(true)
       return
@@ -257,12 +264,34 @@ function start() {
     }
   })
   const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || taps.has(a) || taps.has(b))
+  function act() {
+    if (!run || run.outcome) return
+    if (warning && route.length) {
+      accepted = warning
+      warning = undefined
+    } else if (run.fighting) run.fighting = undefined
+    else if (run.engage()) {
+      route = []
+      releaseInputs()
+      pace.stop()
+    }
+  }
+  function permit(from: Point, to: Point) {
+    if (!run) return true
+    if (run.blocker(from, to)) return false
+    if (route.length) {
+      warning = run.monsters.find((m) => m.id <= 2 && m !== accepted && m.alerts(to))
+      if (warning) return false
+    }
+    return true
+  }
   function advance(dt: number, seconds: number) {
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
-    const step = pace.advance(pos, dx, dz, route, nav, dt)
-    run?.advance(pos, seconds)
-    hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
+    if (dx || dz || !route.length) warning = accepted = undefined
+    const step = pace.advance(pos, dx, dz, route, nav, dt, run ? permit : undefined)
+    run?.advance(pos, seconds, dt)
+    hero.update(pos, step.dx, step.dz, dt, time, step.remaining, run?.fighting)
   }
   let skipClock = true
   for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
@@ -319,7 +348,9 @@ function start() {
       byId('region').textContent = current
     }
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
-    book.animate(time, pos, run)
+    if (book.animate(time, pos, run)) renderer.shadowMap.needsUpdate = true
+    camera.updateMatrixWorld()
+    encounters(camera, time, run, warning)
     flutter(time)
     glimmer(time, run)
     mist(run)

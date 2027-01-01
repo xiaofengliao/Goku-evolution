@@ -36,6 +36,9 @@
         </svg>
         <span>神识<small id="water">神水 10/10</small></span>
       </button>
+      <div id="signs" aria-hidden="true"></div>
+      <div id="passage" hidden></div>
+      <button id="interact" hidden><strong></strong><small></small></button>
       <div id="news" role="status"></div>
       <div class="nameplate">
         <img src="/goku.png" alt="悟空" />
@@ -115,7 +118,6 @@
           <div id="yield"></div>
           <div class="choices">
             <button id="cancelSense">取消</button>
-            <button id="refill">测试补给</button>
             <button id="castSense">释放神识</button>
           </div>
         </div>
@@ -141,12 +143,14 @@
     </dialog>
     <dialog id="launch" aria-labelledby="gameTitle">
       <section>
-        <div class="edition"><i></i>龟仙岛 · 探索篇</div>
+        <div class="edition"><i></i>龟仙岛 · 争夺篇</div>
         <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
         <div id="prizes" aria-hidden="true"></div>
         <p>
-          在 <b>20 分钟</b>内找到七颗龙珠。<br />雷达沿途揭开迷雾，靠近龙珠即可收集。<br />消耗
-          <b>10 瓶神水</b>，用神识探查更远的地方。
+          在
+          <b>20 分钟</b
+          >内集齐七颗龙珠，靠近即可收集。<br />进入虚线会惊醒怪物，留意抢珠的宝袋蟾。<br />靠近交战可得神水，每
+          <b>10 瓶</b>可用一次神识。
         </p>
         <div class="entry">
           <button id="begin" class="gold">开始寻珠 <span>›</span></button>

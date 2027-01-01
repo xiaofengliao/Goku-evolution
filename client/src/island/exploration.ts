@@ -1,11 +1,11 @@
 import { crossing, dry } from './map.ts'
 import { relief } from './ridges.ts'
-import { limits, midX, midZ, orbs, spawn, wildlife, type Point } from './plan.ts'
+import type { Navigation } from './navigation.ts'
+import { distance, reach, Monster } from './encounters.ts'
+import { screen, limits, midX, midZ, orbs, spawn, wildlife, type Point } from './plan.ts'
 import { travelHeight } from './pace.ts'
 
-// These are design screens in world units. Pitch, zoom and device orientation
-// must never change what the player can detect.
-export const screen = { x: 24, z: 19 }
+export { screen }
 export const radarRange = 1
 export const senseRange = 2.5
 export const cost = 10
@@ -65,7 +65,6 @@ export type Orb = Point & {
   taken?: number
   source?: 'radar' | 'sense'
 }
-type Monster = Point & { id: number; seen?: Observation }
 export type Pulse = { time: number; land: number; found: number }
 export type Outcome = 'complete' | 'timeout'
 
@@ -74,7 +73,11 @@ export class Expedition {
   private readonly terrain = (classification ??= classify())
   readonly position: Point = { ...spawn }
   readonly balls: Orb[] = orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
-  readonly monsters: Monster[] = wildlife.map((m) => ({ ...m }))
+  readonly monsters = wildlife.map((_, i) => new Monster(i))
+  private readonly nav: Navigation
+  fighting?: Monster
+  defeated = 0
+  earned = 0
   readonly pulses: Pulse[] = []
   private visited = new Uint8Array(cells)
   private previousCell = -1
@@ -86,11 +89,11 @@ export class Expedition {
   repeated = 0
   elapsed = 0
   water = cost
-  refills = 0
   collected = 0
   outcome?: Outcome
 
-  constructor() {
+  constructor(nav: Navigation) {
+    this.nav = nav
     this.visit(spawn)
     this.scan(false)
   }
@@ -142,11 +145,31 @@ export class Expedition {
   preview() {
     return this.survey(footprint(this.position, senseRange), false)
   }
-  replenish() {
-    if (this.outcome || this.water >= cost) return false
-    this.water = cost
-    this.refills++
-    return true
+  nearby() {
+    if (this.outcome) return
+    let best: Monster | undefined
+    for (const m of this.monsters) {
+      if (!m.seen?.live || m.activity === 'sleep' || distance(this.position, m) > reach) continue
+      if (
+        (!best || distance(this.position, m) < distance(this.position, best)) &&
+        this.nav.clear(this.position, m)
+      )
+        best = m
+    }
+    return best
+  }
+  engage() {
+    if (this.outcome || this.fighting) return false
+    this.fighting = this.nearby()
+    return !!this.fighting
+  }
+  blocker(from: Point, to: Point) {
+    return this.monsters.find(
+      (m) =>
+        m.blocks(from, to) ||
+        // A direct route to a stolen star stops in front of its holder.
+        (m.carrying && distance(to, m) < 1.65 && distance(from, m) >= 1.65 && this.nav.clear(from, m)),
+    )
   }
   sense() {
     if (this.outcome || this.water < cost) return
@@ -160,12 +183,19 @@ export class Expedition {
   private observe(item: Monster | Orb, pulse: boolean) {
     const live = inRange(this.position, item)
     if (live || (pulse && inRange(this.position, item, senseRange))) {
-      const memory = (item.seen ??= { x: item.x, z: item.z, at: this.elapsed, live })
+      if (item instanceof Monster) {
+        item.seen ??= { x: item.x, z: item.z, at: this.elapsed, live, activity: item.activity, hp: item.hp }
+        item.seen.activity = item.activity
+        item.seen.hp = item.hp
+      } else {
+        item.seen ??= { x: item.x, z: item.z, at: this.elapsed, live }
+        item.seen.state = item.state
+      }
+      const memory = item.seen
       memory.x = item.x
       memory.z = item.z
       memory.live = live
       memory.at = this.elapsed
-      if ('state' in item) memory.state = item.state
     } else if (item.seen) {
       // Never substitute the real out-of-range position for the last sighting.
       item.seen.live = false
@@ -180,7 +210,7 @@ export class Expedition {
       }
     }
     let found = 0
-    for (const monster of this.monsters) this.observe(monster, pulse)
+    for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
     for (const ball of this.balls) {
       if (ball.state === 'collected') continue
       this.observe(ball, pulse)
@@ -209,7 +239,7 @@ export class Expedition {
       this.previousCell = cell
     }
   }
-  advance(p: Point, seconds: number) {
+  advance(p: Point, seconds: number, movementSeconds = seconds) {
     if (this.outcome) return
     this.elapsed = Math.min(duration, this.elapsed + seconds)
     if (!this.remaining) {
@@ -218,12 +248,27 @@ export class Expedition {
     }
     const { x, z } = this.position
     if (x !== p.x || z !== p.z) {
+      this.fighting = undefined
       const length = Math.hypot(x - p.x, z - p.z, travelHeight(x, z) - travelHeight(p.x, p.z))
       this.distance += length
       this.visit(p)
       if (this.returning) this.repeated += length
       this.position.x = p.x
       this.position.z = p.z
+    }
+    // Use the same capped movement budget for the player and pursuers.
+    // Combat and the clock spend real time even on slow devices.
+    for (const m of this.monsters) {
+      if (m !== this.fighting) m.advance(p, this.nav, this.balls, movementSeconds)
+      else {
+        m.hit(p, seconds)
+        if (m.hp === 0) {
+          this.defeated++
+          this.water += m.profile.water
+          this.earned += m.profile.water
+          this.fighting = undefined
+        }
+      }
     }
     this.scan(false)
   }

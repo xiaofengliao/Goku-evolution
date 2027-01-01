@@ -3,6 +3,7 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
+import { profiles } from './encounters'
 import { wildlife } from './plan'
 
 // Keep legacy models in the gallery. Only these six species inhabit the island.
@@ -44,7 +45,10 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
     const info = species[slot]
     byId('beastName').textContent = info.name
     byId('beastIndex').textContent = '岛屿图鉴  /  0' + (slot + 1) + '　·　' + info.role
-    byId('beastText').textContent = info.text
+    const profile = profiles[slot]
+    byId('beastText').textContent =
+      info.text +
+      (profile ? ' 警戒 ' + profile.alert + ' 屏 · 体力 ' + profile.hp + ' · 神水 +' + profile.water : '')
     canvas.setAttribute('aria-label', info.name + '三维模型，拖动旋转')
     model.animate(0)
     const box = new T.Box3().setFromObject(model.root, true)
@@ -101,13 +105,22 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
       return false
     },
     animate(t: number, p: Point, run?: Expedition) {
+      let changed = false
       for (const [i, actor] of cast.entries()) {
         const q = actor.root.position
-        actor.root.visible = run
-          ? !!run.monsters[i].seen?.live
-          : Math.abs(p.x - q.x) < 28 && Math.abs(p.z - q.z) < 49
-        if (actor.root.visible) actor.animate(t + i * 1.7)
+        const m = run?.monsters[i]
+        const [, x, z, yaw] = encounters[i]
+        const visible = m ? !!m.seen?.live : Math.abs(p.x - x) < 28 && Math.abs(p.z - z) < 49
+        if (actor.root.visible !== visible || m?.moving || (m && m === run?.fighting)) changed = true
+        actor.root.visible = visible
+        if (!visible) continue
+        const u = m?.x ?? x,
+          v = m?.z ?? z
+        q.set(u, floor(u, v), v)
+        actor.root.rotation.y = m?.yaw ?? yaw
+        actor.animate(m && m === run?.fighting ? t : t + i * 1.7, m, !!m && m === run?.fighting)
       }
+      return changed
     },
     draw(t: number) {
       if (!renderer || !model) return

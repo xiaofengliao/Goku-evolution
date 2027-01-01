@@ -1,4 +1,5 @@
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
+import { activities, damagePerSecond, guardRadius } from './encounters'
 import { mist } from './fog'
 import { species } from './creatures'
 import { relief } from './ridges'
@@ -284,11 +285,29 @@ export function radar(
     if (forecasting && !mini) rectangle(ctx, senseRange)
     for (const m of run.monsters) {
       if (!m.seen) continue
-      const { x, z, live } = m.seen
+      const { x, z, live, activity } = m.seen
+      const asleep = activity === 'sleep'
+      const guarding = activity === 'guard'
+      if (asleep || guarding) {
+        const center = guarding ? m.post!.gate : m.seen
+        const rx = guarding ? guardRadius : screen.x * m.profile.alert
+        const rz = guarding ? guardRadius : screen.z * m.profile.alert
+        ctx.save()
+        ctx.beginPath()
+        ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
+        ctx.fillStyle = guarding ? '#ff453c99' : '#ffaf4130'
+        ctx.fill()
+        ctx.lineWidth = mini ? 2.8 : 4
+        if (asleep) ctx.setLineDash([7, 5])
+        ctx.strokeStyle = !live ? '#dec9ef9c' : guarding ? '#ff7067' : '#ffcf79'
+        ctx.stroke()
+        ctx.restore()
+      }
+      if (activity === 'train' || activity === 'trained') continue
       const r = mini ? 11 : m.id <= 2 ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
-      ctx.fillStyle = live ? '#ad3651' : '#514664'
+      ctx.fillStyle = !live ? '#514664' : asleep ? '#346880' : activity === 'away' ? '#147556' : '#ad3651'
       ctx.fill()
       ctx.lineWidth = mini ? 2 : 3
       ctx.strokeStyle = live ? '#ffdfbf' : '#dbcce9'
@@ -299,12 +318,12 @@ export function radar(
     }
     for (const [i, ball] of run.balls.entries()) {
       if (!ball.seen || ball.taken !== undefined) continue
-      const { x, z, live } = ball.seen
+      const { x, z, live, state } = ball.seen
       const r = mini ? 13 : 32
       ctx.save()
       ctx.translate(px(x), py(z))
-      ctx.strokeStyle = live ? '#ffffcd' : '#ffb659'
-      ctx.lineWidth = mini ? 2 : 5
+      ctx.strokeStyle = state === 'carried' ? '#ff515a' : live ? '#ffffcd' : '#ffb659'
+      ctx.lineWidth = state === 'carried' ? (mini ? 5 : 10) : mini ? 2 : 5
       ctx.fillStyle = live ? '#ffae20' : '#623922'
       ctx.shadowColor = '#341c10'
       ctx.shadowBlur = 6
@@ -374,7 +393,7 @@ export function radar(
     trip.textContent =
       message ??
       (run
-        ? '数字代表龙珠 · 暗色为上次记录'
+        ? '虚线为警戒范围 · 红圈龙珠被夺 · 暗色为上次记录'
         : showSamples
           ? '示例布点 · 点选龙珠看景'
           : '点击地名或空地规划路线')
@@ -409,16 +428,12 @@ export function radar(
       '</span>'
     cast.textContent = '释放 · ' + cost + ' 瓶'
     cast.disabled = run.water < cost
-    element('refill').hidden = !cast.disabled
+    if (cast.disabled) cast.textContent = '打怪再得 ' + (cost - run.water) + ' 瓶'
   }
   preview.onclick = () => {
     quick = false
     setForecast(true)
     resetSelection()
-  }
-  element('refill').onclick = () => {
-    if (!forecasting || !run?.replenish()) return
-    setForecast(true)
   }
   element('cancelSense').onclick = () => {
     if (quick) dialog.close()
@@ -452,7 +467,11 @@ export function radar(
   function selectOrb(i: number) {
     const seen = run?.balls[i]?.seen
     if (!seen || seen.state === 'collected') return
-    select(seen, orbs[i].name, seen.live ? '实时' : '记录于 ' + clock(seen.at))
+    select(
+      seen,
+      orbs[i].name,
+      (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
+    )
   }
   function open(path: Point[], sense = false, slot?: number) {
     current = path
@@ -479,11 +498,25 @@ export function radar(
     const p = { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ }
     if (run) {
       const near = (q: Point) => Math.hypot(q.x - p.x, q.z - p.z) < 9
-      const i = run.balls.findIndex((b) => b.seen && b.taken === undefined && near(b.seen))
-      if (i !== -1) return selectOrb(i)
-      const m = run.monsters.find((m) => m.seen && near(m.seen))
-      if (m?.seen)
-        return select(m.seen, species[m.id].name, m.seen.live ? '实时' : '记录于 ' + clock(m.seen.at))
+      const dist = (q: Point) => Math.hypot(q.x - p.x, q.z - p.z)
+      const nearest = <T extends { seen?: Point }>(items: T[]) =>
+        items.filter((item) => item.seen && near(item.seen)).sort((a, b) => dist(a.seen!) - dist(b.seen!))[0]
+      const b = nearest(run.balls.filter((b) => b.taken === undefined))
+      const m = nearest(run.monsters)
+      if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
+      if (m?.seen) {
+        const { activity, hp, live, at } = m.seen
+        return select(
+          m.seen,
+          species[m.id].name,
+          activities[activity] +
+            ' · ' +
+            Math.ceil((hp / damagePerSecond) * 10) / 10 +
+            ' 秒 / 神水 +' +
+            m.profile.water +
+            (live ? '' : ' · ' + clock(at) + ' 记录'),
+        )
+      }
       return select(p)
     }
     const site = (showSamples ? orbs : destinations).find((p) => {

@@ -15,7 +15,7 @@ function report(run: Expedition) {
     metric('陆地探索', pct(run.coverage)),
     metric('移动距离', Math.round(run.distance) + ' 格'),
     metric('重复路程', pct(run.retrace)),
-    metric('神识 / 补给', run.pulses.length + ' / ' + run.refills),
+    metric('击败 / 神水收入', run.defeated + ' 只 / ' + run.earned + ' 瓶'),
   ].join('')
   el('timeline').innerHTML =
     '<table><thead><tr><th>龙珠</th><th>首次发现</th><th>来源</th><th>收集</th></tr></thead><tbody>' +
@@ -59,7 +59,9 @@ export function journal(
   let until = 0
   let pending: 'hunt' | 'title' = 'title'
   let lastSecond = -1,
-    water = -1
+    water = -1,
+    earned = 0
+  let chasing = false
   const slots = orbImages.map((src, i) => {
     const btn = document.createElement('button')
     const icon = new Image()
@@ -85,23 +87,59 @@ export function journal(
       sense.classList.toggle('empty', water < cost)
       el('water').textContent = '神水 ' + water + '/' + cost
     }
+    const gain = run.earned - earned
+    if (gain) {
+      news.textContent = '击败怪物 · 神水 +' + gain
+      until = run.elapsed + 2.6
+      news.classList.add('show')
+      earned = run.earned
+    }
     if (run.elapsed >= until) news.classList.remove('show')
     for (const [i, b] of run.balls.entries()) {
-      const state = b.taken !== undefined ? 'taken' : b.seen ? 'found' : 'unknown'
+      const state =
+        b.taken !== undefined
+          ? 'taken'
+          : b.seen?.state === 'carried'
+            ? 'carried'
+            : b.seen
+              ? 'found'
+              : 'unknown'
       const btn = slots[i]
       if (btn.className === state) continue
+      const dropped = btn.className === 'carried'
       btn.className = state
-      btn.disabled = state !== 'found'
+      btn.disabled = state === 'unknown' || state === 'taken'
       btn.title =
-        orbs[i].name + (state === 'taken' ? ' · 已收集' : state === 'found' ? ' · 查看位置' : ' · 未发现')
+        orbs[i].name +
+        (state === 'taken'
+          ? ' · 已收集'
+          : state === 'carried'
+            ? ' · 宝袋蟾持有'
+            : state === 'found'
+              ? ' · 查看位置'
+              : ' · 未发现')
       el('count').textContent = run.collected + ' / 7'
       if (state !== 'unknown') {
         news.textContent =
-          state === 'taken' ? '收集到' + orbs[i].name : '发现' + orbs[i].name + ' · 点亮起的龙珠寻路'
+          state === 'taken'
+            ? '收集到' + orbs[i].name
+            : state === 'carried'
+              ? orbs[i].name + '在宝袋蟾手中 · 击败可夺回'
+              : dropped
+                ? orbs[i].name + '已掉落 · 靠近收集'
+                : '发现' + orbs[i].name + ' · 点亮起的龙珠寻路'
+        if (gain) news.textContent += ' · 神水 +' + gain
         until = run.elapsed + 3.5
         news.classList.add('show')
       }
     }
+    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'chase')
+    if (race && !chasing) {
+      news.textContent = '宝袋蟾惊醒了 · 正在抢珠'
+      until = run.elapsed + 2.3
+      news.classList.add('show')
+    }
+    chasing = race
   }
   function setMode(mode: 'hunt' | 'roam' | 'title', session?: Expedition) {
     run = session
@@ -113,7 +151,8 @@ export function journal(
     el('menu').querySelector('span')!.textContent = run ? '记录' : '菜单'
     if (mode === 'title') launch.showModal()
     lastSecond = water = -1
-    until = 0
+    until = earned = 0
+    chasing = false
     news.classList.remove('show')
     for (const btn of slots) btn.className = ''
     update()

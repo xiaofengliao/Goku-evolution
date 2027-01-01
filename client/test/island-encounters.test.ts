@@ -1,0 +1,258 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Expedition, cost, screen, duration } from '../src/island/exploration.ts'
+import {
+  distance,
+  guardRadius,
+  damagePerSecond,
+  trainingSeconds,
+  profiles,
+} from '../src/island/encounters.ts'
+import { Navigation } from '../src/island/navigation.ts'
+import { Pace } from '../src/island/pace.ts'
+import { spawn, wildlife, orbs } from '../src/island/plan.ts'
+import { onBridge, bridges } from '../src/island/map.ts'
+
+const nav = new Navigation()
+
+test('each creature is visible before the alert boundary, sensing cannot wake it and waking is permanent', () => {
+  assert.equal(Math.max(...Object.values(profiles).map((p) => p.alert)), 0.8)
+  for (const i of wildlife.keys()) {
+    const run = new Expedition(nav)
+    const m = run.monsters[i]
+    const edge = (r: number) => ({ x: m.home.x + screen.x * r, z: m.home.z })
+    run.advance(edge(1.5), 0.1)
+    run.sense()
+    assert.equal(m.seen?.activity, 'sleep')
+    assert.equal(m.seen?.live, false)
+    run.advance(edge(m.profile.alert + 0.01), 1)
+    assert.equal(m.seen?.live, true)
+    assert.equal(m.activity, 'sleep')
+    run.advance(edge(m.profile.alert - 0.01), 0.01)
+    assert.notEqual(m.activity, 'sleep')
+    run.advance(edge(4), 25)
+    assert.notEqual(m.activity, 'sleep')
+    assert.equal(m.seen?.live, false)
+  }
+})
+test('all six species travel on navigable ground with bounded, distinct small monster patrols', () => {
+  const run = new Expedition(nav)
+  const small = new Set<number>()
+  for (const m of run.monsters) {
+    let far = 0
+    for (let step = 0; step < 720; step++) {
+      const from = { x: m.x, z: m.z }
+      m.advance(m.home, nav, run.balls, 1 / 30)
+      assert.ok(nav.clear(from, m))
+      far = Math.max(far, distance(m.home, m))
+    }
+    assert.ok(m.walked > 1)
+    if (m.id >= 5) {
+      small.add(m.id)
+      assert.ok(Math.abs(m.profile.radius - far) < 1e-5)
+    }
+  }
+  for (const property of ['water', 'hp', 'alert', 'radius'] as const)
+    assert.equal(new Set([...small].map((id) => profiles[id][property])).size, 4)
+})
+test('the player can win the race, permanently removing the toad’s target', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[0],
+    b = run.balls[1]
+  run.advance({ x: b.x + 3, z: b.z + 3 }, 0.5)
+  assert.equal(m.activity, 'chase')
+  run.advance(b, 0.55)
+  run.advance(spawn, 60)
+  assert.equal(b.state, 'collected')
+  assert.equal(run.collected, 1)
+  assert.equal(m.activity, 'patrol')
+  assert.equal(m.target, undefined)
+})
+test('toads accelerate, take just one orb and train where they caught it, outside radar memory', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[0],
+    b = run.balls[1]
+  Object.assign(run.balls[4], { x: m.x + 18, z: m.z })
+  run.advance(m.home, 0.8)
+  const start = m.walked
+  run.advance(m.home, 0.2)
+  const early = m.walked - start
+  run.advance(m.home, 0.9)
+  const mid = m.walked
+  run.advance(m.home, 0.2)
+  assert.ok(m.walked - mid > early)
+  const last = { ...m.seen }
+  run.advance(spawn, 7)
+  assert.equal(b.state, 'carried')
+  assert.equal(m.carrying, b)
+  assert.deepEqual(m.seen, { ...last, live: false })
+  assert.equal(b.seen?.state, 'ground')
+  assert.equal(m.hp, m.profile.hp)
+  run.advance(spawn, trainingSeconds + 10)
+  assert.equal(m.activity, 'trained')
+  assert.ok(m.hp > m.profile.hp)
+  assert.equal(distance(m, b), 0)
+  assert.equal(run.balls[4].state, 'ground')
+  run.advance(b, 0.01)
+  assert.equal(b.seen?.state, 'carried')
+  assert.equal(run.collected, 0)
+  assert.ok(run.engage())
+  run.advance(b, 6)
+  assert.equal(b.state, 'carried')
+  run.advance(b, 4)
+  assert.equal(b.state, 'collected')
+  assert.equal(run.collected, 1)
+})
+test('interrupting and resuming an encounter only awards water once, and recovery still requires proximity', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[0],
+    b = run.balls[1]
+  assert.ok(!run.engage())
+  run.advance(m.home, 6)
+  assert.equal(m.carrying, b)
+  const p = { x: b.x + 2, z: b.z + 2 }
+  run.advance(p, 0.1)
+  assert.ok(run.engage())
+  run.advance(p, 1)
+  assert.equal(m.hp, m.profile.hp - damagePerSecond)
+  run.advance({ ...p, x: p.x + 0.1 }, 1)
+  assert.equal(run.fighting, undefined)
+  assert.equal(run.earned, 0)
+  assert.ok(run.engage())
+  run.advance(run.position, 6)
+  assert.equal(run.water, cost + m.profile.water)
+  assert.equal(m.seen, undefined)
+  assert.equal(b.state, 'ground')
+  assert.equal(run.collected, 0)
+  assert.ok(!run.engage())
+  run.advance(b, 1)
+  run.advance(b, 20)
+  assert.equal(run.collected, 1)
+  assert.equal(run.defeated, 1)
+  assert.equal(run.earned, m.profile.water)
+  run.sense()
+  assert.equal(run.water, m.profile.water)
+})
+test('a blocking gate halts both running and automatic travel from both sides, then opens long enough to cross', () => {
+  for (const i of [3, 4])
+    for (const sign of [-1, 1])
+      for (const manual of [false, true]) {
+        const run = new Expedition(nav),
+          m = run.monsters[i],
+          pace = new Pace()
+        const gate = m.post!.gate
+        const at = (s: number) => (i === 4 ? onBridge(bridges[1], s) : { x: gate.x, z: gate.z + s })
+        const pos = at(4 * sign),
+          end = at(-4 * sign),
+          path = [end]
+        const dx = manual ? end.x - pos.x : 0,
+          dz = manual ? end.z - pos.z : 0
+        const tick = () => {
+          pace.advance(pos, dx, dz, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
+          run.advance(pos, 1 / 60)
+        }
+        run.advance(pos, 0.01)
+        for (let t = 0; t < 180; t++) tick()
+        assert.ok(distance(pos, gate) >= guardRadius)
+        assert.ok(distance(pos, gate) < guardRadius + 0.1)
+        if (!manual) assert.equal(path.length, 1)
+        const expected = run.elapsed + m.untilOpening
+        for (let t = 0; t < 1200 && !m.opening; t++) tick()
+        assert.ok(m.opening > 4)
+        assert.ok(Math.abs(run.elapsed - expected) < 1 / 60)
+        for (let t = 0; t < 120 && distance(pos, end) > 0.15; t++) tick()
+        assert.ok(distance(pos, end) < 0.15)
+        assert.ok(m.opening > 0)
+        run.advance(pos, 6)
+        assert.equal(m.activity, 'guard')
+      }
+})
+test('defeating a guard clears its crossing for the rest of the run', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[4],
+    p = onBridge(bridges[1], 3)
+  run.advance(p, 0.1)
+  assert.equal(run.blocker(p, m.post!.gate), m)
+  assert.ok(run.engage())
+  run.advance(p, 9)
+  run.advance(spawn, 60)
+  assert.equal(run.blocker(p, m.post!.gate), undefined)
+  assert.equal(m.activity, 'defeated')
+})
+test('timeout freezes an unfinished fight and a fresh hunt restores the original positions and ownership', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[0]
+  run.advance(m.home, 5)
+  run.advance(orbs[1], 0.1)
+  assert.ok(run.engage())
+  run.advance(orbs[1], duration)
+  assert.equal(run.outcome, 'timeout')
+  assert.equal(run.earned, 0)
+  assert.equal(run.collected, 0)
+  assert.equal(run.balls[1].state, 'carried')
+  const fresh = new Expedition(nav)
+  assert.ok(fresh.monsters.every((m) => m.activity === 'sleep' && distance(m, m.home) === 0))
+  assert.ok(fresh.balls.every((b) => b.state === 'ground'))
+})
+test('automatic travel to a guarded star stops short of the toad and allows an immediate challenge', () => {
+  const run = new Expedition(nav),
+    m = run.monsters[0],
+    b = run.balls[1]
+  run.advance(m.home, 6)
+  const pos = { ...m.home },
+    path = nav.route(pos, b),
+    pace = new Pace()
+  for (let i = 0; i < 200; i++) {
+    pace.advance(pos, 0, 0, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
+    run.advance(pos, 1 / 60)
+  }
+  assert.ok(distance(pos, b) > 1.6 && distance(pos, b) < 1.75)
+  assert.equal(b.state, 'carried')
+  assert.ok(run.engage())
+})
+test('water from small monsters alone can pay for a second scan, without a free refill', () => {
+  const run = new Expedition(nav)
+  assert.ok(run.sense())
+  const pair = run.monsters.filter((m) => m.id === 8).slice(0, 2)
+  for (const m of pair) {
+    run.advance(m.home, 0.1)
+    assert.ok(!run.sense())
+    assert.ok(run.engage())
+    assert.equal(run.fighting, m)
+    run.advance(m.home, 5)
+  }
+  assert.equal(run.water, cost)
+  assert.ok(run.sense())
+  assert.equal(run.water, 0)
+  assert.equal(run.pulses.length, 2)
+})
+
+test('each contested star can be won or lost by changing the direction of approach at the same running speed', () => {
+  for (const [toad, star] of [
+    [0, 1],
+    [1, 3],
+    [2, 6],
+  ]) {
+    const outcomes = new Set<string>()
+    const home = wildlife[toad]
+    for (let i = 0; i < 16; i++) {
+      const angle = (i * Math.PI) / 8
+      const pos = {
+        x: home.x + 0.82 * screen.x * Math.sin(angle),
+        z: home.z - 0.82 * screen.z * Math.cos(angle),
+      }
+      if (!nav.valid(pos.x, pos.z)) continue
+      const run = new Expedition(nav)
+      const ball = run.balls[star]
+      const path = nav.route(pos, ball)
+      const pace = new Pace()
+      run.advance(pos, 0)
+      for (let tick = 0; tick < 60 * 60 && ball.state === 'ground'; tick++) {
+        pace.advance(pos, 0, 0, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
+        run.advance(pos, 1 / 60)
+      }
+      outcomes.add(ball.state)
+    }
+    assert.deepEqual(outcomes, new Set(['collected', 'carried']), orbs[star].name)
+  }
+})

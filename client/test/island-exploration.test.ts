@@ -18,7 +18,7 @@ const nav = new Navigation()
 const start = { x: 0, z: 0 }
 
 test('fixed rectangular radar discovers corners and permanently clears four screens', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   assert.deepEqual(screen, { x: 24, z: 19 })
   assert.equal(
     run.fog.reduce((a, b) => a + b, 0),
@@ -40,7 +40,7 @@ test('fixed rectangular radar discovers corners and permanently clears four scre
 })
 
 test('a preview is repeatable, hides targets and does not consume water or lift fog', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   run.balls[3].x = spawn.x + 60
   run.balls[3].z = spawn.z - 47.5
   run.balls[4].x = spawn.x + 60.01
@@ -65,15 +65,14 @@ test('a preview is repeatable, hides targets and does not consume water or lift 
   assert.equal(run.sense(), undefined)
   assert.equal(run.pulses.length, 1)
   assert.equal(run.preview().land, 0)
-  assert.ok(run.replenish())
-  assert.ok(!run.replenish())
-  assert.equal(run.refills, 1)
+  assert.equal(run.water, 0)
+  run.water = cost
   assert.equal(run.sense()?.found, 0)
   assert.equal(run.pulses.length, 2)
 })
 
 test('remote sightings keep the last observed position and ownership until scanned again', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   const m = run.monsters[0],
     b = run.balls[1]
   Object.assign(m, { x: spawn.x + 30, z: spawn.z })
@@ -100,7 +99,7 @@ test('remote sightings keep the last observed position and ownership until scann
 })
 
 test('discovery and pickup occur separately and each star counts exactly once', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   const p = orbs[5]
   run.advance({ x: p.x - 10, z: p.z }, 15)
   assert.equal(run.balls[5].found, 15)
@@ -118,7 +117,7 @@ test('discovery and pickup occur separately and each star counts exactly once', 
 })
 
 test('time expires at twenty minutes and closing the run freezes all results', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   assert.equal(clock(run.remaining), '20:00')
   run.advance(orbs[0], duration - 1)
   assert.equal(clock(run.remaining), '00:01')
@@ -128,16 +127,15 @@ test('time expires at twenty minutes and closing the run freezes all results', (
   run.advance(orbs[2], 100)
   assert.equal(run.elapsed, duration)
   assert.equal(run.sense(), undefined)
-  assert.ok(!run.replenish())
   assert.equal(run.balls[2].found, undefined)
-  const again = new Expedition()
+  const again = new Expedition(nav)
   assert.equal(again.collected, 0)
   assert.equal(again.elapsed, 0)
   assert.equal(again.known(orbs[0].x, orbs[0].z), false)
 })
 
 test('planning cannot expose an uncharted route or cut across an unknown strip', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   const far = orbs[4]
   const before = run.fog.slice()
   const path = nav.route(spawn, far, run.known)
@@ -155,16 +153,23 @@ test('planning cannot expose an uncharted route or cut across an unknown strip',
 })
 
 test('every star is collectable on foot in one run without teleportation or divine water', () => {
-  const run = new Expedition()
+  const run = new Expedition(nav)
   const pos = { ...spawn },
     pace = new Pace()
-  for (const p of orbs) {
+  for (const [i, p] of orbs.entries()) {
     const steps = nav.route(pos, p)
     for (let tick = 0; steps.length && tick < 90 * duration; tick++) {
-      pace.advance(pos, 0, 0, steps, nav, 1 / 90)
+      if (!run.fighting) {
+        pace.advance(pos, 0, 0, steps, nav, 1 / 90, (from, to) => !run.blocker(from, to))
+        if (run.balls[i].state === 'carried' && run.nearby()?.carrying === run.balls[i]) {
+          assert.ok(run.engage())
+          assert.equal(run.fighting?.carrying, run.balls[i])
+        }
+      }
       run.advance(pos, 1 / 90)
       if (run.outcome) break
     }
+    assert.equal(run.balls[i].state, 'collected')
   }
   assert.equal(run.outcome, 'complete')
   assert.ok(

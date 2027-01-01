@@ -6,6 +6,8 @@ export interface Point {
 }
 export type Line = [number, number][]
 export const scale = 24 / 100
+// Fixed design screen in world units, independent of camera and display.
+export const screen = { x: 24, z: 19 }
 export const limits = { x: 204, z: 152 }
 export const midX = 18.5
 export const midZ = -94
