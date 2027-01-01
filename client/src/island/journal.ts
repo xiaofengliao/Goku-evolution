@@ -2,7 +2,7 @@ import { orbImages } from '../relics'
 import { profiles, informant } from './encounters'
 import { clock, cost, maxWater, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
-import { formatSeed, parseSeed } from './placements'
+import { formatSeed } from './placements'
 import { orbs } from './plan'
 
 const el = (id: string) => document.getElementById(id)!
@@ -238,13 +238,6 @@ export function journal(
   el('resume').onclick = () => dialog.close()
   el('restart').onclick = () => change('hunt')
   el('quit').onclick = () => change('title')
-  el('huntStart').onsubmit = (e) => {
-    e.preventDefault()
-    const input = el('seedInput') as HTMLInputElement
-    const code = parseSeed(input.value)
-    input.value = ''
-    reset('hunt', code)
-  }
   el('roam').onclick = () => reset('roam')
   sense.onclick = () => openMap(true)
   el('time').onclick = open

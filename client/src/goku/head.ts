@@ -19,8 +19,16 @@ const hair: Shade = (n) =>
 
 // Each lock has its own curved spine and taper. The fringe sweeps forward
 // independently from the silhouette and the shorter layers over the nape.
-function locks(s: Sculpt) {
+export function locks(s: Sculpt, kid = false) {
   const lock = (start: Point, control: Point, end: Point, w: number, d: number, bang = false) => {
+    if (kid) {
+      // A shorter, swept fringe leaves room for the round eyes.
+      if (bang) {
+        end[1] += 25
+        control[1] += 14
+        end[2] += 7
+      } else if (end[1] > 200 && end[2] > -90) end[1] -= 25
+    }
     const curve = new T.QuadraticBezierCurve3(
       new T.Vector3(...start),
       new T.Vector3(...control),
@@ -74,7 +82,7 @@ function locks(s: Sculpt) {
   for (const k of [-1, 1]) lock([89 * k, 59, 27], [107 * k, 39, 19], [94 * k, -6, 31], 17, 23, true)
 }
 
-function ear(s: Sculpt, k: number) {
+export function ear(s: Sculpt, k: number) {
   const rows: Section[] = [
     [-49, 5, 7, k * 91, 2],
     [-44, 14, 9, k * 99, 4],

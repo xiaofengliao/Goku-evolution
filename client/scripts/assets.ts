@@ -3,6 +3,7 @@ import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { strToU8, zipSync } from 'three/addons/libs/fflate.module.js'
 import { imageSource, orbSVG, radarSVG, starCounts } from '../src/relics'
+import { kid } from '../src/goku/kid'
 import { character, motions } from '../src/goku/motion'
 import { makeOrb } from '../src/treasure'
 import { buildTournament } from '../src/tournament'
@@ -43,6 +44,7 @@ export async function pack() {
     files['models/' + name + '.glb'] = await model(ball)
   }
   files['models/goku-base.glb'] = await model(character(), motions())
+  files['models/goku-kid.glb'] = await model(kid())
   const arena = new T.Scene()
   buildTournament(arena)
   files['textures/sky.png'] = await png((arena.background as T.CanvasTexture).image)
@@ -62,6 +64,7 @@ export async function pack() {
   files['models/tournament.glb'] = await model(arena)
   files['README.txt'] = strToU8(`裂空 · 武道会主题资源 0.4.0
 
+models/goku-kid.glb 为龟仙岛的童年悟空，含可独立驱动的骨节与尾巴。游戏中的步态与战斗动作由控制器实时计算。
 models/goku-base.glb 为普通形态孙悟空，正面朝 +Z，Y 轴向上。使用分段关节和顶点色，含 Guard、Run、Combo 三段原地动画。
 models/ball-1.glb 至 ball-7.glb 为独立龙珠模型，直径 1，正面朝 +Z。材质带自发光，推荐加环境光和方向光。
 models/tournament.glb 包含擂台、武馆、观众席、棕榈树和远山。中心在原点，Y 轴向上。场地 32 × 32，战斗范围半径 14。推荐相机位置 (0, 3.18, 12.15)，俯角 0.165 弧度，垂直视角 50°。游戏使用的天空背景、雾和角色阴影需由渲染器设置。

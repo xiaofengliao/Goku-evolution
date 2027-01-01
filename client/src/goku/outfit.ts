@@ -21,7 +21,7 @@ import {
 
 // The turtle insignia is built from strokes, so it also works offline and
 // in the exported mesh on devices without a Japanese font.
-function crest(s: Sculpt, panel: Surface, x: number, y: number, r: number, back = false) {
+export function crest(s: Sculpt, panel: Surface, x: number, y: number, r: number, back = false) {
   const stamp: Surface = (u, v, lift) => panel(x + ((back ? -1 : 1) * r * u) / 100, y + (r * v) / 100, lift)
   const circle = (radius: number): XY[] =>
     Array.from({ length: 48 }, (_, i) => {

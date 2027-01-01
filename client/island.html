@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#133b37" />
-    <link rel="icon" href="/goku.png" />
+    <link rel="icon" />
     <title>龟仙岛 · 龙珠争夺战</title>
   </head>
   <body style="margin: 0; background: #143e39">
@@ -118,7 +118,7 @@
       <div id="damage" hidden><b></b></div>
       <div id="news" role="status"></div>
       <div class="nameplate">
-        <img src="/goku.png" alt="悟空" />
+        <img id="kidIcon" alt="小悟空" />
         <div>
           <span>龟 仙 岛</span><b id="health"><i></i><em></em></b><strong id="region">溪畔小径</strong>
         </div>
@@ -269,35 +269,101 @@
       </div>
     </dialog>
     <dialog id="launch" aria-labelledby="gameTitle">
+      <div id="horizon" aria-hidden="true"></div>
+      <div class="cover"><img id="coverHero" alt="黄衣小悟空背着如意棒，跃上云端" /></div>
       <section>
-        <div class="edition"><i></i>龟仙岛 · 争夺篇</div>
+        <div class="edition"><i></i>龟仙岛 · 少年篇</div>
         <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
         <div id="prizes" aria-hidden="true"></div>
-        <p>
-          在 <b>8 分钟</b>内集齐七颗龙珠，靠近拾取需 2 秒，受击会中断。<br />
-          <span id="controlsHelp">右键移动，左键选怪，按 Y 查看详情。</span><br />
-          <span id="skillHelp">A 连拳，W 瞬移，E 气功，R 太阳拳，F 神识。</span>
-        </p>
+        <p>七颗龙珠散落全岛。你能在 <b>8 分钟</b>内集齐吗？</p>
         <form id="huntStart" autocomplete="off">
-          <label for="seedInput"
-            >局号
+          <label for="playerName"
+            >名字
             <input
-              id="seedInput"
+              id="playerName"
               type="text"
-              inputmode="numeric"
               enterkeyhint="go"
-              pattern="[0-9]{1,8}"
-              maxlength="8"
-              title="输入 1 至 8 位数字，留空则随机布点"
-              placeholder="留空随机"
+              required
+              maxlength="18"
+              aria-describedby="privacy"
+              placeholder="输入你的名字"
+              spellcheck="false"
             />
           </label>
+          <small id="privacy">名字仅用于在本浏览器保存挑战记录。</small>
           <div class="entry">
-            <button type="submit" id="begin" class="gold" autofocus>开始寻珠 <span>›</span></button>
+            <button type="submit" id="begin" class="gold">开始寻珠 <span>›</span></button>
             <button type="button" id="roam">自由漫游</button>
           </div>
         </form>
       </section>
+    </dialog>
+    <dialog id="returning" class="story" aria-labelledby="who">
+      <small>找到同名挑战记录</small>
+      <h2 id="who">这个人是你吗？</h2>
+      <strong id="lastPlayer"></strong>
+      <div id="past"></div>
+      <footer>
+        <button id="different">不是，重新输入</button><button id="same" class="primary">是我，继续</button>
+      </footer>
+    </dialog>
+    <dialog id="guide" class="story" aria-labelledby="guideTitle">
+      <header>
+        <div>
+          <small>龟仙岛 · 出发手册</small>
+          <h2 id="guideTitle">先找龙珠，再抢到手！</h2>
+        </div>
+        <button id="changeName">换个名字</button>
+      </header>
+      <p class="mission">
+        雷达自动探测周围 1 屏。靠近龙珠 <b>2 秒</b>即可拾取，受击会中断。倒地掉 1 颗，5 秒后满血复活。
+      </p>
+      <div class="pages">
+        <section>
+          <h3>岛上怪物</h3>
+          <div id="guideMonsters"></div>
+        </section>
+        <section>
+          <h3>悟空的招式</h3>
+          <div id="guideSkills"></div>
+        </section>
+      </div>
+      <footer>
+        <div>
+          <span id="controlsHelp">右键移动，左键选怪，按 Y 查看详情。</span><br /><span id="skillHelp"
+            >按快捷键或点击招式。静止每秒回 1 点气。</span
+          >
+        </div>
+        <button class="primary" id="departStory">出发！</button>
+      </footer>
+    </dialog>
+    <dialog id="opening" aria-label="神龙化作七颗龙珠">
+      <div class="constellation"></div>
+      <canvas id="film"></canvas>
+      <button id="skipFilm">跳过动画 ››</button>
+      <b id="caption"></b>
+    </dialog>
+    <dialog id="comic" class="story" aria-labelledby="endTitle">
+      <header>
+        <div>
+          <small id="scoreLine"></small>
+          <h2 id="endTitle"></h2>
+        </div>
+        <div id="wonStars"></div>
+      </header>
+      <div class="strip">
+        <article id="firstPanel">
+          <div class="speech"><b id="author"></b><span id="message"></span></div>
+          <div id="gift"></div>
+        </article>
+        <article id="lastPanel">
+          <div class="speech"><b id="speaker"></b><span id="reply"></span></div>
+          <img id="reaction" alt="" /><i id="soundWord"></i>
+        </article>
+      </div>
+      <footer>
+        <span id="recordSummary"></span><button id="showReport" class="primary">查看本局记录 ›</button>
+      </footer>
     </dialog>
     <dialog id="journal" aria-labelledby="journalTitle">
       <header>

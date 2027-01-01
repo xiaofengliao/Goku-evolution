@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { charge } from './techniques'
-import { character } from '../goku/motion'
+import { kid, wag } from '../goku/kid'
 import { clamp, floor, trees, type Point } from './map'
 import { horizontalScale } from './pace'
 import { ankleHeight, Gait } from './gait'
@@ -11,7 +11,7 @@ const footAngles = new T.Euler(0, 0, 0, 'YXZ')
 const bend = (n: number) => acos(clamp(n, -1, 1))
 
 export class Walker {
-  root = character()
+  root = kid()
   private head = this.root.getObjectByName('Head')!
   private hips = this.root.getObjectByName('Hips')!
   private torso = this.root.getObjectByName('Spine')!
@@ -68,6 +68,7 @@ export class Walker {
     this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.24 * stride, 0.021 * stride)
     this.head.rotation.x = 0.21 + (0.065 + 0.15 * run) * f + 0.017 * sin(time * 2.3)
     this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43) + 0.12 * stride
+    wag(this.root, time, run, stride)
     this.placeLegs(local)
     for (const [i, [thigh, , , arm, elbow, belt]] of this.limbs.entries()) {
       const side = i ? 1 : -1,

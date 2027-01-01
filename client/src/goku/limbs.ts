@@ -361,7 +361,7 @@ export function thigh(s: Sculpt, side: number) {
   }
 }
 
-export function lowerLeg(s: Sculpt, a: number) {
+export function lowerLeg(s: Sculpt, a: number, socks = false) {
   const folds: Section[] = [
     [-248, 89, 98],
     [-237, 122, 110, 7 * a],
@@ -415,6 +415,31 @@ export function lowerLeg(s: Sculpt, a: number) {
       [21, -212],
       [-75, -218],
     ])
+  }
+  if (socks) {
+    s.loft(
+      [
+        [-464, 83, 83],
+        [-427, 92, 90],
+        [-378, 84, 84],
+        [-315, 90, 90],
+        [-249, 98, 98],
+        [-226, 85, 88],
+      ],
+      (n) => (n.x > 0.55 ? '#938699' : n.y < -0.18 ? '#d6ced1' : '#fff8e9'),
+      4,
+    )
+    for (const y of [-381, -351])
+      s.loft(
+        [
+          [y, 84, 84],
+          [y + 8, 94, 94],
+          [y + 23, 86, 87],
+        ],
+        '#fff4da',
+        1.6,
+      )
+    return
   }
   const boot: Section[] = [
     [-505, 79, 81],

@@ -48,10 +48,12 @@ export function project(rows: Section[], side = 1): Surface {
 }
 
 export class Sculpt {
+  constructor(private readonly palette: Record<string, string> = {}) {}
   private positions: number[] = []
   private colors: number[] = []
   private indices: number[] = []
   private vertex(p: Point, tint: string) {
+    tint = this.palette[tint] ?? tint
     let color = colors.get(tint)
     if (!color) {
       color = new T.Color(tint)

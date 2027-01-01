@@ -9,6 +9,7 @@ import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
 import { Expedition } from './exploration'
 import { journal } from './journal'
+import { journey } from './journey'
 import { veil } from './fog'
 import { islandOrbs } from './finds'
 import { inhabitants } from './bestiary'
@@ -29,6 +30,7 @@ import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
 import './hunt.css'
+import './story.css'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('island') as HTMLCanvasElement
@@ -105,7 +107,7 @@ function start() {
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
     byId('controlsHelp').textContent = '左下方按住拖动快跑，轻触选怪。'
-    byId('skillHelp').textContent = '点招式攻击，点神识在地图选点。'
+    byId('skillHelp').textContent = '点招式施放，静止每秒回 1 点气。'
   }
   let expires = 8
   if (touch) hint.textContent = '左下拖动快跑　·　轻触寻路　·　双指缩放'
@@ -355,7 +357,19 @@ function start() {
     angle.close()
     releaseInputs()
   }
-  const log = journal(openMap, reset, pauseInput)
+  const log = journal(
+    openMap,
+    (mode, code) => {
+      if (mode === 'hunt') story.retry(code)
+      else reset(mode)
+    },
+    pauseInput,
+  )
+  const story = journey(
+    (code) => reset('hunt', code),
+    () => reset('title'),
+    log.open,
+  )
   const quest = questUi(
     () => run,
     pauseInput,
@@ -367,6 +381,7 @@ function start() {
     run = mode === 'hunt' ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed))) : undefined
     map.setRun(run)
     log.setMode(mode, run)
+    if (mode === 'title') story.title(code)
     notify(
       touch
         ? '左下拖动快跑 · 轻触选怪 · 点地寻路'
@@ -395,6 +410,7 @@ function start() {
       e.metaKey ||
       e.altKey ||
       log.launch.open ||
+      story.busy() ||
       menu.dialog.open ||
       quest.dialog.open ||
       run?.respawning
@@ -544,6 +560,7 @@ function start() {
       releaseInputs()
       if (
         run &&
+        !story.busy() &&
         !quest.dialog.open &&
         !menu.dialog.open &&
         !log.dialog.open &&
@@ -612,6 +629,8 @@ function start() {
     const dt = Math.min(elapsed, 0.09)
     then = now
     if (
+      log.launch.open ||
+      story.busy() ||
       quest.dialog.open ||
       menu.dialog.open ||
       map.dialog.open ||
@@ -695,12 +714,12 @@ function start() {
     breeze.value = time
     map.draw(hero.root.rotation.y, route, time)
     renderer.render(scene, camera)
-    if (run?.outcome) log.open()
+    if (run?.outcome) story.finish(run)
     requestAnimationFrame(frame)
   }
   const params = new URLSearchParams(location.search)
   const mode = params.get('mode')
-  reset(mode === 'roam' || mode === 'hunt' ? mode : 'title', parseSeed(params.get('seed')))
+  reset(mode === 'roam' ? mode : 'title', parseSeed(params.get('seed')))
   frame(then)
   byId('loading').remove()
 }
