@@ -1,4 +1,7 @@
-import { sampleOrbs } from './finds'
+import { Expedition } from './exploration'
+import { journal } from './journal'
+import { veil } from './fog'
+import { islandOrbs } from './finds'
 import { inhabitants } from './bestiary'
 import { heroScale } from './scale'
 import * as T from 'three'
@@ -16,6 +19,7 @@ import { joystick } from './joystick'
 import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
+import './hunt.css'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('island') as HTMLCanvasElement
@@ -33,7 +37,9 @@ function start() {
   landmarks(scene)
   const rotateMill = monuments(scene)
   const flutter = butterflies(scene)
-  const glimmer = sampleOrbs(scene)
+  const glimmer = islandOrbs(scene)
+  const mist = veil(scene)
+  let run: Expedition | undefined
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
   const sun = new T.DirectionalLight(0xffefcb, 2.12)
@@ -106,11 +112,12 @@ function start() {
   function go(target: Point) {
     if (stick.active) return
     taps.clear()
-    route = nav.route(pos, target)
+    route = nav.route(pos, target, run?.known)
     const end = route[route.length - 1]
     if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
       notify('目的地在区域外，前往最近的边界')
-    else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74) notify('前往最近可站立的位置')
+    else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74)
+      notify(run ? '先前往已探明的可达位置' : '前往最近可站立的位置')
     marker.position.set(end.x, Math.max(0, floor(end.x, end.z)) + 0.08, end.z)
   }
   const map = radar(byId('map') as HTMLCanvasElement, pos, nav, go, (destination) => {
@@ -123,12 +130,12 @@ function start() {
     pace.stop()
     renderer.shadowMap.needsUpdate = true
   })
-  function openMap() {
+  function openMap(sense = false, slot?: number) {
     angle.close()
     releaseInputs()
-    map.open(route)
+    map.open(route, sense, slot)
   }
-  byId('openMap').onclick = openMap
+  byId('openMap').onclick = () => openMap()
   function focus(value: number) {
     zoom = clamp(value, 0.84, 2.24)
   }
@@ -141,6 +148,20 @@ function start() {
     pace.stop()
     renderer.shadowMap.needsUpdate = true
   }
+  const log = journal(openMap, reset, () => {
+    angle.close()
+    releaseInputs()
+  })
+  function reset(mode: 'title' | 'hunt' | 'roam') {
+    home()
+    camera.zoom = 1
+    run = mode === 'hunt' ? new Expedition() : undefined
+    map.setRun(run)
+    log.setMode(mode, run)
+    notify(run ? '靠近自动收集　·　神识可预览范围' : '自由漫游　·　打开全岛地图看景')
+    expires = time + 5
+    skipClock = true
+  }
   function hide() {
     angle.close()
     stick.reset()
@@ -148,10 +169,16 @@ function start() {
   }
   byId('near').onclick = () => focus(zoom * 1.22)
   byId('far').onclick = () => focus(zoom / 1.22)
-  byId('home').onclick = home
+  byId('home').onclick = () => {
+    if (!run) home()
+  }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open) return
+    if (log.dialog.open) {
+      if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
+      return
+    }
     if (e.code === 'KeyM' && !e.repeat && !book.dialog.open) {
       if (map.dialog.open) map.dialog.close()
       else openMap()
@@ -164,10 +191,18 @@ function start() {
       return
     }
     if (book.dialog.open) return
+    if (e.code === 'KeyP' && !e.repeat) {
+      log.open()
+      return
+    }
+    if (run && e.code === 'KeyQ' && !e.repeat) {
+      openMap(true)
+      return
+    }
     if (angle.handleKey(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.code === 'KeyH' && !e.repeat) hide()
-    if (e.code === 'KeyR') home()
+    if (!run && e.code === 'KeyR') home()
     if (e.code === 'Escape') route = []
     if (e.key === '+' || e.key === '=') focus(zoom * 1.16)
     if (e.key === '-') focus(zoom / 1.16)
@@ -215,33 +250,50 @@ function start() {
   }
   window.addEventListener('blur', releaseInputs)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseInputs()
+    skipClock = true
+    if (document.hidden) {
+      releaseInputs()
+      if (run && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
+    }
   })
   const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || taps.has(a) || taps.has(b))
-  function advance(dt: number) {
+  function advance(dt: number, seconds: number) {
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     const step = pace.advance(pos, dx, dz, route, nav, dt)
+    run?.advance(pos, seconds)
     hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
+  }
+  let skipClock = true
+  for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
+    dialog.addEventListener('close', () => {
+      skipClock = true
+    })
   }
   let settle = 0,
     then = performance.now(),
     label = ''
   function frame(now: number) {
-    const dt = clamp((now - then) * 0.001, 0, 0.09)
+    // A slow GPU must not buy extra play time. Cap only the movement integrator.
+    const elapsed = Math.max(0, (now - then) * 0.001)
+    const dt = Math.min(elapsed, 0.09)
     then = now
-    if (map.dialog.open || book.dialog.open) {
+    if (map.dialog.open || book.dialog.open || log.dialog.open || document.hidden) {
+      skipClock = true
       if (book.dialog.open) book.draw(now * 0.001)
       requestAnimationFrame(frame)
       return
     }
+    const activeSeconds = skipClock ? 0 : elapsed
+    skipClock = false
     const x = pos.x,
       z = pos.z
     // Keep step events and changes of heading even on a slow render frame.
     const ticks = Math.max(1, Math.ceil(dt * 90))
     for (let tick = 0; tick < ticks; tick++) {
       time += dt / ticks
-      advance(dt / ticks)
+      advance(dt / ticks, activeSeconds / ticks)
+      if (run?.outcome) break
     }
     taps.clear()
     const y = travelHeight(pos.x, pos.z) + 1.19 * heroScale
@@ -267,15 +319,20 @@ function start() {
       byId('region').textContent = current
     }
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
-    book.animate(time, pos)
+    book.animate(time, pos, run)
     flutter(time)
-    glimmer(time)
+    glimmer(time, run)
+    mist(run)
+    log.update()
     rotateMill(time)
     breeze.value = time
     map.draw(hero.root.rotation.y, route)
     renderer.render(scene, camera)
+    if (run?.outcome) log.open()
     requestAnimationFrame(frame)
   }
+  const mode = new URLSearchParams(location.search).get('mode')
+  reset(mode === 'roam' || mode === 'hunt' ? mode : 'title')
   frame(then)
   byId('loading').remove()
 }

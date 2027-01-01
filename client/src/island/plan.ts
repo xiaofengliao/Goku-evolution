@@ -118,7 +118,7 @@ export const lookouts = tunnels.map((t) => ({
 }))
 export const destinations = [...sites, ...lookouts, ...bridges]
 
-// Static art placements from the approved example. No collection state here.
+// Shared fixed placements. Each expedition owns its own moving objects and memory.
 export const orbs = [
   [215, 864],
   [210, 349],

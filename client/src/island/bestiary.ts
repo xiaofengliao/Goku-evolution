@@ -2,6 +2,7 @@ import './bestiary.css'
 import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
+import type { Expedition } from './exploration'
 import { wildlife } from './plan'
 
 // Keep legacy models in the gallery. Only these six species inhabit the island.
@@ -99,10 +100,12 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
       }
       return false
     },
-    animate(t: number, p: Point) {
+    animate(t: number, p: Point, run?: Expedition) {
       for (const [i, actor] of cast.entries()) {
         const q = actor.root.position
-        actor.root.visible = Math.abs(p.x - q.x) < 28 && Math.abs(p.z - q.z) < 49
+        actor.root.visible = run
+          ? !!run.monsters[i].seen?.live
+          : Math.abs(p.x - q.x) < 28 && Math.abs(p.z - q.z) < 49
         if (actor.root.visible) actor.animate(t + i * 1.7)
       }
     },

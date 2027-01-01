@@ -1,3 +1,6 @@
+import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
+import { mist } from './fog'
+import { species } from './creatures'
 import { relief } from './ridges'
 import { destinations, tunnels, orbs, wildlife, viewpoint } from './plan'
 import {
@@ -205,6 +208,15 @@ export function radar(
   let target: Point | undefined
   const symbols: Record<number, string> = { 0: '蟾', 2: '犀', 5: '豆', 6: '猪', 7: '蜥', 8: '甲' }
   const layers = document.getElementById('samples')!
+  const element = (id: string) => document.getElementById(id)!
+  const preview = element('preview'),
+    forecast = element('forecast'),
+    inspect = element('inspect')
+  const cast = element('castSense') as HTMLButtonElement
+  const fog = mist()
+  let run: Expedition | undefined
+  let forecasting = false,
+    quick = false
   let showSamples = false
   let current: Point[] = []
   function drawSamples() {
@@ -224,37 +236,132 @@ export function radar(
     }
   }
   const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 69 })
+  // Unknown interior is opaque on both maps. Show only island geography
+  // already surveyed; the preview never consults the underlying objects.
+  function paper(ctx: CanvasRenderingContext2D, path: Point[]) {
+    if (run) {
+      const left = px(grid.west),
+        top = py(grid.north)
+      const width = grid.width * scale,
+        height = grid.height * scale
+      ctx.fillStyle = '#123446'
+      ctx.fillRect(0, 0, w, h)
+      ctx.drawImage(base, left, top, width, height, left, top, width, height)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(fog(run), left, top, width, height)
+      ctx.imageSmoothingEnabled = true
+      if (ctx === c) {
+        ctx.fillStyle = '#d6fff824'
+        for (let x = (w / 2) % 120; x < w; x += 120)
+          for (let y = (h / 2) % 95; y < h; y += 95) {
+            ctx.fillRect(x - 6, y - 1, 12, 2)
+            ctx.fillRect(x - 1, y - 6, 2, 12)
+          }
+      }
+    } else ctx.drawImage(base, 0, 0)
+    itinerary(ctx, pos, path)
+  }
+  function rectangle(ctx: CanvasRenderingContext2D, r: number) {
+    const x = px(pos.x - screen.x * r),
+      y = py(pos.z - screen.z * r)
+    const width = screen.x * r * scale * 2,
+      height = screen.z * r * scale * 2
+    ctx.save()
+    ctx.lineWidth = r === 1 ? 3 : 7
+    ctx.strokeStyle = r === 1 ? '#c6fff0' : '#ffe18a'
+    ctx.setLineDash(r === 1 ? [10, 6] : [25, 10])
+    ctx.fillStyle = r === 1 ? '#9dfdec17' : '#ffc44226'
+    ctx.fillRect(x, y, width, height)
+    ctx.strokeRect(x, y, width, height)
+    ctx.restore()
+  }
+  function intelligence(ctx: CanvasRenderingContext2D, mini: boolean) {
+    if (!run) return
+    ctx.save()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    rectangle(ctx, 1)
+    if (forecasting && !mini) rectangle(ctx, senseRange)
+    for (const m of run.monsters) {
+      if (!m.seen) continue
+      const { x, z, live } = m.seen
+      const r = mini ? 11 : m.id <= 2 ? 30 : 23
+      ctx.beginPath()
+      ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
+      ctx.fillStyle = live ? '#ad3651' : '#514664'
+      ctx.fill()
+      ctx.lineWidth = mini ? 2 : 3
+      ctx.strokeStyle = live ? '#ffdfbf' : '#dbcce9'
+      ctx.stroke()
+      ctx.font = 'bold ' + Math.round(r * 1.22) + 'px system-ui,sans-serif'
+      ctx.fillStyle = '#fff3e4'
+      ctx.fillText(symbols[m.id], px(x), py(z))
+    }
+    for (const [i, ball] of run.balls.entries()) {
+      if (!ball.seen || ball.taken !== undefined) continue
+      const { x, z, live } = ball.seen
+      const r = mini ? 13 : 32
+      ctx.save()
+      ctx.translate(px(x), py(z))
+      ctx.strokeStyle = live ? '#ffffcd' : '#ffb659'
+      ctx.lineWidth = mini ? 2 : 5
+      ctx.fillStyle = live ? '#ffae20' : '#623922'
+      ctx.shadowColor = '#341c10'
+      ctx.shadowBlur = 6
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.shadowBlur = 0
+      ctx.font = '900 ' + Math.round(r * 1.54) + 'px system-ui,sans-serif'
+      ctx.fillStyle = live ? '#7f2607' : '#ffde87'
+      ctx.fillText(String(i + 1), 0, 0)
+      ctx.restore()
+    }
+    ctx.restore()
+  }
   function paint(path: Point[]) {
-    c.drawImage(base, 0, 0)
-    itinerary(c, pos, path)
+    paper(c, path)
     c.textAlign = 'center'
-    if (showSamples) drawSamples()
-    for (const site of showSamples ? orbs : destinations) {
-      const span = site.name.endsWith('桥')
-      c.font = span ? 'bold 36px system-ui,sans-serif' : 'bold 44px system-ui,sans-serif'
-      const { x, y } = pin(site),
-        wide = c.measureText(site.name).width + 34
-      const active = target === site
-      c.beginPath()
-      c.roundRect(x - wide / 2, y - 31, wide, 62, 24)
-      c.fillStyle = active ? '#ffcf69' : showSamples ? '#aa510e' : span ? '#764330ed' : '#113e36ea'
-      c.fill()
-      c.strokeStyle = '#ffe3a8'
-      c.lineWidth = 3
-      c.stroke()
-      c.fillStyle = active ? '#163c37' : '#fff6d6'
-      c.fillText(site.name, x, y + 14)
-      c.beginPath()
-      c.moveTo(x, y + 56)
-      c.lineTo(x + 12, y + 69)
-      c.lineTo(x, y + 82)
-      c.lineTo(x - 12, y + 69)
-      c.closePath()
-      c.fillStyle = active ? '#ff7625' : '#ffdc70'
-      c.fill()
-      c.strokeStyle = '#583717'
-      c.lineWidth = 4
-      c.stroke()
+    if (run) {
+      intelligence(c, false)
+      c.fillStyle = '#ecf6de'
+      c.font = 'bold 35px system-ui,sans-serif'
+      c.textAlign = 'left'
+      c.fillText('陆地探索 ' + (run.coverage * 100).toFixed(1) + '%', 150, 76)
+      c.textAlign = 'right'
+      c.fillStyle = '#ffda81'
+      c.fillText(forecasting ? '神识 5 × 5 屏' : '雷达 2 × 2 屏', w - 48, 76)
+      c.textAlign = 'center'
+    } else {
+      if (showSamples) drawSamples()
+      for (const site of showSamples ? orbs : destinations) {
+        const span = site.name.endsWith('桥')
+        c.font = span ? 'bold 36px system-ui,sans-serif' : 'bold 44px system-ui,sans-serif'
+        const { x, y } = pin(site),
+          wide = c.measureText(site.name).width + 34
+        const active = target === site
+        c.beginPath()
+        c.roundRect(x - wide / 2, y - 31, wide, 62, 24)
+        c.fillStyle = active ? '#ffcf69' : showSamples ? '#aa510e' : span ? '#764330ed' : '#113e36ea'
+        c.fill()
+        c.strokeStyle = '#ffe3a8'
+        c.lineWidth = 3
+        c.stroke()
+        c.fillStyle = active ? '#163c37' : '#fff6d6'
+        c.fillText(site.name, x, y + 14)
+        c.beginPath()
+        c.moveTo(x, y + 56)
+        c.lineTo(x + 12, y + 69)
+        c.lineTo(x, y + 82)
+        c.lineTo(x - 12, y + 69)
+        c.closePath()
+        c.fillStyle = active ? '#ff7625' : '#ffdc70'
+        c.fill()
+        c.strokeStyle = '#583717'
+        c.lineWidth = 4
+        c.stroke()
+      }
     }
     arrow(c, px(pos.x), py(pos.z), heading, 1.43)
     c.fillStyle = '#fff4cf'
@@ -262,37 +369,123 @@ export function radar(
     c.fillText('N', 66, 60)
     arrow(c, 66, 97, 0, 1.2)
   }
-  function resetSelection() {
+  function resetSelection(message?: string) {
     target = undefined
-    trip.textContent = showSamples ? '示例布点 · 点选龙珠看景' : '点击地名或空地规划路线'
+    trip.textContent =
+      message ??
+      (run
+        ? '数字代表龙珠 · 暗色为上次记录'
+        : showSamples
+          ? '示例布点 · 点选龙珠看景'
+          : '点击地名或空地规划路线')
     travel.hidden = true
     paint(current)
   }
   layers.onclick = () => {
+    if (run) return
     showSamples = !showSamples
     layers.textContent = showSamples ? '返回地标' : '查看布点'
     layers.setAttribute('aria-pressed', String(showSamples))
     resetSelection()
   }
-  function open(path: Point[]) {
-    current = path
-    dialog.showModal()
+  function setForecast(active: boolean) {
+    forecasting = active
+    forecast.hidden = !active
+    trip.hidden = active
+    preview.hidden = !run || active
+    element('mapTitle').textContent = active ? '神识预览' : '全岛地图'
+    if (!run || !active) return
+    const { land, water, ridge, known, w, h } = run.preview()
+    const pct = (n: number) => ((100 * n) / (w * h)).toFixed(0) + '%'
+    element('yield').innerHTML =
+      '<b>新陆地 ' +
+      land +
+      ' 格</b><span>已探 ' +
+      pct(known) +
+      ' · 水域 ' +
+      pct(water) +
+      ' · 山脊 ' +
+      pct(ridge) +
+      '</span>'
+    cast.textContent = '释放 · ' + cost + ' 瓶'
+    cast.disabled = run.water < cost
+    element('refill').hidden = !cast.disabled
+  }
+  preview.onclick = () => {
+    quick = false
+    setForecast(true)
     resetSelection()
   }
-  document.getElementById('closeMap')!.onclick = () => dialog.close()
-  document.getElementById('depart')!.onclick = () => {
-    if (target) go(target)
+  element('refill').onclick = () => {
+    if (!forecasting || !run?.replenish()) return
+    setForecast(true)
+  }
+  element('cancelSense').onclick = () => {
+    if (quick) dialog.close()
+    else {
+      setForecast(false)
+      resetSelection()
+    }
+  }
+  cast.onclick = () => {
+    if (!forecasting || !run) return
+    const pulse = run.sense()
+    if (!pulse) return
+    setForecast(false)
+    resetSelection('新探 ' + pulse.land + ' 格 · 发现 ' + pulse.found + ' 颗龙珠')
+  }
+  dialog.addEventListener('close', () => {
+    forecasting = false
+  })
+  function select(p: Point, name?: string, details?: string) {
+    const path = nav.route(pos, p, run?.known),
+      end = path[path.length - 1]
+    const clipped = Math.hypot(p.x - end.x, p.z - end.z) > 0.75
+    target = run ? end : name ? p : end
+    const title = run && clipped ? '探明边界' : (name ?? region(end.x, end.z))
+    trip.textContent =
+      title + ' · ' + Math.round(routeDistance(pos, path)) + ' 格' + (details ? ' · ' + details : '')
+    travel.hidden = false
+    inspect.hidden = !!run || !name
+    paint(path)
+  }
+  function selectOrb(i: number) {
+    const seen = run?.balls[i]?.seen
+    if (!seen || seen.state === 'collected') return
+    select(seen, orbs[i].name, seen.live ? '实时' : '记录于 ' + clock(seen.at))
+  }
+  function open(path: Point[], sense = false, slot?: number) {
+    current = path
+    quick = !!run && sense
+    dialog.showModal()
+    setForecast(quick)
+    resetSelection()
+    if (slot !== undefined) selectOrb(slot)
+  }
+  element('closeMap').onclick = () => dialog.close()
+  element('depart').onclick = () => {
+    if (target && !forecasting) go(target)
     dialog.close()
   }
-  document.getElementById('inspect')!.onclick = () => {
-    if (target) jump(viewpoint(target))
+  inspect.onclick = () => {
+    if (target && !run) jump(viewpoint(target))
     dialog.close()
   }
   atlas.onclick = (e) => {
+    if (forecasting) return
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
-    // Labels and the diamonds below them both work as touch targets.
+    const p = { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ }
+    if (run) {
+      const near = (q: Point) => Math.hypot(q.x - p.x, q.z - p.z) < 9
+      const i = run.balls.findIndex((b) => b.seen && b.taken === undefined && near(b.seen))
+      if (i !== -1) return selectOrb(i)
+      const m = run.monsters.find((m) => m.seen && near(m.seen))
+      if (m?.seen)
+        return select(m.seen, species[m.id].name, m.seen.live ? '实时' : '记录于 ' + clock(m.seen.at))
+      return select(p)
+    }
     const site = (showSamples ? orbs : destinations).find((p) => {
       const { x, y } = pin(p)
       return (
@@ -300,30 +493,36 @@ export function radar(
         Math.hypot(x - u, y + 69 - v) < 38
       )
     })
-    const path = nav.route(pos, site ?? { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ })
-    target = site ?? path[path.length - 1]
-    const distance = routeDistance(pos, path)
-    trip.textContent = (site?.name ?? region(target.x, target.z)) + ' · ' + Math.round(distance) + ' 格'
-    travel.hidden = false
-    document.getElementById('inspect')!.hidden = !site
-    paint(path)
+    select(site ?? p, site?.name)
+  }
+  function setRun(session?: Expedition) {
+    run = session
+    layers.hidden = !!run
+    showSamples = false
+    layers.textContent = '查看布点'
+    layers.setAttribute('aria-pressed', 'false')
+    forecasting = false
   }
   const radius = 160
   canvas.onclick = (e) => {
     const r = canvas.getBoundingClientRect()
-    go({
+    const p = {
       x: pos.x + (((e.clientX - r.left) / r.width - 0.5) * 2 * radius) / scale,
       z: pos.z + (((e.clientY - r.top) / r.height - 0.5) * 2 * radius) / scale,
-    })
+    }
+    const ball = run?.balls.find(
+      (b) => b.seen && b.taken === undefined && Math.hypot(p.x - b.seen.x, p.z - b.seen.z) < 3,
+    )
+    go(ball?.seen ?? p)
   }
   function draw(yaw: number, path: Point[]) {
     heading = yaw
-    ctx.fillStyle = '#1b7589'
+    ctx.fillStyle = run ? '#123446' : '#1b7589'
     ctx.fillRect(0, 0, 320, 320)
     ctx.save()
     ctx.translate(radius - px(pos.x), radius - py(pos.z))
-    ctx.drawImage(base, 0, 0)
-    itinerary(ctx, pos, path)
+    paper(ctx, path)
+    intelligence(ctx, true)
     ctx.restore()
     arrow(ctx, radius, radius, yaw, 1.1)
     ctx.fillStyle = '#fffad9'
@@ -334,5 +533,5 @@ export function radar(
     ctx.strokeText('N', 160, 30)
     ctx.fillText('N', 160, 30)
   }
-  return { dialog, draw, open }
+  return { dialog, draw, open, setRun }
 }

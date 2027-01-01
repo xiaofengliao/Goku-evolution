@@ -8,11 +8,35 @@
     />
     <meta name="theme-color" content="#133b37" />
     <link rel="icon" href="/goku.png" />
-    <title>龟仙岛 · 全岛漫游</title>
+    <title>龟仙岛 · 龙珠争夺战</title>
   </head>
   <body style="margin: 0; background: #143e39">
     <canvas id="island" aria-label="龟仙岛三维漫游，点击地面、拖动摇杆或用方向键移动"></canvas>
-    <main id="overlay">
+    <main id="overlay" hidden>
+      <button id="menu" title="打开菜单和记录 (P)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5V19M16 5V19" stroke-width="4" /></svg>
+        <span>菜单</span>
+      </button>
+      <div id="progress">
+        <button id="time" aria-label="查看本局记录" title="查看本局记录 (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 13V8M12 13l3 2M10 2h4" />
+          </svg>
+          <span id="remaining">20:00</span>
+        </button>
+        <div id="slots" aria-label="龙珠收集进度"></div>
+        <b id="count">0 / 7</b>
+      </div>
+      <button id="sense" title="预览神识范围 (Q)">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
+          <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
+          <circle cx="20" cy="20" r="5" fill="currentColor" />
+        </svg>
+        <span>神识<small id="water">神水 10/10</small></span>
+      </button>
+      <div id="news" role="status"></div>
       <div class="nameplate">
         <img src="/goku.png" alt="悟空" />
         <div><span>龟 仙 岛</span><strong id="region">溪畔小径</strong></div>
@@ -79,6 +103,7 @@
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
         <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
+        <button id="preview" hidden>神识预览</button>
         <button id="samples" aria-pressed="false">查看布点</button>
         <button id="closeMap" aria-label="关闭地图">
           <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
@@ -86,6 +111,14 @@
       </header>
       <canvas id="atlasMap" width="2120" height="1600" aria-label="点击地图或地名规划路线"></canvas>
       <footer>
+        <div id="forecast" hidden>
+          <div id="yield"></div>
+          <div class="choices">
+            <button id="cancelSense">取消</button>
+            <button id="refill">测试补给</button>
+            <button id="castSense">释放神识</button>
+          </div>
+        </div>
         <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
         <div id="travel" hidden>
           <button id="inspect">看景直达</button><button id="depart">跑步前往</button>
@@ -105,6 +138,44 @@
         <div class="turn">拖动旋转　·　左右切换</div>
         <p id="beastText"></p>
       </div>
+    </dialog>
+    <dialog id="launch" aria-labelledby="gameTitle">
+      <section>
+        <div class="edition"><i></i>龟仙岛 · 探索篇</div>
+        <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
+        <div id="prizes" aria-hidden="true"></div>
+        <p>
+          在 <b>20 分钟</b>内找到七颗龙珠。<br />雷达沿途揭开迷雾，靠近龙珠即可收集。<br />消耗
+          <b>10 瓶神水</b>，用神识探查更远的地方。
+        </p>
+        <div class="entry">
+          <button id="begin" class="gold">开始寻珠 <span>›</span></button>
+          <button id="roam">自由漫游</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="journal" aria-labelledby="journalTitle">
+      <header>
+        <div>
+          <small id="journalMode">龟仙岛</small>
+          <h2 id="journalTitle">本局记录</h2>
+        </div>
+        <button id="resume" class="gold">继续探索</button>
+      </header>
+      <section id="report">
+        <div id="metrics"></div>
+        <div id="timeline"></div>
+        <div id="history"></div>
+        <p>探索率按可通行地形估算。重复路程指再次进入走过的格子所走的距离。</p>
+      </section>
+      <footer>
+        <button id="quit">返回标题</button>
+        <button id="restart">重新寻珠</button>
+      </footer>
+      <section id="confirmExit" hidden>
+        <p>离开后将清空本局进度。</p>
+        <button id="keep">取消</button><button id="leave" class="gold">确定</button>
+      </section>
     </dialog>
     <div id="loading">正在绘制龟仙岛…</div>
     <script type="module" src="/src/island/main.ts"></script>

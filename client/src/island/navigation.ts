@@ -17,6 +17,7 @@ import {
   type Point,
 } from './map.ts'
 const { abs, round, hypot } = Math
+type Knowledge = (x: number, z: number) => boolean
 const unit = 0.25
 const cols = (limits.x * 2) / unit + 1,
   rows = (limits.z * 2) / unit + 1
@@ -27,6 +28,12 @@ const point = (i: number) => ({
   z: Math.floor(i / cols) * unit + midZ - limits.z,
 })
 const dist = (a: Point, b: Point) => hypot(a.x - b.x, a.z - b.z)
+
+// Apply the same knowledge check to the direct path, flood fill and smoothing.
+// Otherwise an apparently valid shortcut could reveal a bridge under fog.
+function known(i: number, seen?: Knowledge) {
+  return !seen || seen((i % cols) * unit + midX - limits.x, Math.floor(i / cols) * unit + midZ - limits.z)
+}
 
 // Rasterize solid footprints once. Keyboard steering and route planning use the same clearance.
 export class Navigation {
@@ -78,7 +85,8 @@ export class Navigation {
   }
   // Visit every grid cell touched by a straight segment. Fixed sample
   // distances can miss a blocked corner on a long diagonal.
-  clear(a: Point, b: Point) {
+  clear(a: Point, b: Point, seen?: Knowledge) {
+    if (seen && (!seen(a.x, a.z) || !seen(b.x, b.z))) return false
     if (!this.valid(a.x, a.z) || !this.valid(b.x, b.z)) return false
     let at = index(a.x, a.z)
     const end = index(b.x, b.z)
@@ -97,7 +105,7 @@ export class Navigation {
         at += sx
         nextX += tx
       }
-      if (this.blocked[at]) return false
+      if (this.blocked[at] || !known(at, seen)) return false
     }
     return true
   }
@@ -105,12 +113,12 @@ export class Navigation {
   // resolves to the closest reachable bank, doorway or stretch of sand.
   private parent = new Int32Array(cols * rows)
   private queue = new Int32Array(cols * rows)
-  route(from: Point, target: Point) {
+  route(from: Point, target: Point, seen?: Knowledge) {
     const to = {
       x: clamp(target.x, midX - limits.x, midX + limits.x),
       z: clamp(target.z, midZ - limits.z, midZ + limits.z),
     }
-    if (this.clear(from, to)) return [to]
+    if (this.clear(from, to, seen)) return [to]
     const start = index(from.x, from.z),
       end = index(to.x, to.z)
     // 0 = unseen, 1 = solid. The outermost row and column are solid
@@ -127,6 +135,10 @@ export class Navigation {
       for (let j = 0; j < 4; j++) {
         const q = p + (j === 0 ? -cols : j === 1 ? 1 : j === 2 ? cols : -1)
         if (parent[q] !== 0) continue
+        if (!known(q, seen)) {
+          parent[q] = 1
+          continue
+        }
         parent[q] = p
         queue[count++] = q
       }
@@ -154,18 +166,18 @@ export class Navigation {
       // Bisect the path instead of rescanning the whole island for every bend.
       let next = i,
         lo = 0
-      if (this.clear(cursor, path[0])) next = 0
+      if (this.clear(cursor, path[0], seen)) next = 0
       else
         while (lo + 1 < next) {
           const mid = (lo + next) >>> 1
-          if (this.clear(cursor, path[mid])) next = mid
+          if (this.clear(cursor, path[mid], seen)) next = mid
           else lo = mid
         }
       cursor = path[next]
       result.push(cursor)
       i = next - 1
     }
-    if (best === end && dist(cursor, to) > 0.01 && this.clear(cursor, to)) result.push(to)
+    if (best === end && dist(cursor, to) > 0.01 && this.clear(cursor, to, seen)) result.push(to)
     return result
   }
 }

@@ -3,10 +3,10 @@ import { starCounts } from '../relics'
 import { makeOrb } from '../treasure'
 import { canvasMap } from '../shapes'
 import { floor } from './map'
+import type { Expedition } from './exploration'
 import { orbs } from './plan'
 
-// Art preview only. The encounter and collection rules are independent of the scenery.
-export function sampleOrbs(scene: T.Scene) {
+export function islandOrbs(scene: T.Scene) {
   const light = new T.SpriteMaterial({
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -31,8 +31,36 @@ export function sampleOrbs(scene: T.Scene) {
     scene.add(mesh)
     return { mesh, glow, rest: mesh.position.y }
   })
-  return (time: number) => {
+  const ring = new T.Mesh(
+    new T.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0xffdc61, transparent: true, depthWrite: false, side: T.DoubleSide }),
+  )
+  scene.add(ring)
+  return (time: number, run?: Expedition) => {
+    ring.visible = false
     for (const [i, { mesh, glow, rest }] of balls.entries()) {
+      const ball = run?.balls[i]
+      const since = ball?.taken === undefined ? Infinity : run!.elapsed - ball.taken
+      mesh.visible = !ball || (!!ball.seen?.live && ball.state === 'ground')
+      if (ball && run && since < 0.48) {
+        const t = since / 0.48
+        ring.visible = true
+        ring.position.set(ball.x, rest - 0.74, ball.z)
+        ring.scale.setScalar(0.23 + t * 1.9)
+        ring.material.opacity = 1 - t
+        mesh.visible = true
+        mesh.position.set(
+          ball.x + (run.position.x - ball.x) * t,
+          rest + 1.75 * Math.sin(Math.PI * t),
+          ball.z + (run.position.z - ball.z) * t,
+        )
+        mesh.scale.setScalar(0.87 * (1 - t * t))
+        continue
+      }
+      if (!mesh.visible) continue
+      mesh.scale.setScalar(0.87)
+      mesh.position.x = ball?.x ?? orbs[i].x
+      mesh.position.z = ball?.z ?? orbs[i].z
       mesh.position.y = rest + 0.09 * Math.sin(time * 2 + i)
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }
