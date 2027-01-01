@@ -27,7 +27,7 @@ const name = (m: Monster) => species[m.id].name
 const priority = (m: Monster) =>
   m.carrying || m.activity === 'charge' || m.target
     ? 0
-    : m.activity === 'attack'
+    : m.activity === 'attack' || m.activity === 'chase'
       ? 1
       : m.activity === 'sleep'
         ? 3
@@ -135,12 +135,15 @@ export function techniqueMenu(
           distance(run.position, landing).toFixed(1) +
           ' 格' +
           (pickup >= 0 ? ' · 落地后拾取需 2 秒' : '')
-        const threat = targets.find((m) => m.profile.attack)
+        const threat = targets.find((m) => m.profile.attack && distance(landing, m) <= m.profile.attack.range)
+        const chase = targets.find((m) => m.profile.attack)
         hint = threat
           ? '落点在' + name(threat) + '的攻击范围内'
-          : targets.length
-            ? '将惊醒' + targets.map(name).join('、')
-            : '未发现警戒威胁 · 仅预判雷达内怪物'
+          : chase
+            ? '落点在' + name(chase) + '的警戒范围内，会被追击'
+            : targets.length
+              ? '将惊醒' + targets.map(name).join('、')
+              : '未发现警戒威胁 · 仅预判雷达内怪物'
       }
     } else if (aim.skill === 'beam' && aim.target) {
       const m = aim.target

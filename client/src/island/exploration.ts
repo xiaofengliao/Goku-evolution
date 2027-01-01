@@ -28,7 +28,7 @@ import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, radarRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
 export { screen, inRange, radarRange, senseRange, pickupRadius }
-export const maxWater = 20
+export const maxWater = 50
 export const cost = maxWater
 export const duration = 8 * 60
 export const pickupSeconds = 2

@@ -1,4 +1,5 @@
 import './bestiary.css'
+import type { ScenePick } from './picking'
 import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
@@ -120,16 +121,22 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
     dialog,
     open: () => show(slot),
     details: (i: number, m?: Monster) => show(samples[i].id, m, true),
-    pick(ray: T.Raycaster, groundDistance: number) {
-      let index: number | undefined
-      for (const [i, actor] of active) {
-        const hit = ray.intersectObject(actor.root, true)[0]
-        if (hit && hit.distance < groundDistance) {
-          index = i
-          groundDistance = hit.distance
-        }
+    pick(pick: ScenePick, run?: Expedition) {
+      for (const [index, { root, lift }] of active) {
+        const m = run?.monsters[index]
+        if (m && (!m.seen?.live || !m.hp)) continue
+        const height = species[samples[index].id].height * (m?.activity === 'sleep' ? 0.72 : 1)
+        const center = root.position.clone()
+        // Follow the actual bob, hop or flight of the rendered body.
+        center.y += height * 0.5 + lift
+        pick.consider(
+          { kind: 'monster', index },
+          root,
+          center,
+          height * 0.42,
+          m?.moving ? m.profile.speed : 0,
+        )
       }
-      return index
     },
     position: (i: number) => active.get(i)?.root.position,
     animate(t: number, p: Point, run?: Expedition) {

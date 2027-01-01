@@ -82,6 +82,10 @@
   background: #382158ee;
   border-color: #dfbcff;
 }
+#signs .tag.chase {
+  background: #8d3d12ed;
+  color: #ffe196;
+}
 #signs .tag.attack {
   background: #811a1ae8;
   border-color: #ff7963;

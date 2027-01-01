@@ -3,7 +3,9 @@ import { orbReticle, starCounts } from '../relics'
 import { makeOrb } from '../treasure'
 import { canvasMap } from '../shapes'
 import { floor } from './map'
-import type { Expedition } from './exploration'
+import { pickupSeconds, type Expedition } from './exploration'
+import type { Walker } from './walker'
+import type { ScenePick } from './picking'
 import { orbs } from './plan'
 
 // The mesh radius is 0.435. Leave a small margin for the bob and sloping ground.
@@ -51,21 +53,17 @@ export function islandOrbs(scene: T.Scene) {
     new T.MeshBasicMaterial({ color: 0xffdc61, transparent: true, depthWrite: false, side: T.DoubleSide }),
   )
   scene.add(ring)
-  // Test the visible sphere itself, never its halo or the pickup animation.
-  // On a shallow camera ray, the ground behind it can be several steps away.
-  function pick(ray: T.Raycaster, limit: number) {
-    let nearest: { index: number; distance: number; point: T.Vector3 } | undefined
-    for (const [index, { mesh, pickable }] of balls.entries()) {
-      if (!pickable) continue
-      const hit = ray.intersectObject(mesh, false)[0]
-      if (hit && hit.distance < limit) {
-        limit = hit.distance
-        nearest = { index, distance: hit.distance, point: mesh.position }
-      }
-    }
-    return nearest
+  function pick(pick: ScenePick) {
+    for (const [index, { mesh, pickable }] of balls.entries())
+      if (pickable) pick.consider({ kind: 'orb', index }, mesh, mesh.position, mesh.scale.x / 2)
   }
-  function update(time: number, run?: Expedition) {
+  function destination(i: number, run?: Expedition) {
+    if (balls[i].pickable && (!run || (run.balls[i].state === 'ground' && run.balls[i].seen?.live)))
+      return run?.balls[i] ?? orbs[i]
+  }
+  const release = new T.Vector3()
+  let released: number | undefined
+  function update(time: number, run?: Expedition, palms?: Walker['palms']) {
     ring.visible = false
     for (const [i, { mesh, glow }] of balls.entries()) {
       const ball = run?.balls[i]
@@ -77,32 +75,40 @@ export function islandOrbs(scene: T.Scene) {
       const ground = floor(x, z)
       const rest = ground + hover
       if (ball && run && since < 0.48) {
+        // Finish at the hands, even if the player starts moving on the next frame.
+        if (released !== i) {
+          release.copy(palms?.center ?? mesh.position)
+          released = i
+        }
         const t = since / 0.48
         ring.visible = true
         ring.position.set(ball.x, ground + 0.16, ball.z)
         ring.scale.setScalar(0.23 + t * 1.9)
         ring.material.opacity = 1 - t
         mesh.visible = true
-        mesh.position.set(
-          ball.x + (run.position.x - ball.x) * t,
-          rest + 1.75 * Math.sin(Math.PI * t),
-          ball.z + (run.position.z - ball.z) * t,
-        )
-        mesh.scale.setScalar(0.87 * (1 - t * t))
+        mesh.position.copy(release)
+        mesh.position.y += 1.6 * t
+        mesh.scale.setScalar(0.49 * (1 - t * t))
         continue
       }
+      if (released === i) released = undefined
       mesh.scale.setScalar(0.87)
       mesh.position.x = x
       mesh.position.z = z
       mesh.position.y = rest + 0.045 * Math.sin(time * 2 + i)
+      if (palms && run?.pickup && run.pickup.ball === ball) {
+        const grab = palms.weight * T.MathUtils.smoothstep(run.pickup.seconds / pickupSeconds, 0.17, 0.46)
+        mesh.position.lerp(palms.center, grab)
+        mesh.scale.setScalar(0.87 - 0.38 * grab)
+      }
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }
     if (selected !== undefined && !balls[selected].pickable) selected = undefined
-    focus.visible = selected !== undefined
+    focus.visible = selected !== undefined && (!run?.pickup || run.pickup.ball !== run.balls[selected])
     if (selected !== undefined) {
       focus.position.copy(balls[selected].mesh.position)
       focus.scale.setScalar(reducedMotion.matches ? 1.94 : 1.94 + 0.1 * Math.sin(time * 5))
     }
   }
-  return { update, pick, select }
+  return { update, pick, select, destination }
 }

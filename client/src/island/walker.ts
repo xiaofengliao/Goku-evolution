@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { pickupSeconds, type Expedition } from './exploration'
 import { charge } from './techniques'
 import { kid, wag } from '../goku/kid'
 import { clamp, floor, trees, type Point } from './map'
@@ -29,7 +30,24 @@ export class Walker {
     this.root.scale.setScalar(scale)
     this.gait = new Gait(scale)
   }
+  private gather = 0
+  private crouch = 0
+  private hand = new T.Vector3()
+  private grip = new T.Vector3()
+  get gathering() {
+    return this.gather > 0
+  }
+  // The centre of the two fists in world space, including slope, stance and facing.
+  get palms() {
+    if (!this.gathering) return
+    this.grip.set(0, 0, 0)
+    for (const [, , , , elbow] of this.limbs)
+      this.grip.addScaledVector(elbow.localToWorld(this.hand.set(0, -0.36, 0)), 0.5)
+    this.grip.y += 0.06 * this.scale
+    return { center: this.grip, weight: this.gather }
+  }
   reset(yaw?: number) {
+    this.gather = this.crouch = 0
     this.gait = new Gait(this.scale)
     if (yaw !== undefined) this.gait.yaw = yaw
   }
@@ -43,7 +61,31 @@ export class Walker {
     target?: Point,
     charging?: number,
     recoil?: number,
+    pickup?: Expedition['pickup'],
   ) {
+    // Let the last stride land before bending. Walking past a star never
+    // locks movement, and a hit or a new action releases the pose.
+    const reaching = pickup && !target && !dx && !dz && this.gait.activity < 0.04
+    if (reaching) {
+      const { ball, seconds } = pickup
+      const x = p.x - ball.x,
+        z = p.z - ball.z
+      if (hypot(x, z) > 0.18) {
+        const turn = atan2(x, z) - this.gait.yaw
+        const delta = atan2(sin(turn), cos(turn))
+        if (Math.abs(delta) > 0.001) {
+          const yaw = this.gait.yaw + clamp(delta, -11 * dt, 11 * dt)
+          this.gait = new Gait(this.scale)
+          this.gait.yaw = yaw
+        }
+      }
+      const phase = seconds / pickupSeconds
+      this.gather = min(1, this.gather + dt * 4, T.MathUtils.smoothstep(phase, 0.06, 0.39))
+      this.crouch = this.gather * (1 - T.MathUtils.smoothstep(phase, 0.48, 0.84))
+    } else {
+      this.gather = max(0, this.gather - dt * 5)
+      this.crouch = min(this.crouch, this.gather)
+    }
     if (target) {
       const face = atan2(p.x - target.x, p.z - target.z)
       if (this.gait.yaw !== face) {
@@ -68,6 +110,12 @@ export class Walker {
     this.torso.rotation.set(-(0.08 + 0.21 * run) * f - 0.015 * breath, -0.24 * stride, 0.021 * stride)
     this.head.rotation.x = 0.21 + (0.065 + 0.15 * run) * f + 0.017 * sin(time * 2.3)
     this.head.rotation.y = 0.082 * (1 - f) * sin(time * 1.43) + 0.12 * stride
+    if (this.gathering) {
+      this.hips.position.z += 0.09 * this.crouch
+      this.torso.rotation.x -= 0.06 * this.gather + 0.64 * this.crouch
+      this.head.rotation.x -= 0.39 * this.gather - 0.25 * this.crouch
+      this.head.rotation.y *= 1 - this.gather
+    }
     wag(this.root, time, run, stride)
     this.placeLegs(local)
     for (const [i, [thigh, , , arm, elbow, belt]] of this.limbs.entries()) {
@@ -102,6 +150,10 @@ export class Walker {
         this.head.rotation.y = -this.torso.rotation.y
         arm.rotation.set(0.79 + 0.74 * thrust, side * 0.14, side * 0.18)
         elbow.rotation.x = 1.63 - 1.46 * thrust
+      } else if (this.gathering) {
+        arm.rotation.x = arm.rotation.x * (1 - this.gather) + 0.9 * this.gather + 0.46 * this.crouch
+        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, side * 0.055, this.gather)
+        elbow.rotation.x = elbow.rotation.x * (1 - this.gather) + 1.15 * this.gather - 0.68 * this.crouch
       }
       belt.rotation.set(
         0.08 * sin(time * 1.9 + i) + f * max(0.17, thigh.rotation.x),
@@ -145,6 +197,8 @@ export class Walker {
       pelvis = min(pelvis, y + height - thigh.position.y)
       this.targets[i].set(lateral, y - thigh.position.y, along)
     }
+    // Lower the pelvis before solving the knees so the soles remain planted.
+    pelvis -= 0.33 * this.crouch
     hip.y = pelvis - ground
     for (const [i, [thigh, knee, foot]] of this.limbs.entries()) {
       const target = this.targets[i]

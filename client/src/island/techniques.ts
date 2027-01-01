@@ -71,11 +71,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     return {
       error,
       landing: { x: p.x, z: p.z },
-      targets: nearby.filter(
-        (m) =>
-          m.alerts(p) ||
-          (m.profile.attack && !m.blind && distance(m, p) <= m.profile.attack.range && nav.clear(p, m)),
-      ),
+      targets: nearby.filter((m) => m.alerts(p) || m.detects(p, nav)),
     }
   }
   const targets = contacts(run, skill)

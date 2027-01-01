@@ -35,6 +35,7 @@ const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
 export const driller = 4
 export const drillRange = rhinoRange / 3
+export const drillAlertRange = 7.5
 export const drillDamage = rhinoDamage * 3
 export const holderRadius = 1.65
 export const informant = 9
@@ -50,7 +51,7 @@ export const profiles: Record<
     hp: number
     water: number
     ki: number
-    attack?: { range: number; damage: number; name: string }
+    attack?: { alertRange: number; range: number; damage: number; name: string }
   }
 > = {
   0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6, ki: 0 },
@@ -61,7 +62,7 @@ export const profiles: Record<
     hp: 80,
     water: 8,
     ki: 0,
-    attack: { range: rhinoRange, damage: rhinoDamage, name: '重拳' },
+    attack: { alertRange: rhinoRange, range: rhinoRange, damage: rhinoDamage, name: '重拳' },
   },
   [driller]: {
     alert: 0,
@@ -70,7 +71,7 @@ export const profiles: Record<
     hp: 80,
     water: 8,
     ki: 0,
-    attack: { range: drillRange, damage: drillDamage, name: '钻击' },
+    attack: { alertRange: drillAlertRange, range: drillRange, damage: drillDamage, name: '钻击' },
   },
   5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 3, ki: 0 },
   6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 6, ki: 0 },
@@ -85,13 +86,15 @@ export function lootText({ water, ki }: { water: number; ki: number }) {
   if (ki) return '药水 · 回气 ' + ki
   return '线索概率 1/3'
 }
-type Activity = 'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'attack' | 'holding' | 'defeated'
+type Activity =
+  'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'chase' | 'attack' | 'holding' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
   charge: '蓄力',
   leap: '飞扑',
   patrol: '巡逻',
+  chase: '追击',
   attack: '攻击',
   holding: '持珠强化',
   defeated: '已击败',
@@ -128,6 +131,8 @@ export class Monster implements Point {
   carrying?: Orb
   private wait = 0
   private route: Stop[] = []
+  private offPatrol = false
+  private returnPath: Point[] = []
   private next = 0
   private launch?: Point
   private flight = 0
@@ -158,7 +163,8 @@ export class Monster implements Point {
     this.moving = false
     this.tuskTime = 0
     this.attackLeft = 0
-    if (this.activity === 'counter' || this.activity === 'attack') this.activity = 'patrol'
+    if (this.activity === 'counter' || this.activity === 'attack' || this.activity === 'chase')
+      this.activity = 'patrol'
   }
   walked = 0
   moving = false
@@ -184,7 +190,13 @@ export class Monster implements Point {
     if (this.activity === 'leap') return Math.max(this.blind, leapSeconds - this.flight)
     return Infinity
   }
-  // Only monsters with an attack profile initiate combat inside their red circle.
+  // Alarm and impact distances are in tiles. The sleeping toad's ellipse is in screens.
+  detects(p: Point, nav: Navigation) {
+    const attack = this.profile.attack
+    return (
+      !!attack && !this.blind && this.hp > 0 && distance(this, p) <= attack.alertRange && nav.clear(this, p)
+    )
+  }
   attackLeft = 0
   private struck = false
   get impactAge() {
@@ -193,19 +205,22 @@ export class Monster implements Point {
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
     const attack = this.profile.attack
     const ready = this.hp > 0 && !this.blind && !this.airborne && this.activity !== 'sleep'
-    if (
-      !ready ||
-      !(attack || engaged) ||
-      distance(this, player) > (attack?.range ?? retaliationRange) ||
-      !nav.clear(this, player)
-    ) {
+    const alerted = attack
+      ? this.detects(player, nav)
+      : engaged && distance(this, player) <= retaliationRange && nav.clear(this, player)
+    if (!ready || !alerted) {
       this.attackLeft = 0
-      if (this.activity === 'attack') this.activity = 'patrol'
+      if (this.activity === 'attack' || this.activity === 'chase') this.activity = 'patrol'
       return 0
     }
     if (attack) {
-      this.activity = 'attack'
       this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
+      if (distance(this, player) > attack.range) {
+        this.activity = 'chase'
+        this.attackLeft = 0
+        return 0
+      }
+      this.activity = 'attack'
       this.moving = false
     }
     if (!this.attackLeft) {
@@ -333,13 +348,32 @@ export class Monster implements Point {
       seconds = Math.min(seconds, elapsed)
     }
     if (this.carrying) return
+    if (this.activity === 'chase') {
+      // strike() verified a clear path. Enter the inner circle before starting a fresh windup.
+      const gap = distance(this, p)
+      const step = Math.min(seconds * this.profile.speed, gap - this.profile.attack!.range + 0.001)
+      if (step > 0) {
+        this.x += ((p.x - this.x) * step) / gap
+        this.z += ((p.z - this.z) * step) / gap
+        this.walked += step
+        this.moving = true
+        this.wait = 0
+        this.offPatrol = true
+      }
+      return
+    }
+    // A chase can round a corner. Rejoin the next patrol leg without cutting through terrain.
+    if (this.offPatrol && this.route.length) {
+      this.returnPath = nav.route(this, this.route[this.next])
+      this.offPatrol = false
+    }
     while (seconds > 0) {
       if (!this.route.length) return
       const rest = Math.min(seconds, this.wait)
       this.wait -= rest
       seconds -= rest
       if (seconds <= 0) return
-      const goal = this.route[this.next]
+      const goal = this.returnPath[0] ?? this.route[this.next]
       const length = distance(this, goal)
       const speed = this.profile.speed
       const step = Math.min(length, seconds * speed)
@@ -358,7 +392,11 @@ export class Monster implements Point {
       this.x = goal.x
       this.z = goal.z
       seconds -= step / speed
-      this.wait = goal.pause ?? 0
+      if (this.returnPath.length) {
+        this.returnPath.shift()
+        if (this.returnPath.length) continue
+      }
+      this.wait = this.route[this.next].pause ?? 0
       if (++this.next === this.route.length) this.next = 0
     }
   }

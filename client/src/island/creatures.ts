@@ -7,6 +7,7 @@ import {
   strikePeriod,
   rhinoWindup,
   drillRange,
+  drillAlertRange,
   drillDamage,
   type Monster,
 } from './encounters'
@@ -41,7 +42,7 @@ export const species = [
     name: '裂岩钻兽',
     role: '钻击',
     height: 2.07,
-    text: `巡逻速度是铁拳犀的两倍，进入 ${drillRange} 格的红圈就会遭到钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
+    text: `进入 ${drillAlertRange} 格的虚线警戒圈后，它会以铁拳犀两倍的速度追击。靠近到 ${drillRange} 格的红圈内才会钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
   },
   {
     name: '豆芽怪',
@@ -760,5 +761,11 @@ export function creature(index: number) {
     // A brief lunge changes the rendered position, never the patrol route.
     return Math.max(0, gap - 1.82) * lunge - 0.1 * crouch
   }
-  return { root, animate }
+  return {
+    root,
+    animate,
+    get lift() {
+      return rig.position.y - rest
+    },
+  }
 }

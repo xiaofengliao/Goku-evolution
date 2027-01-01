@@ -457,6 +457,17 @@ export function radar(
         const rz = danger ? danger.range : screen.z * m.profile.alert
         ctx.save()
         ctx.beginPath()
+        if (danger && danger.alertRange > danger.range) {
+          ctx.save()
+          ctx.setLineDash([7, 5])
+          ctx.globalAlpha = alertOpacity(compass && !reducedMotion.matches ? time : undefined)
+          ctx.lineWidth = view === 'local' ? 1.4 : 2
+          ctx.strokeStyle = live ? '#ffab48' : '#dec9ef9c'
+          ctx.arc(px(x), py(z), danger.alertRange * scale, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+          ctx.beginPath()
+        }
         ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
         if (asleep) {
           ctx.setLineDash([7, 5])

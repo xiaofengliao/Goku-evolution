@@ -11,6 +11,7 @@ import { Expedition } from './exploration'
 import { journal } from './journal'
 import { journey } from './journey'
 import { veil } from './fog'
+import { ScenePick, type SceneTarget } from './picking'
 import { islandOrbs } from './finds'
 import { inhabitants } from './bestiary'
 import { heroScale } from './scale'
@@ -81,6 +82,7 @@ function start() {
   const taps = new Set<string>()
   const overlay = byId('overlay')
   const pointers = new Map<number, T.Vector2>()
+  let pressed: SceneTarget | undefined
   let pinch = 0,
     dragged = false
   const stick = joystick(byId('joystick'), byId('thumb'), () => {
@@ -93,6 +95,7 @@ function start() {
     taps.clear()
     stick.reset()
     pointers.clear()
+    pressed = undefined
   }
   const book = inhabitants(scene, samples, () => {
     aimWarp(false)
@@ -507,6 +510,13 @@ function start() {
     ray.setFromCamera(pointer, camera)
     return ray.intersectObject(ground, true)[0]
   }
+  function targetAt(e: PointerEvent, hit?: T.Intersection) {
+    const pixels = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
+    const pick = new ScenePick(ray, hit?.distance ?? Infinity, pixels, e.pointerType !== 'mouse')
+    prizes.pick(pick)
+    if (e.button === 0) book.pick(pick, run)
+    return pick.target
+  }
   canvas.oncontextmenu = (e) => e.preventDefault()
   byId('signs').oncontextmenu = (e) => {
     e.preventDefault()
@@ -519,6 +529,11 @@ function start() {
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
     dragged = pointers.size > 1
+    pressed = undefined
+    if (!dragged && !aiming && e.button === 0) {
+      pointAt(e)
+      pressed = targetAt(e, groundHit())
+    }
     if (pointers.size === 2) {
       stick.reset()
       pinch = spacing()
@@ -543,7 +558,12 @@ function start() {
   }
   canvas.onpointerup = (e) => {
     stick.release(e)
-    if (!pointers.delete(e.pointerId) || dragged) return
+    if (!pointers.delete(e.pointerId) || dragged || run?.respawning) return
+    // Accept a tap only after ruling out a joystick drag or pinch. Prefer
+    // the target under the original press even if it has since moved.
+    const start = pressed
+    pressed = undefined
+    if (!aiming && start?.kind === 'monster') return select(start.index)
     pointAt(e)
     const hit = groundHit()
     if (aiming) {
@@ -551,16 +571,16 @@ function start() {
       if (hit) cast({ skill: 'warp', point: hit.point })
       return
     }
-    const orb = prizes.pick(ray, hit?.distance ?? Infinity)
+    const target = start ?? targetAt(e, hit)
+    if (target?.kind === 'monster') return select(target.index)
+    const orb = target && prizes.destination(target.index, run)
     if (e.button === 0) {
-      const i = book.pick(ray, orb?.distance ?? hit?.distance ?? Infinity)
-      if (i !== undefined) return select(i)
       select()
-      if (orb) prizes.select(orb.index)
+      if (orb) prizes.select(target.index)
       // Taps keep their single-button movement. A mouse needs an explicit right click.
       if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
     }
-    if (orb) return go(orb.point)
+    if (orb) return go(orb)
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   window.addEventListener('blur', releaseInputs)
@@ -622,6 +642,7 @@ function start() {
       run?.fighting,
       undefined,
       run?.fighting?.recoil,
+      run?.pickup,
     )
   }
   let skipClock = true
@@ -685,7 +706,8 @@ function start() {
     landscape.update(pos, groundWindow(camera, pitch, y))
     locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
-    if (time <= settle || run?.channeling) renderer.shadowMap.needsUpdate = true
+    if (time <= settle || run?.channeling || hero.gathering || run?.pickup)
+      renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
       sz = Math.round(pos.z)
     sun.position.set(sx - 15, 24, sz + 6)
@@ -716,7 +738,7 @@ function start() {
     effects(run, hero.root, time)
     menu.update()
     flutter(time)
-    prizes.update(time, run)
+    prizes.update(time, run, hero.palms)
     mist(run)
     log.update()
     quest.update()

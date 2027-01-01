@@ -7,6 +7,7 @@ import {
   driller,
   drillDamage,
   drillRange,
+  drillAlertRange,
   rhinoRange,
   strikePeriod,
   rhinoWindup,
@@ -380,6 +381,50 @@ test('a toad in flight lands at the old site when a newly collected star scatter
   assert.ok(distance(run.balls[0], spawn) > 3)
 })
 
+test('drillers detect and chase in the outer circle, but must close before winding up', () => {
+  const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
+  const m = run.monsters[0]
+  assert.equal(drillAlertRange, 7.5)
+  assert.equal(drillAlertRange, 3 * drillRange)
+  const edge = { x: spawn.x + drillAlertRange, z: spawn.z }
+  const outside = { ...edge, x: edge.x + 0.01 }
+  run.advance(spawn, 0)
+  assert.deepEqual(run.previewSkill({ skill: 'warp', point: outside }).targets, [])
+  assert.deepEqual(run.previewSkill({ skill: 'warp', point: edge }).targets, [m])
+  run.advance(edge, 1)
+  assert.equal(m.activity, 'chase')
+  assert.ok(Math.abs(distance(m, spawn) - m.profile.speed) < 1e-6)
+  assert.equal(m.attackLeft, 0)
+  assert.equal(run.hp, fullHp)
+  run.advance(edge, 0.3)
+  assert.ok(distance(m, edge) <= drillRange)
+  assert.equal(m.activity, 'attack')
+  assert.equal(run.hp, fullHp)
+  run.advance(edge, rhinoWindup)
+  assert.equal(run.hp, fullHp - drillDamage)
+  run.advance({ x: m.x + drillAlertRange + 0.1, z: m.z }, 0.1)
+  assert.equal(m.activity, 'patrol')
+  assert.equal(m.attackLeft, 0)
+})
+
+test('a blocked path and blindness prevent a driller from pursuing or hitting the player', () => {
+  const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
+  const m = run.monsters[0]
+  const blocked = Object.create(nav)
+  blocked.clear = () => false
+  const player = { ...spawn, x: spawn.x + 4 }
+  assert.equal(m.strike(player, blocked, 1, false), 0)
+  assert.equal(m.activity, 'patrol')
+  run.advance(player, 0.1)
+  assert.equal(m.activity, 'chase')
+  assert.ok(run.cast({ skill: 'flare' }))
+  const walked = m.walked
+  run.advance(player, 1)
+  assert.equal(m.walked, walked)
+  assert.equal(m.attackLeft, 0)
+  assert.equal(run.hp, fullHp)
+})
+
 test('drillers patrol at double speed and strike for triple damage only inside the smaller ring', () => {
   assert.equal(profiles[driller].speed, 2 * profiles[2].speed)
   assert.equal(drillDamage, 3 * rhinoDamage)
@@ -388,7 +433,7 @@ test('drillers patrol at double speed and strike for triple damage only inside t
   const m = run.monsters[0]
   const edge = { x: spawn.x + drillRange, z: spawn.z }
   const outside = { ...edge, x: edge.x + 0.1 }
-  assert.deepEqual(run.previewSkill({ skill: 'warp', point: outside }).targets, [])
+  assert.deepEqual(run.previewSkill({ skill: 'warp', point: outside }).targets, [m])
   assert.deepEqual(run.previewSkill({ skill: 'warp', point: edge }).targets, [m])
   run.advance(outside, 1, 0)
   assert.equal(run.hp, 600)
@@ -438,18 +483,18 @@ test('automatic travel to a guarded star stops short of the toad and allows an i
   assert.ok(run.engage())
 })
 test('water from small monsters alone can pay for a second scan, without a free refill', () => {
-  const run = new Expedition(nav, displayLayout)
+  const wildlife = Array.from({ length: 9 }, () => ({ ...spawn, id: 6 }))
+  const run = new Expedition(nav, { orbs, wildlife })
   assert.ok(run.sense())
-  const boars = run.monsters.filter((m) => m.id === 6)
-  for (const m of boars.slice(0, 4)) {
+  for (const m of run.monsters) {
     const p = { x: m.x, z: m.z }
     run.advance(p, 0)
     assert.ok(!run.sense())
     assert.ok(run.engage(m))
     run.advance(p, 3)
   }
-  assert.equal(run.water, 20)
-  assert.equal(cost, 20)
+  assert.equal(run.water, 50)
+  assert.equal(cost, 50)
   assert.ok(run.sense())
   assert.equal(run.water, 0)
   assert.equal(run.pulses.length, 2)
@@ -656,7 +701,7 @@ test('small and large monsters retaliate and give only their water or potion rew
 
 test('water and ki are capped independently and only credited rewards count', () => {
   const run = new Expedition(nav, displayLayout)
-  assert.equal(run.water, 20)
+  assert.equal(run.water, 50)
   const first = run.monsters.find((m) => m.id === 8)!,
     second = run.monsters.find((m) => m.id === 6)!
   run.advance(first.home, 0)
@@ -664,22 +709,22 @@ test('water and ki are capped independently and only credited rewards count', ()
   assert.ok(run.engage(first))
   run.advance(first.home, 2.5)
   assert.equal(run.ki, 100)
-  assert.equal(run.water, 20)
+  assert.equal(run.water, 50)
   assert.equal(run.earned, 0)
   assert.deepEqual(run.lastReward, { id: 8, water: 0, ki: 8 })
   run.ki = 99
   run.advance(first.home, 0.5)
   assert.equal(run.ki, 99)
   assert.ok(run.sense())
-  run.water = 19
+  run.water = 49
   assert.equal(run.sense(), undefined)
-  assert.equal(run.water, 19)
+  assert.equal(run.water, 49)
   const p = { x: second.x, z: second.z }
   run.advance(p, 0)
   assert.ok(run.engage(second))
   run.advance(p, 3)
   assert.equal(run.ki, 100)
-  assert.equal(run.water, 20)
+  assert.equal(run.water, 50)
   assert.equal(run.earned, 1)
   assert.deepEqual(run.lastReward, { id: 6, water: 1, ki: 0 })
   assert.ok(run.sense())

@@ -11,6 +11,7 @@ import {
   driller,
   drillDamage,
   drillRange,
+  drillAlertRange,
 } from './encounters'
 import { species } from './creatures'
 import { techniques, beamDamage, charge, blindDuration } from './techniques'
@@ -26,7 +27,7 @@ const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src =
 const enemies: [number, string][] = [
   [0, `金圈内惊醒。附近有珠才蓄力 ${windupSeconds} 秒抢珠，持珠后体力变 ${orbHpMultiplier} 倍。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
-  [driller, `高速巡逻，钻击范围 ${drillRange} 格，一击 ${drillDamage} 点。用气功或太阳拳。`],
+  [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
   [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
   [5, '血少，适合快速补神水。'],
   [6, '会顶撞，短暂打断连拳。'],

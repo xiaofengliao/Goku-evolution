@@ -23,6 +23,7 @@ function statusText(m?: Monster) {
     if (m.recoil !== undefined) return '顶撞'
     return m.counter > -0.55 ? '蓄力' : '迎战'
   }
+  if (m.activity === 'chase') return activities.chase
   if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
   if (m.id === informant) return '线索'
   if (m.carrying) return '持珠'
@@ -31,36 +32,50 @@ function statusText(m?: Monster) {
   return m.activity === 'sleep' ? 'Zz' : ''
 }
 
-// Keep the sleeping toad boundary fixed. Red attack circles follow their owners.
-function boundary(center: Point, rx: number, rz: number, danger: boolean) {
-  const vertices: number[] = []
-  const segments = danger ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
-  const point = (i: number, w: number) => {
-    const a = (Math.PI * 2 * i) / segments
-    const x = center.x + (rx + w) * Math.sin(a),
-      z = center.z + (rz + w) * Math.cos(a)
-    return [x, floor(x, z) + 0.08, z]
-  }
-  const width = danger ? 0.0425 : 0.0275
-  for (let i = 0; i < segments; i += danger ? 1 : 2) {
-    const a = point(i, -width),
-      b = point(i, width),
-      c = point(i + 1, width),
-      d = point(i + 1, -width)
-    vertices.push(...a, ...b, ...c, ...a, ...c, ...d)
+// Project each pair of edges once, even where two triangles share a vertex.
+function boundary(rx: number, rz: number, kind: 'sleep' | 'alarm' | 'attack') {
+  const attack = kind === 'attack'
+  const segments = attack ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
+  const width = attack ? 0.0425 : 0.0275
+  const offsets: number[] = [],
+    indices: number[] = []
+  for (let i = 0; i < segments; i++) {
+    const angle = (Math.PI * 2 * i) / segments
+    for (const w of [-width, width]) offsets.push((rx + w) * Math.sin(angle), (rz + w) * Math.cos(angle))
+    if (!attack && i % 2) continue
+    const a = i * 2,
+      b = ((i + 1) % segments) * 2
+    indices.push(a, a + 1, b + 1, a, b + 1, b)
   }
   const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  return new T.Mesh(
+  const attr = new T.BufferAttribute(new Float32Array(segments * 6), 3)
+  geo.setAttribute('position', attr)
+  geo.setIndex(indices)
+  const ring = new T.Mesh(
     geo,
     new T.MeshBasicMaterial({
-      color: danger ? 0xff573d : 0xffdc73,
+      color: attack ? 0xff573d : kind === 'alarm' ? 0xffab48 : 0xffdc73,
       side: T.DoubleSide,
       transparent: true,
-      opacity: 0.87,
       depthWrite: false,
     }),
   )
+  let prevX: number, prevZ: number
+  function show(center: Point, opacity: number) {
+    ring.visible = true
+    ring.material.opacity = opacity
+    if (prevX === center.x && prevZ === center.z) return
+    prevX = center.x
+    prevZ = center.z
+    for (let j = 0; j < attr.count; j++) {
+      const x = center.x + offsets[2 * j],
+        z = center.z + offsets[2 * j + 1]
+      attr.setXYZ(j, x, floor(x, z) + 0.08, z)
+    }
+    attr.needsUpdate = true
+    geo.computeBoundingSphere()
+  }
+  return { ring, show }
 }
 export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wildlife: Spawn[]) {
   const signs = document.getElementById('signs')!
@@ -81,6 +96,10 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     const tag = document.createElement('span')
     tag.hidden = true
     tag.className = 'tag'
+    // A moving label can leave the pointer before release. Capture it on press.
+    tag.onpointerdown = (e) => {
+      if (e.button === 0) tag.setPointerCapture(e.pointerId)
+    }
     tag.onclick = () => select(i)
     tag.innerHTML =
       '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b><b class="drops"><svg viewBox="0 0 16 20"><path d="M8 0C7 4 1 9 1 13a7 7 0 1 0 14 0C15 9 9 4 8 0"/></svg></b>'
@@ -109,6 +128,15 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     return { tag, hp, signal, status: tag.querySelector('small')! }
   })
   const rings = new Map<number, ReturnType<typeof boundary>>()
+  function showRing(slot: number, center: Point, opacity: number, ...spec: Parameters<typeof boundary>) {
+    let entry = rings.get(slot)
+    if (!entry) {
+      entry = boundary(...spec)
+      scene.add(entry.ring)
+      rings.set(slot, entry)
+    }
+    entry.show(center, opacity)
+  }
   let current: Expedition | undefined
   const project = new T.Vector3()
   const beam = new T.Group()
@@ -140,7 +168,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
   ) => {
     if (current !== run) {
       // The next hunt reuses the actors but not their terrain-projected boundaries.
-      for (const ring of rings.values()) {
+      for (const { ring } of rings.values()) {
         scene.remove(ring)
         ring.geometry.dispose()
         ring.material.dispose()
@@ -190,38 +218,26 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       impact.material.opacity = Math.max(0, 1 - (counter ? 1.5 : 2.4) * t)
     }
     const alpha = alertOpacity(reducedMotion.matches ? undefined : time)
-    for (const ring of rings.values()) ring.visible = false
+    for (const { ring } of rings.values()) ring.visible = false
     for (const [i, { tag, hp, signal, status }] of tags.entries()) {
       const m = run?.monsters[i]
       const sleep = m?.activity === 'sleep',
         danger = m && !m.blind && m.profile.attack
-      if (!hidden && m?.seen?.live && (sleep || danger)) {
-        let ring = rings.get(i)
-        if (!ring) {
-          ring = danger
-            ? boundary(m, danger.range, danger.range, true)
-            : boundary(m.home, screen.x * m.profile.alert, screen.z * m.profile.alert, false)
-          scene.add(ring)
-          rings.set(i, ring)
-        }
+      if (!hidden && m?.seen?.live) {
+        if (sleep) showRing(i, m.home, alpha, screen.x * m.profile.alert, screen.z * m.profile.alert, 'sleep')
         if (danger) {
-          // Re-project the moving ring onto slopes without allocating a mesh per frame.
-          const attr = ring.geometry.getAttribute('position')
-          const prev = ring.userData
-          if (prev.x !== undefined && (m.x !== prev.x || m.z !== prev.z)) {
-            for (let j = 0; j < attr.count; j++) {
-              const x = attr.getX(j) + m.x - prev.x,
-                z = attr.getZ(j) + m.z - prev.z
-              attr.setXYZ(j, x, floor(x, z) + 0.08, z)
-            }
-            attr.needsUpdate = true
-            ring.geometry.computeBoundingSphere()
-          }
-          prev.x = m.x
-          prev.z = m.z
-          ring.material.opacity = m.activity === 'attack' ? 0.96 : 0.52
-        } else ring.material.opacity = alpha
-        ring.visible = true
+          const { range, alertRange } = danger
+          showRing(i, m, m.activity === 'attack' ? 0.96 : 0.52, range, range, 'attack')
+          if (alertRange > range)
+            showRing(
+              i + tags.length,
+              m,
+              m.activity === 'chase' ? 0.95 : alpha,
+              alertRange,
+              alertRange,
+              'alarm',
+            )
+        }
       }
       const anchor = position(i)
       if (hidden || !anchor) {
