@@ -103,9 +103,68 @@ test('remote sightings keep the last observed position and ownership until scann
   assert.equal(b.found, 1)
   b.state = 'ground'
   assert.ok(run.cast({ skill: 'flare' }))
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 1)
   assert.ok(Math.abs(b.taken! - 7) < 1e-8)
+})
+
+test('proximity alone never collects a star, and repeating a click keeps the current progress', () => {
+  const run = new Expedition(nav, { orbs: [spawn], wildlife: [] })
+  const [star] = run.balls
+  run.advance(spawn, 60)
+  assert.equal(run.pickup, undefined)
+  assert.equal(star.state, 'ground')
+  assert.ok(run.requestPickup(star))
+  assert.equal(run.pickup?.seconds, 0)
+  run.advance(spawn, 1.5)
+  assert.ok(run.requestPickup(star))
+  run.advance(spawn, 0.49)
+  assert.equal(run.collected, 0)
+  run.advance(spawn, 0.01)
+  assert.equal(run.collected, 1)
+  assert.equal(run.pickupTarget, undefined)
+  assert.equal(run.requestPickup(star), false)
+})
+
+test('a remote command ignores other stars along the path and can be cancelled or redirected', () => {
+  const run = new Expedition(nav, {
+    orbs: [spawn, { ...spawn, x: spawn.x + 4 }, orbs[0]],
+    wildlife: [],
+  })
+  const [near, far, unseen] = run.balls
+  assert.equal(run.requestPickup(unseen), false)
+  assert.equal(run.requestPickup({ ...far }), false)
+  assert.ok(run.requestPickup(far))
+  run.advance(near, 3)
+  assert.equal(run.pickup, undefined)
+  assert.equal(near.state, 'ground')
+  run.cancelPickup()
+  run.advance(far, 3)
+  assert.equal(run.collected, 0)
+  assert.ok(run.requestPickup(far))
+  run.advance(far, 1.5)
+  assert.ok(run.requestPickup(near))
+  assert.equal(run.pickup, undefined)
+  run.advance(near, 2)
+  assert.equal(near.state, 'collected')
+  assert.equal(far.state, 'ground')
+})
+
+test('an atlas order uses the last known ownership until the theft is discovered', () => {
+  const site = { ...spawn, x: spawn.x + 32 }
+  const run = new Expedition(nav, { orbs: [site], wildlife: [] })
+  const star = run.balls[0]
+  run.sense(site)
+  star.state = 'carried'
+  assert.ok(run.requestPickup(star))
+  run.advance(spawn, 1)
+  assert.equal(run.pickupTarget, star)
+  assert.equal(star.seen?.state, 'ground')
+  run.advance(site, 1)
+  assert.equal(star.seen?.state, 'carried')
+  assert.equal(run.pickupTarget, undefined)
+  assert.equal(run.pickup, undefined)
 })
 
 test('discovery and pickup occur separately and each star counts exactly once', () => {
@@ -115,7 +174,9 @@ test('discovery and pickup occur separately and each star counts exactly once', 
   assert.equal(run.balls[5].found, 15)
   assert.equal(run.balls[5].source, 'radar')
   assert.equal(run.balls[5].taken, undefined)
+  assert.ok(run.requestPickup(run.balls[5]))
   run.advance({ x: p.x - pickupRadius - 0.01, z: p.z }, 1)
+  assert.equal(run.pickup, undefined)
   assert.equal(run.collected, 0)
   run.advance(p, 1)
   assert.equal(run.collected, 0)
@@ -130,6 +191,8 @@ test('discovery and pickup occur separately and each star counts exactly once', 
 test('time expires at eight minutes and closing the run freezes all results', () => {
   const run = new Expedition(nav, displayLayout)
   assert.equal(clock(run.remaining), '08:00')
+  run.advance(orbs[0], 0)
+  assert.ok(run.requestPickup(run.balls[0]))
   run.advance(orbs[0], duration - 1)
   assert.equal(clock(run.remaining), '00:01')
   run.advance(orbs[1], 1)
@@ -170,7 +233,10 @@ test('every star is collectable on foot in one run without teleportation or divi
   for (const [i, p] of orbs.entries()) {
     const steps = nav.route(pos, p)
     for (let tick = 0; run.balls[i].state !== 'collected' && tick < 90 * duration; tick++) {
-      if (!run.fighting) {
+      const ball = run.balls[i]
+      if (!run.fighting && !run.pickupTarget && ball.seen?.live && ball.state === 'ground')
+        assert.ok(run.requestPickup(ball))
+      if (!run.fighting && !run.pickup) {
         pace.advance(pos, 0, 0, steps, nav, 1 / 90, (from, to) => !run.blocker(from, to))
         if (run.balls[i].state === 'carried' && run.nearby()?.carrying === run.balls[i]) {
           assert.ok(run.engage())

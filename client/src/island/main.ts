@@ -109,7 +109,7 @@ function start() {
   const locked = byId('locked')
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
-    byId('controlsHelp').textContent = '左下方按住拖动快跑，轻触选怪。'
+    byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪或拾取龙珠。'
     byId('skillHelp').textContent = '点招式施放，静止每秒回 1 点气。'
   }
   let expires = 8
@@ -141,11 +141,24 @@ function start() {
   )
   marker.renderOrder = 5
   scene.add(marker)
-  function go(target: Point) {
+  function go(target: Point, star?: number) {
     if (stick.active) return
-    cancelAttack()
+    if (run && star !== undefined) {
+      const ball = run.balls[star]
+      if (run.pickupTarget === ball) return
+      if (!run.requestPickup(ball)) return notify(run.channeling ? '正在释放龟派气功' : '龙珠已不在地面')
+      prizes.select(star)
+    } else {
+      run?.cancelPickup()
+      cancelAttack()
+    }
     aimWarp(false)
     taps.clear()
+    if (run?.pickup) {
+      route = []
+      pace.stop()
+      return
+    }
     route = nav.route(pos, target, run?.known)
     const end = route[route.length - 1]
     if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
@@ -226,7 +239,9 @@ function start() {
     prizes.select()
     if (run) {
       const m = i === undefined ? undefined : run.monsters[i]
+      const collecting = !!run.pickupTarget
       if (!run.select(m)) return
+      if (collecting) route = []
       if (run.pursuing && run.pursuing !== m) {
         run.pursuing = undefined
         route = []
@@ -391,9 +406,11 @@ function start() {
     if (mode === 'title') story.title(code)
     notify(
       touch
-        ? '左下拖动快跑 · 轻触选怪 · 点地寻路'
+        ? run
+          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠拾取'
+          : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键移动 · 左键选目标 · Y 详情 · F 神识'
+          ? '右键移动 · 左键选怪或拾取龙珠 · Y 详情 · F 神识'
           : '右键移动 · 左键选目标 · Y 详情',
     )
     updateActions()
@@ -466,6 +483,7 @@ function start() {
         case 'KeyF':
           return openMap(true)
         case 'KeyS':
+          run.cancelPickup()
           cancelAttack()
           route = []
           return
@@ -575,9 +593,10 @@ function start() {
     if (target?.kind === 'monster') return select(target.index)
     const orb = target && prizes.destination(target.index, run)
     if (e.button === 0) {
+      if (orb && run) return go(orb, target.index)
       select()
       if (orb) prizes.select(target.index)
-      // Taps keep their single-button movement. A mouse needs an explicit right click.
+      // Only an explicit pickup can start a left-click route in a hunt.
       if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
     }
     if (orb) return go(orb)
@@ -626,12 +645,22 @@ function start() {
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     if (dx || dz) {
+      run?.cancelPickup()
       cancelAttack()
       aimWarp(false)
     }
     if (run?.pursuing) pursue(run)
     const step = pace.advance(pos, dx, dz, route, nav, dt, run ? permit : undefined)
+    const approaching = run?.pickupTarget && !run.pickup
     run?.advance(pos, seconds, dt)
+    // Stop within reach instead of walking through the orb. A stolen target
+    // also ends this route. Never leave an order armed at a clipped endpoint.
+    if (approaching && run) {
+      if (run.pickup || !run.pickupTarget) {
+        route = []
+        pace.stop()
+      } else if (!route.length) run.cancelPickup()
+    }
     hero.update(
       pos,
       step.dx,

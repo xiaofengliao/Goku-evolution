@@ -61,7 +61,17 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   run.advance(run.position, 1)
   assert.equal(run.hp, fullHp)
 })
-test('a landing can surprise a sleeper and take a loose orb, even the last one', () => {
+test('a warp onto an orb cancels the previous approach and does not start a pickup', () => {
+  const run = new Expedition(nav, { orbs: [{ ...spawn, x: spawn.x + 4 }], wildlife: [] })
+  const [star] = run.balls
+  assert.ok(run.requestPickup(star))
+  assert.ok(run.cast({ skill: 'warp', point: star }))
+  run.advance(star, 4)
+  assert.equal(run.pickupTarget, undefined)
+  assert.equal(run.collected, 0)
+})
+
+test('a landing wakes a sleeper but the final orb still requires a pickup command', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
@@ -81,6 +91,8 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
     }
   assert.ok(run.cast(aim))
   assert.equal(run.collected, 6)
+  assert.equal(run.pickup, undefined)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 7)
   assert.equal(run.outcome, 'complete')
@@ -181,6 +193,7 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(b.seen?.state, 'ground')
   assert.equal(run.collected, 0)
   assert.equal(run.earned, m.profile.water)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 1)
   assert.equal(run.earned, m.profile.water)
@@ -235,6 +248,7 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   assert.equal(sleeper.activity, 'sleep')
   run.advance(b, 0.1)
   assert.equal(b.state, 'ground')
+  assert.ok(run.requestPickup(b))
   run.advance(b, 4, 0.09)
   assert.equal(b.state, 'collected')
   assert.ok(Math.abs(m.blind - 0.4) < 1e-6)
@@ -298,7 +312,8 @@ test('the very same running route loses the race without a flare and wins with i
       path = nav.route(pos, b)
     run.advance(pos, 0)
     for (let tick = 0; tick < 900 && b.state === 'ground'; tick++) {
-      pace.advance(pos, 0, 0, path, nav, 1 / 90, (a, b) => !run.blocker(a, b))
+      if (b.seen?.live && !run.pickupTarget) assert.ok(run.requestPickup(b))
+      if (!run.pickup) pace.advance(pos, 0, 0, path, nav, 1 / 90, (a, b) => !run.blocker(a, b))
       run.advance(pos, 1 / 90)
       if (use && !run.uses.flare && m.activity === 'charge') assert.ok(run.cast({ skill: 'flare' }))
     }

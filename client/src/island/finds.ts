@@ -103,11 +103,13 @@ export function islandOrbs(scene: T.Scene) {
       }
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }
-    if (selected !== undefined && !balls[selected].pickable) selected = undefined
-    focus.visible = selected !== undefined && (!run?.pickup || run.pickup.ball !== run.balls[selected])
-    if (selected !== undefined) {
-      focus.position.copy(balls[selected].mesh.position)
-      focus.scale.setScalar(reducedMotion.matches ? 1.94 : 1.94 + 0.1 * Math.sin(time * 5))
+    if (selected !== undefined && !balls[selected].pickable && !run?.pickupTarget) selected = undefined
+    focus.visible = selected !== undefined && balls[selected].pickable
+    if (selected !== undefined && focus.visible) {
+      const mesh = balls[selected].mesh
+      focus.position.copy(mesh.position)
+      const size = (1.94 * mesh.scale.x) / 0.87
+      focus.scale.setScalar(reducedMotion.matches ? size : size * (1 + 0.05 * Math.sin(time * 5)))
     }
   }
   return { update, pick, select, destination }

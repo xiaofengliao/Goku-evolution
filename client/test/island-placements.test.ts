@@ -26,6 +26,8 @@ test('an eight-digit hunt code reproduces positions but not progress', () => {
   const a = scatter(nav, 0)
   const first = new Expedition(nav, a)
   first.sense()
+  first.advance(first.balls[0], 0)
+  assert.ok(first.requestPickup(first.balls[0]))
   first.advance(first.balls[0], 2)
   assert.equal(first.collected, 1)
   const replay = new Expedition(nav, a)
@@ -192,7 +194,9 @@ test('known routes allow a full hunt on foot, prioritizing attackers before hold
           target = undefined
           path = nav.route(pos, ball)
         }
-        if (!run.fighting) {
+        if (!target && !run.fighting && !run.pickupTarget && ball.state === 'ground' && ball.seen?.live)
+          assert.ok(run.requestPickup(ball))
+        if (!run.fighting && (!run.pickup || target)) {
           pace.advance(pos, 0, 0, path, nav, 1 / 30, (from, to) => !run.blocker(from, to))
         }
         run.advance(pos, 1 / 30)

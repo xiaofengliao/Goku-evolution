@@ -157,7 +157,7 @@ export function journal(
             : state === 'carried'
               ? orbs[i].name + '在宝袋蟾手中 · 击败可夺回'
               : dropped
-                ? orbs[i].name + '已掉落 · 靠近收集'
+                ? orbs[i].name + '已掉落 · 点击龙珠拾取'
                 : '发现新信号 · 点击小地图查看'
         if (gain) news.textContent += ' · ' + reward
         until = run.elapsed + 3.5

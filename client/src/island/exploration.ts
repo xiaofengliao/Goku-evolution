@@ -104,6 +104,8 @@ export class Expedition {
   respawning = 0
   lost?: number
   lastHit?: { at: number; attacker: Monster; damage: number; interrupted: boolean }
+  // The command survives the approach. Only the timed part drives the HUD and pose.
+  pickupTarget?: Orb
   pickup?: { ball: Orb; seconds: number }
   private readonly random: () => number
   private readonly dropRandom: () => number
@@ -224,6 +226,7 @@ export class Expedition {
     const { skill } = aim
     this.ki -= techniques[skill].cost
     this.uses[skill]++
+    if (skill !== 'flare') this.cancelPickup()
     this.fighting = undefined
     const from = { ...this.position }
     const target = aim.skill === 'beam' ? aim.target : undefined
@@ -232,7 +235,6 @@ export class Expedition {
     if (result.landing) {
       // Only the destination is entered. Do not trace, scout or recharge
       // along the straight line through intervening obstacles.
-      this.pickup = undefined
       Object.assign(this.position, to)
       this.visit(to)
       for (const m of this.monsters) {
@@ -267,6 +269,7 @@ export class Expedition {
   select(m?: Monster) {
     if (m && (this.respawning || this.offer || !m.seen?.live || !this.monsters.includes(m) || !m.hp))
       return false
+    this.cancelPickup()
     this.locked = m
     return true
   }
@@ -285,6 +288,7 @@ export class Expedition {
       !this.nav.clear(this.position, m)
     )
       return false
+    this.cancelPickup()
     m.wake(this.nav, this.balls)
     this.pursuing = undefined
     this.fighting = m
@@ -366,6 +370,8 @@ export class Expedition {
       const known = !!ball.seen
       this.observe(ball, pulse)
       if (!ball.seen) continue
+      // Cancel an approach only when the player learns of a theft.
+      if (ball === this.pickupTarget && ball.seen.state !== 'ground') this.cancelPickup()
       if (ball.found === undefined) {
         ball.found = this.elapsed
         ball.source = pulse ? 'sense' : 'radar'
@@ -398,8 +404,8 @@ export class Expedition {
   }
   private hurt(attacker: Monster, damage: number) {
     this.lastHit = { at: this.elapsed, attacker, damage, interrupted: !!this.pickup }
-    this.pickup = undefined
     this.hp = Math.max(0, this.hp - damage)
+    if (this.pickup || !this.hp) this.cancelPickup()
     if (this.hp) return
     this.deaths++
     this.respawning = reviveSeconds
@@ -428,13 +434,35 @@ export class Expedition {
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
+  requestPickup(ball: Orb) {
+    if (
+      this.outcome ||
+      this.respawning ||
+      this.offer ||
+      this.channeling ||
+      !this.balls.includes(ball) ||
+      ball.seen?.state !== 'ground'
+    )
+      return false
+    if (this.pickupTarget === ball) return true
+    this.locked = this.pursuing = this.fighting = undefined
+    this.pickupTarget = ball
+    this.pickup = undefined
+    this.gather(0)
+    return true
+  }
+  cancelPickup() {
+    this.pickupTarget = undefined
+    this.pickup = undefined
+  }
   private gather(seconds: number) {
-    const ball = this.balls.find((b) => b.state === 'ground' && distance(this.position, b) <= pickupRadius)
-    if (!ball || (this.lastHit && this.elapsed - this.lastHit.at < 0.35)) {
-      this.pickup = undefined
+    const ball = this.pickupTarget
+    if (!ball || ball.state !== 'ground') return
+    if (distance(this.position, ball) > pickupRadius || !this.nav.clear(this.position, ball)) {
+      if (this.pickup) this.cancelPickup()
       return
     }
-    if (this.pickup?.ball !== ball) this.pickup = { ball, seconds: 0 }
+    this.pickup ??= { ball, seconds: 0 }
     this.pickup.seconds += seconds
     if (this.pickup.seconds + 1e-9 < pickupSeconds) return
     this.observe(ball)
@@ -444,7 +472,7 @@ export class Expedition {
     }
     ball.state = ball.seen!.state = 'collected'
     ball.taken = this.elapsed
-    this.pickup = undefined
+    this.cancelPickup()
     if (++this.collected === this.balls.length) this.outcome = 'complete'
   }
   advance(p: Point, seconds: number, movementSeconds = seconds) {
@@ -452,7 +480,7 @@ export class Expedition {
     if (this.elapsed + seconds >= duration) {
       this.elapsed = duration
       this.outcome = 'timeout'
-      this.pickup = undefined
+      this.cancelPickup()
       return
     }
     const moving =
@@ -496,7 +524,6 @@ export class Expedition {
       this.gather(dt)
       if (this.outcome) break
       this.advanceMonsters(dt, motion)
-      if (this.pickup && this.pickup.ball.state !== 'ground') this.pickup = undefined
       if (cast?.target && this.elapsed >= impact) {
         const m = cast.target
         cast.to = { x: m.x, z: m.z }

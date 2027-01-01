@@ -87,6 +87,7 @@ test('the player can win the race, permanently removing the toad’s target', ()
     b = run.balls[1]
   run.advance({ x: b.x + 3, z: b.z + 3 }, 0.5)
   assert.equal(m.activity, 'charge')
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   run.advance(spawn, 60)
   assert.equal(b.state, 'collected')
@@ -132,6 +133,7 @@ test('toads charge in place for 3 seconds, leap once and gain fivefold health im
   assert.equal(b.state, 'carried')
   run.advance(b, 1)
   assert.equal(b.state, 'ground')
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(b.state, 'collected')
   assert.equal(run.collected, 1)
@@ -143,12 +145,15 @@ test('reaching a star mid-leap leaves too little time to collect before the toad
       b = run.balls[1]
     run.advance(m.home, windupSeconds)
     assert.equal(m.target, b)
+    assert.ok(run.requestPickup(b))
     run.advance(b, t)
     run.advance(b, 2)
     assert.equal(b.state, 'carried')
     assert.equal(run.collected, 0)
     assert.equal(m.carrying, b)
     assert.equal(run.pickup, undefined)
+    assert.equal(run.pickupTarget, undefined)
+    assert.equal(run.requestPickup(b), false)
   }
 })
 test('no ground prize in reach means immediate patrol on waking, including a beam attack', () => {
@@ -187,6 +192,7 @@ test('a toad switches to the next available prize without restarting its windup'
   const other = { x: spawn.x + screen.x, z: spawn.z }
   const run = new Expedition(nav, { orbs: [spawn, other], wildlife: [{ ...spawn, id: 0 }] })
   const m = run.monsters[0]
+  assert.ok(run.requestPickup(run.balls[0]))
   run.advance(spawn, 2)
   assert.equal(run.balls[0].state, 'collected')
   assert.equal(m.activity, 'charge')
@@ -198,6 +204,7 @@ test('collecting the last nearby prize cancels the windup immediately', () => {
   const m = run.monsters[0],
     b = run.balls[1]
   run.advance(m.home, 0.5)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(b.state, 'collected')
   assert.equal(m.activity, 'patrol')
@@ -226,7 +233,10 @@ test('punches during windup do not pin a toad or damage it in midair', () => {
 test('a toad without a prize stays in melee when the windup ends', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters[0]
+  run.advance(run.balls[1], 0)
+  assert.ok(run.requestPickup(run.balls[1]))
   run.advance(run.balls[1], 2)
+  assert.equal(run.collected, 1)
   run.advance(m.home, 0)
   assert.ok(run.engage(m))
   run.advance(m.home, 4)
@@ -286,7 +296,9 @@ test('interrupting and resuming an encounter only awards water once, and recover
   assert.equal(b.state, 'ground')
   assert.equal(run.collected, 0)
   assert.ok(!run.engage())
-  run.advance(b, 1)
+  run.advance(b, 3)
+  assert.equal(run.collected, 0)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 20)
   assert.equal(run.collected, 1)
   assert.equal(run.defeated, 1)
@@ -299,6 +311,7 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   const m = run.monsters[0]
   assert.equal(rhinoWindup, 0.45)
   assert.equal(strikePeriod, 0.8)
+  assert.ok(run.requestPickup(run.balls[0]))
   run.advance(spawn, rhinoWindup - 0.01)
   assert.ok(run.pickup)
   assert.equal(m.activity, 'attack')
@@ -308,6 +321,7 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(run.lastHit?.interrupted, true)
   assert.equal(run.pickup, undefined)
+  assert.equal(run.pickupTarget, undefined)
   run.advance(spawn, 16 * strikePeriod)
   assert.equal(run.hp, 22)
   run.advance(spawn, strikePeriod)
@@ -326,12 +340,30 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   assert.deepEqual(run.position, spawn)
   assert.ok(Math.abs(run.elapsed - (rhinoWindup + 17 * strikePeriod + 5)) < 1e-7)
 })
+test('an interrupted pickup does not restart after the attacker is blinded', () => {
+  const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id: 2 }] })
+  assert.ok(run.requestPickup(run.balls[0]))
+  run.advance(spawn, rhinoWindup)
+  assert.ok(run.lastHit?.interrupted)
+  assert.ok(run.cast({ skill: 'flare' }))
+  run.advance(spawn, 3)
+  assert.equal(run.pickup, undefined)
+  assert.equal(run.collected, 0)
+  assert.ok(run.requestPickup(run.balls[0]))
+  run.advance(spawn, 2)
+  assert.equal(run.outcome, 'complete')
+})
+
 test('knockout scatters the newest prize, clears stale intel and revives in place', () => {
   const site = orbs[3]
   const run = new Expedition(nav, { orbs: [orbs[1], orbs[2], orbs[4]], wildlife: [{ ...site, id: 2 }] })
   run.clues.push({ star: 0, kind: 'terrain', text: 'old', anchor: orbs[1] })
-  run.advance(orbs[2], 2)
-  run.advance(orbs[1], 2)
+  for (const i of [1, 0]) {
+    const ball = run.balls[i]
+    run.advance(ball, 0)
+    assert.ok(run.requestPickup(ball))
+    run.advance(ball, 2)
+  }
   assert.equal(run.collected, 2)
   const m = run.monsters[0]
   const p = { x: m.x, z: m.z }
@@ -353,6 +385,7 @@ test('knockout scatters the newest prize, clears stale intel and revives in plac
   assert.equal(b.seen, undefined)
   assert.ok(run.sense(b)!.found >= 1)
   assert.equal(distance(b.seen!, b), 0)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 2)
   assert.equal(run.hp, fullHp)
@@ -367,6 +400,7 @@ test('a toad in flight lands at the old site when a newly collected star scatter
     ],
   })
   const [toad, rhino] = run.monsters
+  assert.ok(run.requestPickup(run.balls[0]))
   toad.advance(spawn, nav, run.balls, 1.1)
   run.advance(spawn, 2)
   assert.ok(toad.airborne)
@@ -525,7 +559,8 @@ test('changing only the route can win or lose each contested star from the same 
         const pace = new Pace()
         run.advance(pos, 0)
         for (let tick = 0; tick < 60 * 60 && ball.state === 'ground'; tick++) {
-          pace.advance(pos, 0, 0, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
+          if (ball.seen?.live && !run.pickupTarget) assert.ok(run.requestPickup(ball))
+          if (!run.pickup) pace.advance(pos, 0, 0, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
           run.advance(pos, 1 / 60)
         }
         return ball.state

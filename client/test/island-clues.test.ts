@@ -84,10 +84,15 @@ test('a successful informant gives exactly one choice and preview costs nothing 
 test('leaving the pickup radius discards progress and a second attempt requires two full seconds', () => {
   const run = new Expedition(nav, { orbs, wildlife: [] })
   const b = run.balls[0]
+  run.advance(b, 0)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 1.99)
   assert.ok(run.pickup)
   run.advance(spawn, 0.1)
   assert.equal(run.pickup, undefined)
+  run.advance(b, 3)
+  assert.equal(run.collected, 0)
+  assert.ok(run.requestPickup(b))
   run.advance(b, 1.99)
   assert.equal(run.collected, 0)
   run.advance(b, 0.01)

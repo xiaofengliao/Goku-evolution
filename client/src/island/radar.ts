@@ -247,7 +247,7 @@ export function radar(
   pos: Point,
   nav: Navigation,
   wildlife: (Point & { id: number })[],
-  go: (p: Point) => void,
+  go: (p: Point, star?: number) => void,
   jump: (p: Point) => void,
   lock: (i: number) => void,
 ) {
@@ -266,6 +266,7 @@ export function radar(
     travel = document.getElementById('travel')!
   let heading = 0
   let target: Point | undefined
+  let pickupStar: number | undefined
   const symbols: Record<number, string> = {
     0: '蟾',
     2: '犀',
@@ -597,6 +598,7 @@ export function radar(
   }
   function resetSelection(message?: string) {
     target = undefined
+    pickupStar = undefined
     highlight()
     trip.textContent =
       message ??
@@ -732,11 +734,13 @@ export function radar(
     stopSweep()
     setForecast(false)
   })
-  function select(p: Point, name?: string, details?: string) {
+  function select(p: Point, name?: string, details?: string, star?: number) {
     const path = nav.route(pos, p, run?.known),
       end = path[path.length - 1]
     const clipped = Math.hypot(p.x - end.x, p.z - end.z) > 0.75
     target = run ? end : name ? p : end
+    pickupStar = clipped ? undefined : star
+    element('depart').textContent = pickupStar === undefined ? '跑步前往' : '前往拾取'
     highlight(p)
     const title = run && clipped ? '探明边界' : (name ?? region(end.x, end.z))
     trip.textContent =
@@ -752,6 +756,7 @@ export function radar(
       seen,
       '龙珠',
       (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
+      seen.state === 'ground' ? i : undefined,
     )
   }
   function open(path: Point[], sense = false, hint?: Clue) {
@@ -768,7 +773,7 @@ export function radar(
   }
   element('closeMap').onclick = () => dialog.close()
   element('depart').onclick = () => {
-    if (target && !forecasting) go(target)
+    if (target && !forecasting) go(target, pickupStar)
     dialog.close()
   }
   inspect.onclick = () => {
