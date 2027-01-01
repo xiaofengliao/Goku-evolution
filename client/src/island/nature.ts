@@ -5,15 +5,15 @@ import { landmarkScale, sizeBag } from './scale'
 import { Batch, C, tau, type XYZ } from './batch'
 import {
   bank,
-  bridge,
-  falls,
+  crossing,
+  dry,
+  limits,
+  midX,
+  midZ,
+  spawn,
   height,
   house,
-  lip,
-  rise,
-  river,
   seed,
-  stairsX,
   stones,
   trail,
   trees,
@@ -398,7 +398,8 @@ function mushrooms(grove: Grove, mat: T.Material) {
         plaza(u, v) < 6 ||
         bank(u, v) < 0.7 ||
         trail(u, v) < 0.06 ||
-        abs(v - lip) < 1.3
+        relief(u, v) > -0.25 ||
+        coast(u, v) < 1
       )
         continue
       grove.add(cap, mat, u, v, size())
@@ -446,10 +447,7 @@ export function woodland(scene: T.Scene) {
   }
   const conifers = Array.from({ length: 11 }, (_, i) => tree(i))
   for (const [index, p] of trees.entries()) {
-    const g =
-      p.variety === 11
-        ? burnt[index % 3]
-        : conifers[p.z < -8 && p.variety < 6 && p.variety !== 4 && p.variety % 2 ? 6 : p.variety]
+    const g = p.variety === 11 ? burnt[index % 3] : conifers[p.variety]
     grove.add(g, mat, p.x, p.z, p.size, p.size, p.size, tau * rand())
   }
   function sandstone() {
@@ -491,29 +489,6 @@ export function woodland(scene: T.Scene) {
       height(p.x, p.z) - Math.min(0.055, p.h * 0.09),
     )
   }
-  // Retaining rocks support the waterfall and stairs. Follow the new
-  // elevation, keeping their overlapping widths so no seams open up.
-  for (let x = -14.6; x < 15; x += 1.05) {
-    if (abs(x - stairsX) < 1.89 || abs(x - falls) < 1.65) continue
-    grove.add(
-      rocks[2],
-      understory,
-      x,
-      lip + 0.52 * rand(),
-      1 + rand() * 0.33,
-      rise + 0.4 + rand() * 0.48,
-      1.11,
-      0,
-      -0.42,
-    )
-  }
-  for (const side of [-1, 1]) {
-    for (let j = 0; j < 6; j++) {
-      const x = stairsX + side * (2.04 + 0.22 * rand()),
-        z = -1.74 - j * 0.93
-      grove.add(rocks[j % 3], understory, x, z, 0.91, 0.85 + ((j + 1) * rise) / 6, 0.83, 0, -0.29)
-    }
-  }
   const small = boulder(0.5, 8, 4),
     grass = plant(12),
     fern = plant(41, true)
@@ -522,16 +497,15 @@ export function woodland(scene: T.Scene) {
     fernSize = sizeBag(seed(602))
   const flowerSize = sizeBag(seed(603)),
     pebbleSize = sizeBag(seed(604))
-  for (let i = 0; i < 16400; i++) {
-    const x = rand() * 64 - 32,
-      z = rand() * 56 - 28,
+  for (let i = 0; i < 6100; i++) {
+    const x = spawn.x + rand() * 28 - 14,
+      z = spawn.z + rand() * 26 - 13,
       d = trail(x, z)
     if (
       d < -0.18 ||
-      abs(z - lip) < 0.7 ||
-      bank(x, z) < 0.16 ||
+      dry(x, z) < 0.4 ||
       (abs(x - house.x) < 2.9 * landmarkScale && abs(z - house.z) < 2.4 * landmarkScale) ||
-      (abs(z - bridge) < 1.26 && abs(x - river(z)) < 4)
+      crossing(x, z)
     )
       continue
     const light = sin(4 * x + z * 3) + cos(5 * z - 2.3 * x)
@@ -549,35 +523,26 @@ export function woodland(scene: T.Scene) {
       }
     }
   }
-  for (let i = 0; i < 4600; i++) {
-    const x = rand() * 58 - 29,
-      z = rand() * 48 - 24
+  for (let i = 0; i < 2100; i++) {
+    const x = spawn.x + rand() * 32 - 16,
+      z = spawn.z + rand() * 32 - 16
     const shore = abs(bank(x, z)) < 0.32
     if (!shore && abs(trail(x, z)) > 0.43) continue
     const s = 0.135 * pebbleSize() * (shore ? 1.55 : 1)
     grove.add(small, understory, x, z, s, s * 0.46, s * 0.72, rand() * tau)
   }
-  // Exposed pebbles flank the wading route. Leave the central strip clear.
-  for (let i = 0; i < 10; i++) {
-    const x = -4.59 + i * 0.405
-    for (const side of [-1, 1]) {
-      const z = 1.42 + side * (0.52 + 0.38 * rand())
-      const s = 0.27 * pebbleSize()
-      grove.add(small, understory, x, z, s, 0.86 * s, s * 0.78, rand(), Math.max(-0.54 * s, height(x, z)))
-    }
-  }
   // Scatter undergrowth in spatial batches. Spare the paths, snow fields,
   // and fixed stone platforms.
   const accents = [bloom(C('#f73872')), bloom(C('#eaf3ff')), bloom(C('#ffda3c'))]
-  for (let i = 0; i < 109000; i++) {
-    const x = rand() * 236 - 118,
-      z = rand() * 186 - 156
+  for (let i = 0; i < 315000; i++) {
+    const x = midX + (2 * rand() - 1) * limits.x,
+      z = midZ + (2 * rand() - 1) * limits.z
     if (
-      (abs(x) < 31 && z > -28 && z < 25) ||
+      (abs(x - spawn.x) < 14 && abs(z - spawn.z) < 13) ||
       coast(x, z) < 2.4 ||
       bank(x, z) < 0.24 ||
       lake(x, z) < 1.22 ||
-      plaza(x, z) < 6.3
+      plaza(x, z) < 4.5
     )
       continue
     const d = trail(x, z),

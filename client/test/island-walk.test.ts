@@ -5,7 +5,8 @@ import { createServer } from 'vite'
 import type { Walker } from '../src/island/walker.ts'
 import type { Gait as IslandGait } from '../src/island/gait.ts'
 import { heroScale } from '../src/island/scale.ts'
-import { floor } from '../src/island/map.ts'
+import { point } from '../src/island/plan.ts'
+import { floor, shrine } from '../src/island/map.ts'
 
 function bootReader(avatar: Walker, ground: number) {
   const boots = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s + '_surface') as Mesh)
@@ -511,7 +512,7 @@ test('island footwork', async (t) => {
 
     await t.test('direction changes, a stop on the stairs, and reset leave no stale step', () => {
       const avatar: Walker = new Avatar(),
-        p = { x: -8, z: -3.54 }
+        p = { x: shrine.x - 0.45, z: shrine.z + 3.54 }
       let time = 0
       for (const dx of [0.02, -0.02, 0]) {
         for (let j = 0; j < 45; j++) {
@@ -533,9 +534,9 @@ test('island footwork', async (t) => {
       const pace = new Pace()
       for (let i = 0; i < 50; i++) pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt)
       assert.equal(pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt), 6.5 * dt)
-      assert.equal(pace.distance({ x: -2, z: 1.4 }, 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
-      assert.ok(pace.distance({ x: -2, z: 1.4 }, -1, 0, Infinity, dt) < 1.5 * dt)
-      assert.equal(pace.distance({ x: -2, z: 1.4 }, 0, 0, Infinity, dt), 0)
+      assert.equal(pace.distance(point(840, 278), 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
+      assert.ok(pace.distance(point(840, 278), -1, 0, Infinity, dt) < 1.5 * dt)
+      assert.equal(pace.distance(point(840, 278), 0, 0, Infinity, dt), 0)
     })
   } finally {
     await vite.close()

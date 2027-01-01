@@ -79,11 +79,12 @@
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
         <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
+        <button id="samples" aria-pressed="false">查看布点</button>
         <button id="closeMap" aria-label="关闭地图">
           <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
         </button>
       </header>
-      <canvas id="atlasMap" width="1536" height="1224" aria-label="点击地图或地名规划路线"></canvas>
+      <canvas id="atlasMap" width="2120" height="1600" aria-label="点击地图或地名规划路线"></canvas>
       <footer>
         <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
         <div id="travel" hidden>

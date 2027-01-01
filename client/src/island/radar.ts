@@ -1,19 +1,16 @@
-import { relief, lookout } from './ridges'
+import { relief } from './ridges'
+import { destinations, tunnels, orbs, wildlife, viewpoint } from './plan'
 import {
   bank,
   bridges,
   coast,
-  ford,
-  height,
   house,
   lake,
+  midX,
   midZ,
   region,
-  rise,
-  river,
   seed,
-  sites,
-  stairsX,
+  shrine,
   stones,
   trail,
   trees,
@@ -25,10 +22,10 @@ import type { Navigation } from './navigation'
 import { landmarkScale } from './scale'
 
 // One north-up chart for both the moving compass and the full island.
-const scale = 6,
-  w = 1536,
-  h = 1224
-const px = (x: number) => w / 2 + x * scale
+const scale = 5,
+  w = 2120,
+  h = 1600
+const px = (x: number) => w / 2 + (x - midX) * scale
 const py = (z: number) => h / 2 + (z - midZ) * scale
 const colors = [
   '#d6e3dc',
@@ -40,8 +37,9 @@ const colors = [
   '#8cbe62',
   '#96bd62',
   '#4b3741',
+  '#89b474',
 ]
-const destinations = [...sites, lookout]
+
 function chart() {
   const base = document.createElement('canvas')
   base.width = w
@@ -58,11 +56,11 @@ function chart() {
   c.fillStyle = '#96efe5'
   for (let i = 0; i < 5300; i++) c.fillRect(rand() * w, rand() * h, 7 + rand() * 33, 1 + rand() * 2)
   c.globalAlpha = 1
-  c.translate(w / 2, h / 2 - midZ * scale)
+  c.translate(w / 2 - midX * scale, h / 2 - midZ * scale)
   c.scale(scale, scale)
   const step = 0.5
-  for (let z = -165; z < 39; z += step)
-    for (let x = -128; x < 128; x += step) {
+  for (let z = midZ - 160; z < midZ + 160; z += step)
+    for (let x = midX - 212; x < midX + 212; x += step) {
       const land = coast(x, z)
       if (land < -5) continue
       const edge = bank(x, z),
@@ -71,18 +69,16 @@ function chart() {
       if (land < -2.7) tint = '#2d9ea6'
       else if (land < -0.3) tint = '#55c5bf'
       else if (land < 1.8) tint = '#f2d58f'
-      else if (shore < 0.35 || edge < 0)
-        tint = (shore < -0.5 || edge < -0.58) && !(ford(z) > 0.2 && edge < 0) ? '#3397b2' : '#78d8c2'
+      else if (shore < 0.35 || edge < 0) tint = shore < -0.5 || edge < -0.58 ? '#3397b2' : '#78d8c2'
       else if (shore < 1 || edge < 0.76 || trail(x, z) < 0) tint = '#f4d896'
       const h = relief(x, z)
-      if (h > -0.28)
-        tint = h > 4 ? (zone(x, z) === 0 ? '#ffffff' : '#cfad73') : h > 2 ? '#a27b61' : '#68524c'
+      if (h > -0.28) tint = h > 4 ? (zone(x, z) === 0 ? '#ffffff' : '#e4c592') : h > 2 ? '#b38d65' : '#725550'
       if (zone(x, z) === 8 && tint === '#f4d896') tint = '#c78c70'
       c.fillStyle = tint
       c.fillRect(x, z, 0.51, 0.51)
-      if (land > 3 && shore > 1 && edge > 1 && height(x, z) > rise + 0.76) {
-        c.fillStyle = '#43534322'
-        c.fillRect(x, z, 0.5, 0.5)
+      if (h > 0) {
+        c.fillStyle = relief(x - 0.5, z - 0.3) > h ? '#45233438' : '#fffad444'
+        c.fillRect(x, z, 0.51, 0.51)
       }
     }
   const dot = (x: number, z: number, r: number, color: string) => {
@@ -117,11 +113,25 @@ function chart() {
       t.variety === 4 ? '#ffafa0' : t.variety === 10 ? '#f59832' : t.variety === 7 ? '#669694' : '#56974a',
     )
   }
-  for (const z of bridges) {
-    c.fillStyle = '#704227'
-    c.fillRect(river(z) - 4, z - 1.2, 8, 2.4)
-    c.fillStyle = '#e4a454'
-    c.fillRect(river(z) - 4, z - 0.76, 8, 1.52)
+  for (const t of tunnels) {
+    c.save()
+    c.translate(t.x, t.z)
+    if (!t.eastWest) c.rotate(Math.PI / 2)
+    c.fillStyle = '#553c32'
+    c.fillRect(-9, -1.8, 18, 3.6)
+    c.fillStyle = '#fcd178'
+    for (let j = -8; j <= 8; j += 3) c.fillRect(j, -0.4, 1.6, 0.8)
+    c.restore()
+  }
+  for (const b of bridges) {
+    c.save()
+    c.translate(b.x, b.z)
+    c.rotate(b.angle)
+    c.fillStyle = '#663929'
+    c.fillRect(-5, -1.55, 10, 3.1)
+    c.fillStyle = '#f2ae55'
+    for (let j = -5; j < 5; j++) c.fillRect(j, -1, 0.85, 2)
+    c.restore()
   }
   c.save()
   c.translate(house.x, house.z)
@@ -132,7 +142,7 @@ function chart() {
   c.fillRect(-3.1, -2.35, 6.2, 3.7)
   c.restore()
   c.fillStyle = '#ec5b36'
-  for (let i = 0; i < 7; i++) c.fillRect(stairsX - 1, -2 - 0.81 * i, 2, 0.39)
+  for (let i = 0; i < 7; i++) c.fillRect(shrine.x - 1, shrine.z + 1 + 0.81 * i, 2, 0.39)
   return base
 }
 function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number, s: number) {
@@ -193,19 +203,41 @@ export function radar(
     travel = document.getElementById('travel')!
   let heading = 0
   let target: Point | undefined
-  const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 59 })
+  const symbols: Record<number, string> = { 0: '蟾', 2: '犀', 5: '豆', 6: '猪', 7: '蜥', 8: '甲' }
+  const layers = document.getElementById('samples')!
+  let showSamples = false
+  let current: Point[] = []
+  function drawSamples() {
+    c.font = 'bold 29px system-ui,sans-serif'
+    for (const m of wildlife) {
+      const x = px(m.x),
+        y = py(m.z)
+      c.fillStyle = m.id === 0 ? '#175851' : m.id === 2 ? '#9c3430' : '#493858'
+      c.beginPath()
+      c.arc(x, y, m.id < 3 ? 29 : 22, 0, Math.PI * 2)
+      c.fill()
+      c.strokeStyle = '#fff6d7'
+      c.lineWidth = 3
+      c.stroke()
+      c.fillStyle = '#fff6d7'
+      c.fillText(symbols[m.id], x, y + 10)
+    }
+  }
+  const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 69 })
   function paint(path: Point[]) {
     c.drawImage(base, 0, 0)
     itinerary(c, pos, path)
     c.textAlign = 'center'
-    c.font = 'bold 39px system-ui,sans-serif'
-    for (const site of destinations) {
+    if (showSamples) drawSamples()
+    for (const site of showSamples ? orbs : destinations) {
+      const span = site.name.endsWith('桥')
+      c.font = span ? 'bold 36px system-ui,sans-serif' : 'bold 44px system-ui,sans-serif'
       const { x, y } = pin(site),
-        wide = c.measureText(site.name).width + 50
+        wide = c.measureText(site.name).width + 34
       const active = target === site
       c.beginPath()
       c.roundRect(x - wide / 2, y - 31, wide, 62, 24)
-      c.fillStyle = active ? '#ffcf69' : '#113e36ea'
+      c.fillStyle = active ? '#ffcf69' : showSamples ? '#aa510e' : span ? '#764330ed' : '#113e36ea'
       c.fill()
       c.strokeStyle = '#ffe3a8'
       c.lineWidth = 3
@@ -213,10 +245,10 @@ export function radar(
       c.fillStyle = active ? '#163c37' : '#fff6d6'
       c.fillText(site.name, x, y + 14)
       c.beginPath()
-      c.moveTo(x, y + 46)
-      c.lineTo(x + 12, y + 59)
-      c.lineTo(x, y + 72)
-      c.lineTo(x - 12, y + 59)
+      c.moveTo(x, y + 56)
+      c.lineTo(x + 12, y + 69)
+      c.lineTo(x, y + 82)
+      c.lineTo(x - 12, y + 69)
       c.closePath()
       c.fillStyle = active ? '#ff7625' : '#ffdc70'
       c.fill()
@@ -230,12 +262,22 @@ export function radar(
     c.fillText('N', 66, 60)
     arrow(c, 66, 97, 0, 1.2)
   }
-  function open(path: Point[]) {
+  function resetSelection() {
     target = undefined
-    trip.textContent = '点击地名或空地规划路线'
+    trip.textContent = showSamples ? '示例布点 · 点选龙珠看景' : '点击地名或空地规划路线'
     travel.hidden = true
+    paint(current)
+  }
+  layers.onclick = () => {
+    showSamples = !showSamples
+    layers.textContent = showSamples ? '返回地标' : '查看布点'
+    layers.setAttribute('aria-pressed', String(showSamples))
+    resetSelection()
+  }
+  function open(path: Point[]) {
+    current = path
     dialog.showModal()
-    paint(path)
+    resetSelection()
   }
   document.getElementById('closeMap')!.onclick = () => dialog.close()
   document.getElementById('depart')!.onclick = () => {
@@ -243,15 +285,22 @@ export function radar(
     dialog.close()
   }
   document.getElementById('inspect')!.onclick = () => {
-    if (target) jump(target)
+    if (target) jump(viewpoint(target))
     dialog.close()
   }
   atlas.onclick = (e) => {
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
-    const site = destinations.find((p) => Math.abs(pin(p).x - u) < 119 && Math.abs(pin(p).y - v - 15) < 62)
-    const path = nav.route(pos, site ?? { x: (u - w / 2) / scale, z: (v - h / 2) / scale + midZ })
+    // Labels and the diamonds below them both work as touch targets.
+    const site = (showSamples ? orbs : destinations).find((p) => {
+      const { x, y } = pin(p)
+      return (
+        (Math.abs(x - u) < (p.name.endsWith('桥') ? 79 : 108) && Math.abs(y - v) < 47) ||
+        Math.hypot(x - u, y + 69 - v) < 38
+      )
+    })
+    const path = nav.route(pos, site ?? { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ })
     target = site ?? path[path.length - 1]
     const distance = routeDistance(pos, path)
     trip.textContent = (site?.name ?? region(target.x, target.z)) + ' · ' + Math.round(distance) + ' 格'

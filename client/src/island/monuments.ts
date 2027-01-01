@@ -19,7 +19,7 @@ export function monuments(scene: T.Scene) {
   for (const [i, site] of sites.entries()) {
     if (i === 7) continue
     const b = new Batch(),
-      x = site.x,
+      x = site.x - (i === 9 ? 1 : 0),
       z = site.z - 4,
       y = floor(x, z)
     function disk(h: number, r: number, top: number, depth: number, c: string, sides = 36) {
@@ -69,8 +69,7 @@ export function monuments(scene: T.Scene) {
       for (const s of [-1, 1]) for (const t of [-1, 1]) post(1.48 * s, 1.48 * t, 4.06, 0.19, red)
       b.box(0, 3.76, 0, 4.15, 0.35, 0.36, wood)
       disk(1.25, 1.04, 0.75, 1.4, '#aa702a')
-      for (const a of [1.22, 1.46, 2.37, 2.57])
-        disk(a, a < 2 ? 1.09 : 0.85, a < 2 ? 1.06 : 0.82, 0.12, gold)
+      for (const a of [1.22, 1.46, 2.37, 2.57]) disk(a, a < 2 ? 1.09 : 0.85, a < 2 ? 1.06 : 0.82, 0.12, gold)
       b.oval(0, 2.67, 0, 0.76, 0.54, 0.76, '#d99538')
       disk(3.04, 0.16, 0.16, 0.63, ink)
       eaves(4.05, 3.24, '#bcdfed')
@@ -224,8 +223,7 @@ export function monuments(scene: T.Scene) {
       scene.add(blades)
     }
     if (i === 6) {
-      for (let j = 0; j < 6; j++)
-        disk(j * 1.07, 1.84 - j * 0.12, 1.72 - j * 0.12, 1.08, j % 2 ? red : cream)
+      for (let j = 0; j < 6; j++) disk(j * 1.07, 1.84 - j * 0.12, 1.72 - j * 0.12, 1.08, j % 2 ? red : cream)
       disk(6.35, 1.66, 1.66, 0.26, ink)
       disk(6.61, 1.02, 1.02, 1.23, '#ffcf52', 12)
       for (let j = 0; j < 12; j++) {
@@ -244,13 +242,7 @@ export function monuments(scene: T.Scene) {
       disk(1.14, 3.36, 3.36, 0.91, '#14577b')
       for (let j = 0; j < 22; j++) {
         const a = (j * tau) / 22
-        b.rod(
-          [3.35 * sin(a), 1.13, 3.35 * cos(a)],
-          [3.35 * sin(a), 2.12, 3.35 * cos(a)],
-          0.063,
-          0.063,
-          cream,
-        )
+        b.rod([3.35 * sin(a), 1.13, 3.35 * cos(a)], [3.35 * sin(a), 2.12, 3.35 * cos(a)], 0.063, 0.063, cream)
       }
       disk(2.26, 3.58, 3.35, 0.34, '#fc6840')
       b.add(
@@ -267,6 +259,55 @@ export function monuments(scene: T.Scene) {
       b.add(new T.SphereGeometry(1.26, 32, 8, 0, tau, 1.71, 1.43).rotateZ(-0.66), cream, 0.69, 6, 0)
       b.rod([0.35, 5.62, 0], [1.37, 6.87, 0], 0.055, 0.082, red)
       b.oval(1.37, 6.87, 0, 0.165, 0.165, 0.165, red)
+    }
+    if (i === 9) {
+      // A moonstone beside the bend. The open crescent frames a suspended star.
+      disk(-0.24, 2.65, 2.49, 0.56, '#435563', 10)
+      disk(0.32, 2.32, 2.09, 0.22, '#8da79f', 10)
+      disk(0.54, 1.86, 1.7, 0.5, jade, 10)
+      disk(1.02, 1.91, 1.91, 0.12, gold, 10)
+      disk(1.14, 1.94, 1.57, 0.29, '#e2dec3', 10)
+      for (let j = 0; j < 10; j++) {
+        const a = (tau * j) / 10
+        b.oval(1.76 * sin(a), 0.79, 1.76 * cos(a), 0.13, 0.14, 0.13, gold)
+      }
+      const moon = new T.Shape()
+      moon.moveTo(0.98, 2.02)
+      moon.bezierCurveTo(-2.93, 2.67, -3.26, -1.93, -0.48, -2.26)
+      moon.bezierCurveTo(0.83, -2.52, 1.97, -1.51, 2.12, -0.33)
+      moon.bezierCurveTo(1.09, -1.69, -0.96, -0.99, -0.77, 0.51)
+      moon.bezierCurveTo(-0.73, 1.27, -0.02, 1.91, 0.98, 2.02)
+      for (const [factor, c] of [
+        [1, '#238483'],
+        [0.93, gold],
+        [0.89, cream],
+      ] as const) {
+        const shape = new T.ExtrudeGeometry(moon, {
+          depth: 0.56,
+          bevelThickness: 0.085,
+          bevelSize: 0.07,
+          bevelSegments: 3,
+        })
+        b.add(
+          shape.scale(factor, factor, 1),
+          c,
+          0,
+          3.66,
+          -0.31 + (1 - factor) * 2.2,
+          new T.Euler(-0.29, 0, 0),
+        )
+      }
+      const gem = new T.OctahedronGeometry(0.69).scale(0.82, 1.32, 0.82)
+      b.add(gem, gold, 0.83, 3.94, 0.22)
+      b.add(new T.OctahedronGeometry(0.49).scale(0.82, 1.32, 0.82), '#63eddd', 0.83, 3.99, 0.44)
+      for (const side of [-1, 1]) {
+        const u = side * 2
+        post(u, 0.85, 1.81, 0.19, ink)
+        b.box(u, 1.91, 0.85, 0.71, 0.11, 0.71, gold)
+        b.oval(u, 2.14, 0.85, 0.24, 0.32, 0.24, '#ffa339')
+        b.rod([u, 2.39, 0.85], [u, 2.78, 0.85], 0.56, 0.1, jade, 6)
+        b.oval(u, 2.81, 0.85, 0.08, 0.13, 0.08, gold)
+      }
     }
     const mesh = solid(b.finish(), material)
     mesh.scale.setScalar(landmarkScale)

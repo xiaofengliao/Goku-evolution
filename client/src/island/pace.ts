@@ -1,14 +1,9 @@
-import { crossing, floor, height, immersed, inBridge, river, smooth, type Point } from './map.ts'
+import { crossing, floor, height, immersed, type Point } from './map.ts'
 import type { Navigation } from './navigation.ts'
 
-// Use the ramp beneath the stairs and ease onto the deck across its lip.
-// Foot contacts still use floor() for the individual stair treads and boards.
+// The camera follows the ramp while the boots touch each stone step.
 export function travelHeight(x: number, z: number) {
-  const ground = height(x, z)
-  if (!inBridge(x, z)) return ground
-  const at = crossing(z)
-  const blend = smooth(3.82, 3.48, Math.abs(x - river(at))) * smooth(1.12, 0.82, Math.abs(z - at))
-  return ground * (1 - blend) + floor(x, z) * blend
+  return crossing(x, z) ? floor(x, z) : height(x, z)
 }
 
 // Project a surface distance onto the map. Refine the grade at the shortened

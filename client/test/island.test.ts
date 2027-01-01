@@ -1,96 +1,58 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Navigation } from '../src/island/navigation.ts'
+import { spline } from '../src/island/fields.ts'
 import {
-  bridge,
-  falls,
+  destinations,
+  lakes,
+  orbs,
+  point,
+  rivers,
+  trails,
+  viewpoint,
+  wildlife,
+  type Point,
+} from '../src/island/plan.ts'
+import {
+  bridges,
+  crossing,
+  deckLength,
   floor,
   house,
   immersed,
   limits,
+  midX,
   midZ,
-  sites,
-  bridges,
+  onBridge,
   rise,
-  river,
+  shrine,
+  sites,
   spawn,
-  stairsX,
   trees,
   stones,
 } from '../src/island/map.ts'
 
 const nav = new Navigation()
 
-test('the meadow, ford, forest, steps, uplands, bridge and cottage share a walkable route', () => {
+test('the 17 by 16 screen map links every landmark, lookout and sample orb', () => {
+  assert.equal(limits.x * 2, 17 * 24)
+  assert.equal(limits.z * 2, 16 * 19)
+  assert.equal(sites.length, 10)
+  assert.equal(destinations.length, 15)
+  assert.equal(orbs.length, 7)
   assert.ok(nav.valid(spawn.x, spawn.z))
   let from = spawn
-  for (const [x, z] of [
-    [-2, 1.5],
-    [-16.7, 3],
-    [stairsX, -3.75],
-    [stairsX, -11],
-    [17, -11],
-    [8, 11],
-    [river(bridge), bridge],
-    [-6, 11],
-    [9, 0.5],
-    [spawn.x, spawn.z],
-  ]) {
+  for (const p of [...destinations, ...orbs]) {
+    const { x, z } = viewpoint(p)
+    assert.ok(nav.valid(x, z), p.name)
+    assert.ok(
+      wildlife.every((m) => Math.hypot(x - m.x, z - m.z) > 1.8),
+      p.name,
+    )
+  }
+  for (const { x, z } of [...destinations, ...orbs, spawn]) {
     const route = nav.route(from, { x, z })
     assert.deepEqual(route.at(-1), { x, z })
-    for (const next of route) {
-      assert.ok(nav.clear(from, next), JSON.stringify({ from, next }))
-      from = next
-    }
-  }
-})
-
-test('the plunge pool is deep, the ford is wet and the bridge stays dry', () => {
-  assert.ok(immersed(falls, -4) > 1)
-  assert.equal(nav.valid(falls, -4), false)
-  assert.ok(immersed(-2, 1.5) > 0.1)
-  assert.ok(nav.clear({ x: -5, z: 1.5 }, { x: 1, z: 1.5 }))
-  for (let x = river(bridge) - 3.6; x < river(bridge) + 3.6; x += 0.1) {
-    assert.equal(immersed(x, bridge), 0)
-    assert.ok(nav.valid(x, bridge))
-  }
-})
-
-test('the staircase climbs the cliff with no large height jumps', () => {
-  let y = floor(stairsX, -1.18)
-  for (let z = -1.2; z >= -7.3; z -= 0.043) {
-    const h = floor(stairsX, z)
-    assert.ok(nav.valid(stairsX, z))
-    assert.ok(Math.abs(h - y) < 0.3)
-    y = h
-  }
-  assert.ok(Math.abs(y - (rise + 0.19)) < 0.02)
-  assert.ok(!nav.valid(stairsX - 3, -5.4))
-})
-
-test('taps on obstacles or beyond the edge resolve to reachable tiles', () => {
-  for (const p of [
-    house,
-    trees[0],
-    stones[0],
-    { x: limits.x + 10, z: 0 },
-    { x: 0, z: midZ - limits.z - 20 },
-  ]) {
-    assert.equal(nav.valid(p.x, p.z), false)
-    const path = nav.route(spawn, p)
-    assert.ok(path.length > 0)
-    for (const t of path) assert.ok(nav.valid(t.x, t.z))
-  }
-})
-
-test('the island spans ten views in each direction and all nine landmarks are reachable', () => {
-  assert.equal(limits.x * 2, 240)
-  assert.equal(limits.z * 2, 190)
-  assert.equal(sites.length, 9)
-  let from = spawn
-  for (const target of [...sites, spawn]) {
-    const route = nav.route(from, target)
-    assert.deepEqual(route.at(-1), { x: target.x, z: target.z })
     for (const end of route) {
       assert.ok(nav.clear(from, end))
       const distance = Math.hypot(from.x - end.x, from.z - end.z)
@@ -105,20 +67,83 @@ test('the island spans ten views in each direction and all nine landmarks are re
   }
 })
 
-test('the bridges meet the banks, and a tap in a lake stops on reachable land', () => {
-  for (const z of bridges) {
-    const x = river(z)
-    assert.ok(nav.clear({ x: x - 3.75, z }, { x: x + 3.75, z }))
-    for (const side of [-1, 1]) {
-      assert.ok(Math.abs(floor(x + 3.81 * side, z) - floor(x + 3.83 * side, z)) < 0.25)
-    }
-    assert.equal(immersed(x, z), 0)
-    assert.ok(!nav.valid(x, z + 2))
+test('the painted road network stays clear of rails, walls and obstacles', () => {
+  for (const trail of trails) {
+    const line = spline(trail)
+    for (let i = 1; i < line.length; i++) assert.ok(nav.clear(line[i - 1], line[i]), JSON.stringify(line[i]))
   }
-  const lake = { x: -50, z: -99 }
-  assert.ok(!nav.valid(lake.x, lake.z))
-  const shore = nav.route(spawn, lake).at(-1)!
-  assert.ok(nav.valid(shore.x, shore.z))
-  assert.ok(Math.hypot(shore.x - lake.x, shore.z - lake.z) < 13)
-  assert.ok(!nav.valid(110, 30))
+})
+
+test('only the two main river bridges and one tributary bridge cross water', () => {
+  assert.deepEqual(
+    bridges.map((b) => b.name),
+    ['云顶桥', '南渡桥', '风车桥'],
+  )
+  for (const b of bridges) {
+    assert.ok(nav.clear(onBridge(b, -5.6), onBridge(b, 5.6)))
+    for (const side of [-1, 1]) {
+      const rail = onBridge(b, 0, side * 1.25)
+      assert.ok(!nav.valid(rail.x, rail.z))
+      const a = onBridge(b, side * (deckLength - 0.002)),
+        c = onBridge(b, side * (deckLength + 0.002))
+      assert.ok(Math.abs(floor(a.x, a.z) - floor(c.x, c.z)) < 0.003)
+    }
+    for (let u = -5.5; u <= 5.5; u += 0.1) {
+      const { x, z } = onBridge(b, u)
+      assert.equal(immersed(x, z), 0)
+    }
+  }
+  for (const p of [point(840, 278), point(817, 609), point(1340, 667)]) {
+    assert.ok(immersed(p.x, p.z) > 0.5 && !nav.valid(p.x, p.z))
+  }
+  for (const river of rivers) {
+    const line = spline(river)
+    for (let i = 1; i < line.length; i++)
+      for (let t = 0; t < 1; t += 0.05) {
+        const a = line[i - 1],
+          b = line[i],
+          x = a.x + (b.x - a.x) * t,
+          z = a.z + (b.z - a.z) * t
+        if (nav.valid(x, z)) assert.ok(crossing(x, z))
+      }
+  }
+})
+
+test('the 18 stone treads climb the shrine terrace without large height jumps', () => {
+  const { x, z } = shrine
+  let y = floor(x, z + 6.1)
+  for (let v = 6; v >= 0; v -= 0.043) {
+    const h = floor(x, z + v)
+    assert.ok(nav.valid(x, z + v))
+    assert.ok(Math.abs(h - y) < 0.1)
+    y = h
+  }
+  assert.ok(Math.abs(y - (rise + 0.19)) < 0.02)
+  assert.ok(!nav.valid(x - 1.35, z + 3))
+})
+
+test('taps on obstacles, lakes or beyond the coast resolve to reachable tiles', () => {
+  const shore = (p: Point) => {
+    assert.equal(nav.valid(p.x, p.z), false)
+    const path = nav.route(spawn, p)
+    assert.ok(path.length > 0)
+    for (const t of path) assert.ok(nav.valid(t.x, t.z))
+    return path.at(-1)!
+  }
+  for (const p of [
+    house,
+    trees[0],
+    stones.find((s) => !s.passable)!,
+    { x: midX + limits.x + 10, z: 0 },
+    { x: midX, z: midZ - limits.z - 20 },
+  ])
+    shore(p)
+  assert.equal(lakes.length, 4)
+  for (const lake of lakes) {
+    const mean = (axis: number) => lake.reduce((n, p) => n + p[axis], 0) / lake.length
+    const center = point(mean(0), mean(1))
+    assert.ok(immersed(center.x, center.z) > 1)
+    const bank = shore(center)
+    assert.ok(Math.hypot(bank.x - center.x, bank.z - center.z) < 13)
+  }
 })

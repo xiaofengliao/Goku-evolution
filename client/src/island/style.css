@@ -364,7 +364,7 @@ svg {
   display: none;
 }
 #atlas {
-  width: min(94vw, calc((95dvh - 119px) * 1.255), 980px);
+  width: min(94vw, calc((95dvh - 119px) * 1.325), 980px);
   max-height: 97dvh;
   max-width: 98vw;
   padding: 0;
@@ -459,7 +459,7 @@ svg {
 }
 @media (max-height: 460px) {
   #atlas {
-    width: min(93vw, calc((94dvh - 50px) * 1.255 + 154px));
+    width: min(93vw, calc((94dvh - 50px) * 1.325 + 154px));
     padding-right: 154px;
   }
   #atlas footer {
@@ -475,5 +475,29 @@ svg {
   #atlas footer #travel {
     flex-direction: column;
     margin: 0;
+  }
+}
+
+#atlas #samples {
+  margin-left: auto;
+  border-radius: 18px;
+  padding: 0 13px;
+  width: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe4a1;
+  border: 1px solid #ffe4a17a;
+}
+#atlas #samples[aria-pressed='true'] {
+  background: #ffcf69;
+  color: #193d31;
+}
+@media (max-width: 370px), (max-height: 350px) {
+  #atlas header span {
+    display: none;
+  }
+  #atlas #samples {
+    padding: 0 8px;
+    font-size: 12px;
   }
 }

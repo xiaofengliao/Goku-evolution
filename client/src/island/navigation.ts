@@ -1,34 +1,29 @@
 import { relief } from './ridges.ts'
 import { heroScale, landmarkScale } from './scale.ts'
 import {
-  bank,
   buildings,
-  coast,
   crossing,
-  lake,
+  dry,
+  midX,
   midZ,
   clamp,
   fences,
   house,
-  immersed,
-  inBridge,
   limits,
-  lip,
-  river,
-  stairsX,
+  localBridge,
+  shrine,
   stones,
   trees,
   type Point,
 } from './map.ts'
-
 const { abs, round, hypot } = Math
 const unit = 0.25
 const cols = (limits.x * 2) / unit + 1,
   rows = (limits.z * 2) / unit + 1
 const index = (x: number, z: number) =>
-  round((x + limits.x) / unit) + cols * round((z - midZ + limits.z) / unit)
+  round((x - midX + limits.x) / unit) + cols * round((z - midZ + limits.z) / unit)
 const point = (i: number) => ({
-  x: (i % cols) * unit - limits.x,
+  x: (i % cols) * unit + midX - limits.x,
   z: Math.floor(i / cols) * unit + midZ - limits.z,
 })
 const dist = (a: Point, b: Point) => hypot(a.x - b.x, a.z - b.z)
@@ -39,8 +34,8 @@ export class Navigation {
   constructor() {
     const ellipse = (x: number, z: number, w: number, h: number, box = false) => {
       for (
-        let i = Math.max(0, Math.floor((x - w + limits.x) / unit));
-        i <= Math.min(cols - 1, (x + w + limits.x) / unit);
+        let i = Math.max(0, Math.floor((x - midX - w + limits.x) / unit));
+        i <= Math.min(cols - 1, (x - midX + w + limits.x) / unit);
         i++
       ) {
         for (
@@ -57,20 +52,16 @@ export class Navigation {
     }
     for (let i = 0; i < this.blocked.length; i++) {
       const { x, z } = point(i)
-      const cliff = abs(z - lip + 0.18) < 1.45 && abs(x - stairsX) > 1.05 && abs(x) < 15
-      const side = abs(x - stairsX) > 1.05 && abs(x - stairsX) < 2.3 && z < -1.65 && z > -7.15
-      const bridge = crossing(z)
-      const rail = abs(x - river(bridge)) < 3.56 && abs(abs(z - bridge) - 1.1) < 0.28
+      const b = crossing(x, z, 0.32)
+      const blocked = b ? abs(localBridge(b, x, z).across) > 0.96 : dry(x, z) < 0.36
+      const side = abs(x - shrine.x)
+      const stairRail = side > 1.05 && side < 1.65 && z > shrine.z && z < shrine.z + 6
       if (
-        abs(x) >= limits.x ||
+        abs(x - midX) >= limits.x ||
         abs(z - midZ) >= limits.z ||
-        coast(x, z) < 0.32 ||
-        lake(x, z) < 0.35 ||
-        relief(x, z) > -0.36 ||
-        cliff ||
-        side ||
-        rail ||
-        (abs(x) < 12 && bank(x, z) < 1 && !inBridge(x, z) && immersed(x, z) > 0.46)
+        blocked ||
+        stairRail ||
+        relief(x, z) > -0.36
       )
         this.blocked[i] = 1
     }
@@ -83,7 +74,7 @@ export class Navigation {
       if (!p.passable) ellipse(p.x, p.z, p.rx + 0.24 * heroScale, p.rz + 0.24 * heroScale)
   }
   valid(x: number, z: number) {
-    return abs(x) <= limits.x && abs(z - midZ) <= limits.z && !this.blocked[index(x, z)]
+    return abs(x - midX) <= limits.x && abs(z - midZ) <= limits.z && !this.blocked[index(x, z)]
   }
   // Visit every grid cell touched by a straight segment. Fixed sample
   // distances can miss a blocked corner on a long diagonal.
@@ -116,7 +107,7 @@ export class Navigation {
   private queue = new Int32Array(cols * rows)
   route(from: Point, target: Point) {
     const to = {
-      x: clamp(target.x, -limits.x, limits.x),
+      x: clamp(target.x, midX - limits.x, midX + limits.x),
       z: clamp(target.z, midZ - limits.z, midZ + limits.z),
     }
     if (this.clear(from, to)) return [to]

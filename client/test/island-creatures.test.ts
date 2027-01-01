@@ -5,7 +5,7 @@ import { Box3, type Group } from 'three'
 import { Navigation } from '../src/island/navigation.ts'
 import { immersed } from '../src/island/map.ts'
 
-test('the five species are independent, correctly sized and stand on accessible land', async () => {
+test('all models animate independently and the six active species stand on accessible land', async () => {
   const vite = await createServer({
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
@@ -15,7 +15,7 @@ test('the five species are independent, correctly sized and stand on accessible 
     const { species, creature } = await vite.ssrLoadModule('/src/island/creatures.ts')
     const { encounters } = await vite.ssrLoadModule('/src/island/bestiary.ts')
     const heights = []
-    assert.equal(species.length, 5)
+    assert.equal(species.length, 9)
     for (const [index, info] of species.entries()) {
       const actor = creature(index),
         other = creature(index)
@@ -29,7 +29,8 @@ test('the five species are independent, correctly sized and stand on accessible 
       assert.deepEqual(bbox(other.root), rest)
     }
     assert.equal(Math.max(...heights), Math.min(...heights) * 2)
-    assert.equal(new Set(encounters.map(([id]: number[]) => id)).size, 5)
+    assert.equal(encounters.length, 24)
+    assert.deepEqual(new Set(encounters.map(([id]: number[]) => id)), new Set([0, 2, 5, 6, 7, 8]))
     const nav = new Navigation()
     for (const [, x, z] of encounters) {
       assert.ok(nav.valid(x, z), [x, z].join(','))

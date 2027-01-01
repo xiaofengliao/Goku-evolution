@@ -2,7 +2,7 @@ import * as T from 'three'
 import { landmarkScale } from './scale'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { Batch, C, solid, tau } from './batch'
-import { bridges, fences, floor, height, house, river, seed, stairsX } from './map'
+import { bridges, fences, floor, height, house, deck, deckLength, seed, shrine } from './map'
 
 const dark = '#562b2a',
   timber = '#9d5533',
@@ -15,8 +15,7 @@ function cottage() {
     r = seed(256)
   b.box(0, 0.16, 0, 5.45, 0.46, 4.2, '#775554')
   b.box(0, 1.52, 0, 5.18, 2.62, 4, '#f9d092')
-  for (let i = 0; i < 11; i++)
-    b.box(0, 0.4 + i * 0.231, 2, 5.12, 0.214, 0.12, i % 2 ? '#ffe4a8' : '#ffedbc')
+  for (let i = 0; i < 11; i++) b.box(0, 0.4 + i * 0.231, 2, 5.12, 0.214, 0.12, i % 2 ? '#ffe4a8' : '#ffedbc')
   for (const d of [-1, 1]) {
     for (const s of [-1, 1]) b.box(2.55 * d, 1.51, s * 2, 0.21, 2.7, 0.23, timber)
     b.box(0, 2.86, d * 2, 5.36, 0.26, 0.25, dark)
@@ -105,8 +104,8 @@ export function landmarks(scene: T.Scene) {
   const b = new Batch(),
     r = seed(9859)
   for (let i = 0; i < 18; i++) {
-    const x = stairsX + 0.04 * Math.sin(i),
-      z = -1.2 - (i + 0.5) / 3
+    const x = shrine.x + 0.04 * Math.sin(i),
+      z = shrine.z + 6 - (i + 0.5) / 3
     const y = floor(x, z)
     const g = new RoundedBoxGeometry(2.72 + r() * 0.12, 0.29, 0.416, 2, 0.043)
     b.add(g, C('#baae96').multiplyScalar(0.82 + r() * 0.3), x, y - 0.145, z)
@@ -140,23 +139,53 @@ export function landmarks(scene: T.Scene) {
         }
     }
   }
+  scene.add(solid(b.finish(), mat))
+
+  // Deck profile, rail clearance and placement share the navigation frame.
   for (const bridge of bridges) {
-    const center = river(bridge)
-    for (let i = 0; i <= 22; i++) {
-      const x = center + (i - 11) * 0.327
-      const y = floor(x, bridge)
-      b.box(x, y - 0.073, bridge, 0.313, 0.146, 2.38, C('#b87341').multiplyScalar(0.86 + r() * 0.45))
-      for (const s of [-1, 1]) {
-        b.oval(x, y, bridge + s * 0.91, 0.036, 0.012, 0.036, dark)
-        if (i % 2 === 0) {
-          const z = bridge + s * 1.055
-          b.rod([x, y - 1.55, z], [x, y + 0.81, z], 0.089, 0.082, dark)
-          b.rod([x, y + 0.64, z], [x, y + 0.72, z], 0.089, 0.09, gold)
-          if (i > 0)
-            b.rod([x - 0.654, floor(x - 0.654, z) + 0.58, z], [x, y + 0.58, z], 0.079, 0.079, timber)
+    const frame = new T.Group()
+    frame.position.set(bridge.x, 0, bridge.z)
+    frame.rotation.y = -bridge.angle
+    const step = (2 * deckLength) / 30
+    const rail = 1.23
+    for (let i = 0; i < 30; i++) {
+      const x = (i - 14.5) * step
+      const pitch = Math.atan2(deck(x + step / 2) - deck(x - step / 2), step)
+      b.box(
+        x,
+        deck(x) - 0.084,
+        0,
+        step - 0.012,
+        0.168,
+        2.75,
+        C('#b87341').multiplyScalar(0.85 + r() * 0.44),
+        pitch,
+      )
+      for (const side of [-1, 1]) {
+        b.oval(x, deck(x), side * 0.96, 0.037, 0.014, 0.037, dark)
+        if (i > 0 && i <= 29 && i % 2 === 1) {
+          const z = side * rail,
+            y = deck(x),
+            end = i === 1 || i === 29 || i === 15
+          b.rod([x, -1.61, z], [x, y + 0.81, z], 0.108, 0.087, dark)
+          b.rod([x, y + 0.69, z], [x, y + 0.8, z], 0.11, 0.11, gold)
+          if (end) {
+            b.box(x, y + 0.87, z, 0.27, 0.14, 0.27, teal)
+            b.oval(x, y + 1, z, 0.109, 0.124, 0.109, gold)
+          }
+          if (i > 1) {
+            const last = x - 2 * step
+            for (const [h, w, c] of [
+              [0.59, 0.084, timber],
+              [0.27, 0.04, dark],
+              [-0.18, 0.098, dark],
+            ] as const)
+              b.rod([last, deck(last) + h, z], [x, y + h, z], w, w, c)
+          }
         }
       }
     }
+    frame.add(solid(b.finish(), mat))
+    scene.add(frame)
   }
-  scene.add(solid(b.finish(), mat))
 }

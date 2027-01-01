@@ -1,21 +1,16 @@
 import './bestiary.css'
 import * as T from 'three'
 import { creature, species } from './creatures'
-import { floor, sites, type Point } from './map'
+import { floor, type Point } from './map'
+import { wildlife } from './plan'
 
-export const encounters: [number, number, number, number][] = [
-  // Species, map position, heading. Keep the crossing and doorstep clear.
-  [0, 7, 2.8, -0.53],
-  [1, -5.5, 1.22, 0.6],
-  [2, -10, -11, 0.45],
-  [3, 1.37, 6.74, 0.4],
-  [4, 7, 12, -0.46],
-]
-
-for (const [i, site] of sites.entries()) {
-  if (i === 7) continue
-  encounters.push([[4, 3, 2, 1, 2, 0, 3, 0, 4][i], site.x + 3, site.z + 0.7, -0.47])
-}
+// Keep legacy models in the gallery. Only these six species inhabit the island.
+export const encounters: [number, number, number, number][] = wildlife.map(({ id, x, z }, i) => [
+  id,
+  x,
+  z,
+  i % 2 ? 0.52 : -0.47,
+])
 
 export function inhabitants(scene: T.Scene, onOpen: () => void) {
   const cast = encounters.map(([id, x, z, yaw]) => {

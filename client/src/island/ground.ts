@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { waterMaterial } from './stream'
 import { heroScale } from './scale'
 import * as T from 'three'
 import Tiles from './tiles.worker?worker&inline'
@@ -10,7 +11,7 @@ interface Prepared extends Point {
   bitmap: ImageBitmap
   heights: Float32Array
 }
-function tile(x: number, z: number, feet: T.Vector3, ready?: Prepared) {
+function tile(x: number, z: number, feet: T.Vector3, water: T.ShaderMaterial, ready?: Prepared) {
   const canvas = document.createElement('canvas')
   if (ready) {
     // Copy to the same orientation as the synchronous CanvasTexture path.
@@ -63,17 +64,24 @@ function tile(x: number, z: number, feet: T.Vector3, ready?: Prepared) {
   }
   const mesh = new T.Mesh(geo, material)
   mesh.receiveShadow = true
+  if (heights.some((y) => y < 0)) {
+    const surface = new T.Mesh(geo, water)
+    surface.raycast = () => {}
+    surface.renderOrder = 1
+    mesh.add(surface)
+  }
   return mesh
 }
 // Keep only the visible terrain and a small rolling margin. The worker is
 // bundled into the offline HTML. Initial loads, preview jumps and browsers
 // without OffscreenCanvas always have a synchronous fallback.
 export function terrain(feet: T.Vector3) {
+  const water = waterMaterial()
   const group = new T.Group(),
     cache = new Map<number, ReturnType<typeof tile>>()
   const key = (x: number, z: number) => 100 * z + x
   function add(x: number, z: number, ready?: Prepared) {
-    const mesh = tile(x, z, feet, ready)
+    const mesh = tile(x, z, feet, water, ready)
     cache.set(key(x, z), mesh)
     group.add(mesh)
   }
@@ -144,5 +152,5 @@ export function terrain(feet: T.Vector3) {
     }
     prefetch()
   }
-  return { group, update }
+  return { group, update, time: water.uniforms.time }
 }

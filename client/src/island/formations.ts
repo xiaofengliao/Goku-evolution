@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { Batch, solid, tau, type XYZ } from './batch'
 import { height, seed } from './map'
-import { tunnel } from './ridges'
+import { halfWidth as w } from './ridges'
+import { tunnels } from './plan'
 const { sin, cos, PI } = Math
 
 // Split glacial slabs. Sloping fracture planes and a continuous uneven
@@ -117,65 +118,95 @@ export function tunnelArch(scene: T.Scene, rocks: T.BufferGeometry[]) {
     wood = '#913e2b',
     trim = '#ffa83f'
   const stone = ['#74605b', '#997b66', '#ac9372', '#68595b']
-  const { x, z, halfWidth: w } = tunnel,
-    y = height(x, z)
-  for (const side of [-1, 1]) {
-    for (let j = 0; j < 4; j++) {
-      b.box(side * (w + 0.49), 0.105 + j * 0.495, 0, 1.01, 0.51, 5.8, stone[j])
-    }
-    for (let i = 0; i < 13; i++) {
-      const u = side * (2.83 + 0.86 * r()),
-        v = 5.3 * (r() - 0.5)
-      b.oval(u, 2.5 + r() * 0.62, v, 0.68 + r() * 0.47, 1.1 + 0.86 * r(), 1.05, stone[i % 4])
-    }
-  }
-  // A real vault above the open lane. The roof and portals sit outside
-  // the ground picking mesh so a tap in the opening still hits the road.
-  for (let i = 0; i < 15; i++) {
-    const a = ((i + 0.5) * PI) / 15
-    b.box((w + 0.39) * cos(a), 1.79 + (w + 0.39) * sin(a), 0, 0.91, 0.54, 5.76, stone[i % 4], a)
+  for (const { x, z, eastWest } of tunnels) {
+    const frame = new T.Group()
+    frame.position.set(x, height(x, z), z)
+    frame.rotation.y = eastWest ? Math.PI / 2 : 0
+    const depth = 7.4
     for (const side of [-1, 1]) {
-      b.box(
-        (w + 0.315) * cos(a),
-        1.79 + (w + 0.315) * sin(a),
-        side * 2.91,
-        0.735,
-        0.49,
-        0.28,
-        i === 7 ? trim : stone[(i + 1) % 4],
-        a,
-      )
+      for (let j = 0; j < 4; j++) {
+        b.box(side * (w + 0.49), 0.105 + j * 0.495, 0, 1.01, 0.51, 2 * depth, stone[j])
+      }
+      for (let i = 0; i < 33; i++) {
+        const u = side * (2.83 + 0.86 * r()),
+          v = 2 * depth * (r() - 0.5)
+        b.oval(u, 2.5 + r() * 0.62, v, 0.68 + r() * 0.47, 1.1 + 0.86 * r(), 1.05, stone[i % 4])
+      }
     }
-  }
-  // Use the same striated mossy rock surface as the nearby outcrops.
-  const cap = new T.InstancedMesh(
-    rocks[2],
-    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
-    24,
-  )
-  cap.castShadow = cap.receiveShadow = true
-  for (let j = 0; j < 24; j++) {
-    const u = ((j % 6) - 2.5) * 1.23 + 0.25 * r(),
-      v = (Math.floor(j / 6) - 1.5) * 1.34 + 0.11 * r()
-    const h = 4.07 + 0.19 * cos(u * 1.6) + 0.25 * r()
-    const m = new T.Matrix4().makeRotationY(j * 2.34)
-    m.scale(new T.Vector3(1.17, 0.78 + 0.5 * r(), 1.03))
-    m.setPosition(x + u, y + h, z + v)
-    cap.setMatrixAt(j, m)
-  }
-  scene.add(cap)
-  for (const side of [-1, 1])
-    for (const face of [-1, 1]) {
-      const u = side * (w + 0.43),
-        v = face * 3.21
-      b.box(u, 0.94, face * 2.997, 0.41, 2.1, 0.36, wood)
-      for (const h of [0.26, 1.75]) b.box(u, h, face * 3, 0.46, 0.115, 0.46, trim)
-      b.rod([u, 2.07, v], [u, 2.07, face * 3.88], 0.079, 0.073, dark)
-      b.rod([u, 1.84, face * 3.68], [u, 2.07, face * 3.68], 0.034, 0.035, dark)
-      b.oval(u, 1.51, face * 3.68, 0.25, 0.364, 0.25, '#fa4c23')
-      for (const h of [1.18, 1.81]) b.box(u, h, face * 3.68, 0.29, 0.089, 0.29, trim)
+    // A real vault above the open lane. The roof and portals sit outside
+    // the ground picking mesh so a tap in the opening still hits the road.
+    for (let i = 0; i < 15; i++) {
+      const a = ((i + 0.5) * PI) / 15
+      b.box((w + 0.39) * cos(a), 1.79 + (w + 0.39) * sin(a), 0, 0.91, 0.54, depth * 2, stone[i % 4], a)
+      for (const side of [-1, 1]) {
+        b.box(
+          (w + 0.315) * cos(a),
+          1.79 + (w + 0.315) * sin(a),
+          side * depth,
+          0.735,
+          0.49,
+          0.28,
+          i === 7 ? trim : stone[(i + 1) % 4],
+          a,
+        )
+      }
     }
-  const arch = solid(b.finish(), new T.MeshLambertMaterial({ vertexColors: true }))
-  arch.position.set(x, y, z)
-  scene.add(arch)
+    // Use the same striated mossy rock surface as the nearby outcrops.
+    const cap = new T.InstancedMesh(
+      rocks[2],
+      new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+      66,
+    )
+    cap.castShadow = cap.receiveShadow = true
+    for (let j = 0; j < 66; j++) {
+      const u = ((j % 6) - 2.5) * 1.23 + 0.25 * r(),
+        v = (Math.floor(j / 6) - 5) * 1.34 + 0.11 * r()
+      const h = 4.07 + 0.19 * cos(u * 1.6) + 0.25 * r()
+      const m = new T.Matrix4().makeRotationY(j * 2.34)
+      m.scale(new T.Vector3(1.17, 0.78 + 0.5 * r(), 1.03))
+      m.setPosition(u, h, v)
+      cap.setMatrixAt(j, m)
+    }
+    frame.add(cap)
+    for (const side of [-1, 1])
+      for (const face of [-1, 1]) {
+        const u = side * (w + 0.43),
+          v = face * (depth + 0.3)
+        b.box(u, 0.94, face * depth, 0.41, 2.1, 0.36, wood)
+        for (const h of [0.26, 1.75]) b.box(u, h, face * depth, 0.46, 0.115, 0.46, trim)
+        b.rod([u, 2.07, v], [u, 2.07, face * (depth + 0.97)], 0.079, 0.073, dark)
+        b.rod([u, 1.84, face * (depth + 0.77)], [u, 2.07, face * (depth + 0.77)], 0.034, 0.035, dark)
+        b.oval(u, 1.51, face * (depth + 0.77), 0.25, 0.364, 0.25, '#fa4c23')
+        for (const h of [1.18, 1.81]) b.box(u, h, face * (depth + 0.77), 0.29, 0.089, 0.29, trim)
+      }
+    // The west passage is seen side-on. Project matching wayfinding banners
+    // over the two lanterns so the entrances read from either approach.
+    if (eastWest)
+      for (const face of [-1, 1]) {
+        const v = face * (depth + 1.54),
+          u = w + 0.42
+        b.rod([u, 3.52, face * (depth - 0.42)], [u, 3.52, face * (depth + 2.6)], 0.067, 0.061, wood)
+        b.oval(u, 3.52, face * (depth + 2.6), 0.1, 0.1, 0.1, trim)
+        b.box(u, 2.91, v, 0.059, 1.22, 1.78, '#14555a')
+        for (const side of [-1, 1]) {
+          b.box(u, 2.91 + side * 0.52, v, 0.071, 0.052, 1.77, trim)
+          b.box(u, 2.91, v + side * 0.81, 0.075, 1.2, 0.065, '#fbe5a1')
+          for (const tip of [-0.28, 0.29]) {
+            b.rod(
+              [u - 0.046, 2.91, v + face * (tip - 0.16)],
+              [u - 0.046, 2.91 + side * 0.31, v + face * (tip + 0.14)],
+              0.075,
+              0.075,
+              '#ffdf89',
+            )
+          }
+        }
+        for (let k = -1; k <= 1; k++) {
+          b.rod([u, 2.36, v + k * 0.6], [u, 2.17, v + k * 0.6], 0.035, 0.065, '#e73b19')
+        }
+      }
+    const arch = solid(b.finish(), new T.MeshLambertMaterial({ vertexColors: true }))
+    frame.add(arch)
+    scene.add(frame)
+  }
 }

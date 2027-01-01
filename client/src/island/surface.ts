@@ -1,4 +1,5 @@
-import { relief, tunnel } from './ridges'
+import { relief } from './ridges'
+import { tunnels } from './plan'
 import { landmarkScale } from './scale'
 import { bank, height, trail, trees, stones, house, seed, lake, coast, zone } from './map'
 
@@ -18,6 +19,7 @@ const palette = [
   ['#4f9f68', '#93c962', '#55a35c', '#c5ce6f', '#5d9c50', '#97cb55'],
   grasses,
   ['#382f3d', '#493841', '#272535', '#624044', '#403440', '#312935'],
+  ['#668758', '#93c675', '#507447', '#bace66', '#77a14d', '#95be64'],
 ]
 const basalt = ['#403845', '#645057', '#493e46', '#3a3445']
 const cliffs = ['#746052', '#856f58', '#b39876', '#70594c']
@@ -93,7 +95,16 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
           if (h > edge * 0.63) {
             const ledge = sin(7 * h + 1.5 * cos(2 * x + z) + 0.6 * light)
             const cover = h + sin(x * 0.97 + z) * 0.71 + 0.18 * light
-            const colors = biome[k] === 0 ? (cover > 2.4 ? snow : basalt) : cover > 4.21 ? summit : cliffs
+            const colors =
+              biome[k] === 8
+                ? basalt
+                : biome[k] === 0
+                  ? cover > 2.4
+                    ? snow
+                    : basalt
+                  : cover > 4.21
+                    ? summit
+                    : cliffs
             color = colors[ledge > 0.79 ? 2 : ledge < -0.87 ? 3 : band % 2]
           }
           if (d < -0.07) color = light > 1 ? '#a5c59a' : '#659a84'
@@ -105,15 +116,14 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
   }
   // Fractures start in world-space cells, including the apron of neighbouring
   // tiles. Their glow and branches continue across streamed tile edges.
-  if (ox > 12 && oz > -62) {
+  if (ox + span > 45 && oz + span > -65) {
     ctx.lineCap = 'round'
     for (let i = floor((ox - 6) / 5); i <= (ox + span + 6) / 5; i++)
       for (let j = floor((oz - 6) / 5); j <= (oz + span + 6) / 5; j++) {
         const r = seed((i * 3467891) ^ (j * 803377) ^ 370)
         const u = (i + r()) * 5,
           v = (j + r()) * 5
-        if (zone(u, v) !== 8 || trail(u, v) < 0.3 || lake(u, v) < 1 || coast(u, v) < 3 || r() < 0.15)
-          continue
+        if (zone(u, v) !== 8 || trail(u, v) < 0.3 || lake(u, v) < 1 || coast(u, v) < 3 || r() < 0.15) continue
         const a = r() * 6.28
         const sparks: number[][] = []
         ctx.beginPath()
@@ -167,10 +177,19 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
     g.addColorStop(1, '#2a483300')
     dab(x, z, r, r, g, opacity)
   }
-  if (abs(ox + 12 - tunnel.x) < 18 && abs(oz + 12 - tunnel.z) < 18) {
-    for (let i = 0; i <= 12; i++)
-      dab(tunnel.x, tunnel.z, 2.1 + 0.055 * i, 3.08 + 0.108 * i, '#20131f', 0.084)
-  }
+  for (const tunnel of tunnels)
+    if (abs(ox + 12 - tunnel.x) < 18 && abs(oz + 12 - tunnel.z) < 18) {
+      for (let i = 0; i <= 12; i++)
+        dab(
+          tunnel.x,
+          tunnel.z,
+          2.1 + 0.055 * i,
+          7.5 + 0.12 * i,
+          '#20131f',
+          0.092,
+          tunnel.eastWest ? Math.PI / 2 : 0,
+        )
+    }
   for (const p of stones) shade(p.x, p.z, p.rx * 1.74, 0.89)
   for (const p of trees) {
     shade(p.x, p.z, p.size * 2.65, 0.78)

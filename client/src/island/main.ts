@@ -1,14 +1,14 @@
+import { sampleOrbs } from './finds'
 import { inhabitants } from './bestiary'
 import { heroScale } from './scale'
 import * as T from 'three'
-import { clamp, floor, immersed, limits, midZ, region, spawn, type Point } from './map'
+import { clamp, floor, limits, midX, midZ, region, spawn, type Point } from './map'
 import { Navigation } from './navigation'
 import { terrain } from './ground'
 import { woodland } from './nature'
 import { landmarks } from './landmarks'
 import { monuments } from './monuments'
 import { butterflies } from './wildlife'
-import { creek } from './stream'
 import { playerLocator } from './locator'
 import { Walker } from './walker'
 import { Pace, travelHeight } from './pace'
@@ -32,8 +32,8 @@ function start() {
   const breeze = woodland(scene)
   landmarks(scene)
   const rotateMill = monuments(scene)
-  const flow = creek(scene)
   const flutter = butterflies(scene)
+  const glimmer = sampleOrbs(scene)
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
   const sun = new T.DirectionalLight(0xffefcb, 2.12)
@@ -108,7 +108,7 @@ function start() {
     taps.clear()
     route = nav.route(pos, target)
     const end = route[route.length - 1]
-    if (Math.abs(target.x) > limits.x || Math.abs(target.z - midZ) > limits.z)
+    if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
       notify('目的地在区域外，前往最近的边界')
     else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74) notify('前往最近可站立的位置')
     marker.position.set(end.x, Math.max(0, floor(end.x, end.z)) + 0.08, end.z)
@@ -222,8 +222,7 @@ function start() {
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     const step = pace.advance(pos, dx, dz, route, nav, dt)
-    const foot = hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
-    if (foot && immersed(foot.x, foot.z) > 0.04) flow.splash(time, foot.x, foot.z)
+    hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
   }
   let settle = 0,
     then = performance.now(),
@@ -261,7 +260,7 @@ function start() {
     sun.target.position.set(sx, 0, sz)
     marker.visible = route.length > 0
     marker.scale.setScalar(1 + 0.17 * Math.sin(7 * time))
-    flow.update(time)
+    landscape.time.value = time
     const current = region(pos.x, pos.z)
     if (label !== current) {
       label = current
@@ -270,6 +269,7 @@ function start() {
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
     book.animate(time, pos)
     flutter(time)
+    glimmer(time)
     rotateMill(time)
     breeze.value = time
     map.draw(hero.root.rotation.y, route)
