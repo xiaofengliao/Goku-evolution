@@ -6,6 +6,8 @@ import { floor } from './map'
 import type { Expedition } from './exploration'
 import { orbs } from './plan'
 
+// The mesh radius is 0.435. Leave a small margin for the bob and sloping ground.
+const hover = 0.57
 export function islandOrbs(scene: T.Scene) {
   const light = new T.SpriteMaterial({
     depthWrite: false,
@@ -21,7 +23,7 @@ export function islandOrbs(scene: T.Scene) {
   })
   const balls = orbs.map(({ x, z }, i) => {
     const mesh = makeOrb(starCounts[i])
-    mesh.position.set(x, floor(x, z) + 0.9, z)
+    mesh.position.set(x, floor(x, z) + hover, z)
     mesh.rotation.x = -0.78
     mesh.scale.setScalar(0.87)
     mesh.castShadow = true
@@ -29,26 +31,42 @@ export function islandOrbs(scene: T.Scene) {
     glow.scale.setScalar(2.45)
     mesh.add(glow)
     scene.add(mesh)
-    return { mesh, glow }
+    return { mesh, glow, pickable: false }
   })
   const ring = new T.Mesh(
     new T.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ color: 0xffdc61, transparent: true, depthWrite: false, side: T.DoubleSide }),
   )
   scene.add(ring)
-  return (time: number, run?: Expedition) => {
+  // Test the visible sphere itself, never its halo or the pickup animation.
+  // On a shallow camera ray, the ground behind it can be several steps away.
+  function pick(ray: T.Raycaster, limit: number) {
+    let nearest: T.Intersection | undefined
+    for (const { mesh, pickable } of balls) {
+      if (!pickable) continue
+      const hit = ray.intersectObject(mesh, false)[0]
+      if (hit && hit.distance < limit) {
+        limit = hit.distance
+        nearest = hit
+      }
+    }
+    return nearest
+  }
+  function update(time: number, run?: Expedition) {
     ring.visible = false
     for (const [i, { mesh, glow }] of balls.entries()) {
       const ball = run?.balls[i]
       const since = ball?.taken === undefined ? Infinity : run!.elapsed - ball.taken
-      mesh.visible = !ball || (!!ball.seen?.live && ball.state === 'ground')
+      mesh.visible = !run || (!!ball?.seen?.live && ball.state === 'ground')
+      balls[i].pickable = mesh.visible
       if (!mesh.visible && since >= 0.48) continue
       const { x, z } = ball ?? orbs[i]
-      const rest = floor(x, z) + 0.9
+      const ground = floor(x, z)
+      const rest = ground + hover
       if (ball && run && since < 0.48) {
         const t = since / 0.48
         ring.visible = true
-        ring.position.set(ball.x, rest - 0.74, ball.z)
+        ring.position.set(ball.x, ground + 0.16, ball.z)
         ring.scale.setScalar(0.23 + t * 1.9)
         ring.material.opacity = 1 - t
         mesh.visible = true
@@ -63,8 +81,9 @@ export function islandOrbs(scene: T.Scene) {
       mesh.scale.setScalar(0.87)
       mesh.position.x = x
       mesh.position.z = z
-      mesh.position.y = rest + 0.09 * Math.sin(time * 2 + i)
+      mesh.position.y = rest + 0.045 * Math.sin(time * 2 + i)
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }
   }
+  return { update, pick }
 }

@@ -2,10 +2,11 @@ import type { Clue } from './clues'
 import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
 import { activities, lootText, meleeSeconds, alertOpacity, rhinoRange, informant } from './encounters'
-import { mist } from './fog'
+import { mist, fogOpacity } from './fog'
+import { orbImages } from '../relics'
 import { species } from './creatures'
 import { relief } from './ridges'
-import { destinations, tunnels, orbs, viewpoint } from './plan'
+import { destinations, sites, tunnels, orbs, viewpoint } from './plan'
 import {
   bank,
   bridges,
@@ -16,7 +17,6 @@ import {
   midZ,
   region,
   seed,
-  shrine,
   stones,
   trail,
   trees,
@@ -25,7 +25,6 @@ import {
 } from './map'
 import { routeDistance } from './pace'
 import type { Navigation } from './navigation'
-import { landmarkScale } from './scale'
 
 // Leave a little room beyond the radar so the north and south edges
 // stay visible in the rectangular skill picker. Clicks use the same scale.
@@ -145,16 +144,60 @@ function chart() {
     for (let j = -5; j < 5; j++) c.fillRect(j, -1, 0.85, 2)
     c.restore()
   }
-  c.save()
-  c.translate(house.x, house.z)
-  c.scale(landmarkScale, landmarkScale)
-  c.fillStyle = '#fff2ce'
-  c.fillRect(-2.6, -2, 5.2, 4.7)
-  c.fillStyle = '#ec5b36'
-  c.fillRect(-3.1, -2.35, 6.2, 3.7)
-  c.restore()
-  c.fillStyle = '#ec5b36'
-  for (let i = 0; i < 7; i++) c.fillRect(shrine.x - 1, shrine.z + 1 + 0.81 * i, 2, 0.39)
+  // The same fixed landmarks exist before and after a scan. Ink them into
+  // the base once, independently of the randomized spawns and sightings.
+  for (const [i, site] of sites.entries()) {
+    c.save()
+    const point = i === 7 ? house : { x: site.x - (i === 9 ? 1 : 0), z: site.z - 4 }
+    c.translate(point.x, point.z)
+    c.scale(0.43, 0.43)
+    c.strokeStyle = '#392434'
+    c.lineWidth = 1.6
+    c.lineJoin = 'round'
+    const shape = (d: string, fill = '#fff3c9') => {
+      const path = new Path2D(d)
+      c.fillStyle = fill
+      c.fill(path)
+      c.stroke(path)
+    }
+    const red = '#fb6947'
+    const gold = '#ffc44b'
+    if (i === 2 || i === 3) {
+      shape('M-7 10V-7H-4V10Z M4 10V-7H7V10Z', red)
+      shape('M-9 -2H9V1H-9Z', gold)
+      shape('M-12 -10Q0 -7 12 -10L10 -5H-10Z', red)
+    } else if (i === 4) {
+      shape('M-7 10L5 -5M7 10L-5 -5')
+      dot(0, -2, 9, '#472931')
+      dot(0, -2, 7.5, red)
+      dot(0, -2, 5, gold)
+    } else if (i === 5) {
+      shape('M-6 10L-3 -4H3L6 10Z')
+      for (let j = 0; j < 4; j++) {
+        shape('M0 -2L6 -12L10 -9Z', gold)
+        c.translate(0, -2)
+        c.rotate(Math.PI / 2)
+        c.translate(0, 2)
+      }
+      dot(0, -2, 2.4, red)
+    } else if (i === 6) {
+      shape('M-6 10L-3 -7H3L6 10Z')
+      shape('M-5 6L-4 1H4L5 6Z M-6 -6L0 -12L6 -6Z', red)
+      shape('M-4 -6H4V-2H-4Z', gold)
+    } else if (i === 8) {
+      shape('M-10 8V-1A10 10 0 0 1 10 -1V8Z')
+      shape('M-10 -1A10 10 0 0 1 10 -1Z', '#65dde0')
+      shape('M-3 8V2H3V8Z', red)
+    } else if (i === 9) {
+      shape('M4 -11A11 11 0 1 0 10 6Q-7 7 4 -11Z', gold)
+    } else {
+      shape('M-7 8V-4H7V8Z')
+      shape('M-2 8V2H2V8Z', '#844a35')
+      if (i === 1) shape('M-8 -5L0 -13L8 -5Z', gold)
+      shape('M-11 0L0 -9L11 0Z', red)
+    }
+    c.restore()
+  }
   return base
 }
 function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number, s: number) {
@@ -209,6 +252,13 @@ export function radar(
   lock: (i: number) => void,
 ) {
   const base = chart()
+  const orbIcon = new Image()
+  orbIcon.src = orbImages[0]
+  // The compass covers 128 × 128 tiles, independently of both detector radii
+  // and the scale used to aim skills. Its screen footprint stays the same.
+  const compassRange = 64
+  const radius = canvas.width / 2
+  const zoom = radius / (compassRange * scale)
   const ctx = canvas.getContext('2d')!
   const dialog = document.getElementById('atlas') as HTMLDialogElement
   const atlas = document.getElementById('atlasMap') as HTMLCanvasElement
@@ -258,8 +308,8 @@ export function radar(
     }
   }
   const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 69 })
-  // Unknown interior is opaque on both maps. Show only island geography
-  // already surveyed; the preview never consults the underlying objects.
+  // Roads, bridges, mountain passes and buildings remain legible in the mist.
+  // Only intelligence() draws encounters, using the last observed coordinates.
   function paper(ctx: CanvasRenderingContext2D, path: Point[]) {
     if (run) {
       const left = px(grid.west),
@@ -269,8 +319,11 @@ export function radar(
       ctx.fillStyle = '#123446'
       ctx.fillRect(0, 0, w, h)
       ctx.drawImage(base, left, top, width, height, left, top, width, height)
+      ctx.save()
       ctx.imageSmoothingEnabled = true
+      ctx.globalAlpha = fogOpacity
       ctx.drawImage(fog(run), left, top, width, height)
+      ctx.restore()
       if (ctx === c) {
         ctx.fillStyle = '#d6fff824'
         for (let x = (w / 2) % 120; x < w; x += 120)
@@ -345,9 +398,37 @@ export function radar(
     ctx.stroke()
     ctx.globalAlpha = 1
   }
+  function drawOrb(
+    ctx: CanvasRenderingContext2D,
+    point: Point,
+    r: number,
+    live: boolean,
+    carried: boolean,
+    time?: number,
+  ) {
+    ctx.save()
+    ctx.translate(px(point.x), py(point.z))
+    if (time !== undefined) {
+      ctx.save()
+      ctx.scale(r / 13, r / 13)
+      beacon(ctx, time, carried)
+      ctx.restore()
+    }
+    ctx.shadowColor = '#37190b'
+    ctx.shadowBlur = 5
+    ctx.fillStyle = carried ? '#ff3c36' : live ? '#fff9c7' : '#60341e'
+    ctx.beginPath()
+    ctx.arc(0, 0, r * (carried ? 1.22 : 1.06), 0, Math.PI * 2)
+    ctx.fill()
+    ctx.shadowBlur = 0
+    if (!live) ctx.globalAlpha = 0.74
+    ctx.drawImage(orbIcon, -r, -r, 2 * r, 2 * r)
+    ctx.restore()
+  }
   function intelligence(ctx: CanvasRenderingContext2D, view: 'atlas' | 'compass' | 'local', time = 0) {
     if (!run) return
     const mini = view !== 'atlas'
+    const compass = view === 'compass'
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -358,7 +439,7 @@ export function radar(
       const { x, z, live, activity, blind } = m.seen
       // Skip distant sightings on the moving compass, including room for
       // the longest alert ellipse. The atlas still shows the entire record.
-      if (view === 'compass' && Math.hypot(x - pos.x, z - pos.z) > radius / scale + screen.x) continue
+      if (compass && Math.hypot(x - pos.x, z - pos.z) > compassRange + screen.x) continue
       const asleep = activity === 'sleep'
       const danger = m.id === 2 && !blind
       if (asleep || danger) {
@@ -370,18 +451,18 @@ export function radar(
         ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
         if (asleep) {
           ctx.setLineDash([7, 5])
-          ctx.globalAlpha = alertOpacity(view === 'compass' && !reducedMotion.matches ? time : undefined)
+          ctx.globalAlpha = alertOpacity(compass && !reducedMotion.matches ? time : undefined)
         } else {
           ctx.fillStyle = '#ff453c42'
           ctx.fill()
         }
-        ctx.lineWidth = mini ? 2.8 : 4
+        ctx.lineWidth = view === 'local' ? 2.8 : 4
         ctx.strokeStyle = !live ? '#dec9ef9c' : danger ? '#ff7067' : '#ffcf79'
         ctx.stroke()
         ctx.restore()
       }
       if (activity === 'holding') continue
-      const r = mini ? 11 : m.id <= 2 ? 30 : 23
+      const r = compass ? 20 : mini ? 11 : m.id <= 2 ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
       ctx.fillStyle = !live
@@ -394,42 +475,26 @@ export function radar(
               ? '#7251b4'
               : '#ad3651'
       ctx.fill()
-      ctx.lineWidth = mini ? 2 : 3
+      ctx.lineWidth = view === 'local' ? 2 : 3
       ctx.strokeStyle = live ? '#ffdfbf' : '#dbcce9'
       ctx.stroke()
       ctx.font = 'bold ' + Math.round(r * 1.22) + 'px system-ui,sans-serif'
       ctx.fillStyle = '#fff3e4'
       ctx.fillText(symbols[m.id], px(x), py(z))
     }
-    for (const [i, ball] of run.balls.entries()) {
+    for (const ball of run.balls) {
       if (!ball.seen || ball.taken !== undefined) continue
       const { x, z, live, state } = ball.seen
-      if (view === 'compass' && Math.hypot(x - pos.x, z - pos.z) > radius / scale + 8) continue
-      const r = mini ? 13 : 32
-      ctx.save()
-      ctx.translate(px(x), py(z))
-      if (view === 'compass') beacon(ctx, time, state === 'carried')
-      ctx.strokeStyle = state === 'carried' ? '#ff515a' : live ? '#ffffcd' : '#ffb659'
-      ctx.lineWidth = state === 'carried' ? (mini ? 5 : 10) : mini ? 2 : 5
-      ctx.fillStyle = live ? '#ffae20' : '#623922'
-      ctx.shadowColor = '#341c10'
-      ctx.shadowBlur = 6
-      ctx.beginPath()
-      ctx.arc(0, 0, r, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-      ctx.shadowBlur = 0
-      ctx.font = '900 ' + Math.round(r * 1.54) + 'px system-ui,sans-serif'
-      ctx.fillStyle = live ? '#7f2607' : '#ffde87'
-      ctx.fillText(String(i + 1), 0, 0)
-      ctx.restore()
+      if (compass && Math.hypot(x - pos.x, z - pos.z) > compassRange + 8) continue
+      const r = compass ? 25 : mini ? 13 : 32
+      drawOrb(ctx, ball.seen, r, live, state === 'carried', compass ? time : undefined)
     }
     const selected = run.selected
     if (selected) {
       ctx.strokeStyle = '#ffeb80'
-      ctx.lineWidth = mini ? 4 : 6
+      ctx.lineWidth = view === 'local' ? 4 : 6
       ctx.beginPath()
-      ctx.arc(px(selected.x), py(selected.z), mini ? 17 : 40, 0, Math.PI * 2)
+      ctx.arc(px(selected.x), py(selected.z), compass ? 32 : mini ? 17 : 40, 0, Math.PI * 2)
       ctx.stroke()
     }
     ctx.restore()
@@ -443,7 +508,7 @@ export function radar(
       if (forecasting && clue) {
         const x = px(clue.anchor.x),
           y = py(clue.anchor.z)
-        const text = orbs[clue.star].name + ' · ' + clue.text
+        const text = '龙珠线索 · ' + clue.text
         c.save()
         c.font = 'bold 37px system-ui,sans-serif'
         const wide = c.measureText(text).width + 52
@@ -472,9 +537,11 @@ export function radar(
       c.fillStyle = '#ffda81'
       c.fillText(forecasting ? '神识 · 半径 2.5 屏' : '雷达 · 半径 1 屏', w - 48, 76)
       c.textAlign = 'center'
+    } else if (showSamples) {
+      drawSamples()
+      for (const p of orbs) drawOrb(c, p, 32, true, false)
     } else {
-      if (showSamples) drawSamples()
-      for (const site of showSamples ? orbs : destinations) {
+      for (const site of destinations) {
         const span = site.name.endsWith('桥')
         c.font = span ? 'bold 36px system-ui,sans-serif' : 'bold 44px system-ui,sans-serif'
         const { x, y } = pin(site),
@@ -482,7 +549,7 @@ export function radar(
         const active = target === site
         c.beginPath()
         c.roundRect(x - wide / 2, y - 31, wide, 62, 24)
-        c.fillStyle = active ? '#ffcf69' : showSamples ? '#aa510e' : span ? '#764330ed' : '#113e36ea'
+        c.fillStyle = active ? '#ffcf69' : span ? '#764330ed' : '#113e36ea'
         c.fill()
         c.strokeStyle = '#ffe3a8'
         c.lineWidth = 3
@@ -660,7 +727,7 @@ export function radar(
     if (!seen || seen.state === 'collected') return
     select(
       seen,
-      orbs[i].name,
+      '龙珠',
       (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
     )
   }
@@ -724,7 +791,11 @@ export function radar(
       }
       return select(p)
     }
-    const site = (showSamples ? orbs : destinations).find((p) => {
+    if (showSamples) {
+      const prize = orbs.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 45)
+      return select(prize ?? p, prize ? '龙珠' : undefined)
+    }
+    const site = destinations.find((p) => {
       const { x, y } = pin(p)
       return (
         (Math.abs(x - u) < (p.name.endsWith('桥') ? 79 : 108) && Math.abs(y - v) < 47) ||
@@ -741,13 +812,14 @@ export function radar(
     layers.setAttribute('aria-pressed', 'false')
     forecasting = false
   }
-  const radius = 160
   function draw(yaw: number, path: Point[], time: number) {
     heading = yaw
     ctx.fillStyle = run ? '#123446' : '#1b7589'
-    ctx.fillRect(0, 0, 320, 320)
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.save()
-    ctx.translate(radius - px(pos.x), radius - py(pos.z))
+    ctx.translate(radius, radius)
+    ctx.scale(zoom, zoom)
+    ctx.translate(-px(pos.x), -py(pos.z))
     paper(ctx, path)
     intelligence(ctx, 'compass', time)
     ctx.restore()
@@ -757,8 +829,8 @@ export function radar(
     ctx.textAlign = 'center'
     ctx.strokeStyle = '#234130'
     ctx.lineWidth = 3
-    ctx.strokeText('N', 160, 30)
-    ctx.fillText('N', 160, 30)
+    ctx.strokeText('N', radius, 30)
+    ctx.fillText('N', radius, 30)
   }
   function localMap(surface: HTMLCanvasElement) {
     const g = surface.getContext('2d')!
@@ -766,8 +838,8 @@ export function radar(
     g.fillStyle = '#123446'
     g.fillRect(0, 0, surface.width, surface.height)
     g.translate(surface.width / 2, surface.height / 2)
-    const zoom = localScale(surface) / scale
-    g.scale(zoom, zoom)
+    const localZoom = localScale(surface) / scale
+    g.scale(localZoom, localZoom)
     g.translate(-px(pos.x), -py(pos.z))
     paper(g, [])
     arrow(g, px(pos.x), py(pos.z), heading, 0.42)

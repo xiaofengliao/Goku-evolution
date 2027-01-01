@@ -14,7 +14,7 @@ export const species = [
     name: '宝袋蟾',
     role: '收藏',
     height: 1.88,
-    text: `惊醒后蓄力 ${windupSeconds} 秒，跳向 24 格内最近的龙珠。拿到一颗后原地守珠，当前体力与上限立刻变为 ${orbHpMultiplier} 倍。`,
+    text: `惊醒时若 24 格内有落地龙珠，蓄力 ${windupSeconds} 秒后跳向最近的一颗。无珠可抢就巡逻。拿到一颗后原地守珠，当前体力与上限立刻变为 ${orbHpMultiplier} 倍。`,
   },
   {
     name: '疾风狸',

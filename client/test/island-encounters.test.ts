@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Expedition, cost, screen, duration } from '../src/island/exploration.ts'
+import { Expedition, cost, screen, duration, fullHp } from '../src/island/exploration.ts'
 import {
   distance,
   rhinoDamage,
+  strikePeriod,
+  rhinoWindup,
   damagePerSecond,
   meleeSeconds,
   alertOpacity,
@@ -144,18 +146,58 @@ test('reaching a star mid-leap leaves too little time to collect before the toad
     assert.equal(run.pickup, undefined)
   }
 })
-test('the launch checks for remaining ground stars, including the empty case', () => {
+test('no ground prize in reach means immediate patrol on waking, including a beam attack', () => {
+  for (const beam of [false, true]) {
+    const run = new Expedition(nav, {
+      orbs: [{ x: spawn.x + screen.x + 0.1, z: spawn.z }],
+      wildlife: [{ ...spawn, id: 0 }],
+    })
+    const m = run.monsters[0]
+    assert.equal(m.activity, 'sleep')
+    if (beam) assert.ok(run.cast({ skill: 'beam', target: m }))
+    else run.advance(spawn, 0)
+    assert.equal(m.activity, 'patrol')
+    assert.equal(m.chargeLeft, 0)
+    assert.equal(m.pickupDelay, Infinity)
+    run.advance(spawn, 0.1)
+    assert.ok(m.walked > 0)
+  }
+})
+test('a nearby prize in another toad’s bag cannot trigger a charge', () => {
+  const run = new Expedition(nav, {
+    orbs: [{ x: spawn.x + 4, z: spawn.z }],
+    wildlife: [
+      { ...spawn, id: 0 },
+      { ...spawn, id: 0 },
+    ],
+  })
+  const [holder, other] = run.monsters
+  holder.advance(spawn, nav, run.balls, windupSeconds + leapSeconds)
+  assert.equal(holder.carrying, run.balls[0])
+  assert.ok(run.engage(other))
+  assert.equal(other.activity, 'patrol')
+  assert.equal(other.chargeLeft, 0)
+})
+test('a toad switches to the next available prize without restarting its windup', () => {
+  const other = { x: spawn.x + screen.x, z: spawn.z }
+  const run = new Expedition(nav, { orbs: [spawn, other], wildlife: [{ ...spawn, id: 0 }] })
+  const m = run.monsters[0]
+  run.advance(spawn, 2)
+  assert.equal(run.balls[0].state, 'collected')
+  assert.equal(m.activity, 'charge')
+  run.advance(spawn, windupSeconds - 2)
+  assert.equal(m.target, run.balls[1])
+})
+test('collecting the last nearby prize cancels the windup immediately', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters[0],
     b = run.balls[1]
   run.advance(m.home, 0.5)
   run.advance(b, 2)
   assert.equal(b.state, 'collected')
-  assert.equal(m.activity, 'charge')
-  run.advance(b, 0.5)
   assert.equal(m.activity, 'patrol')
-  assert.equal(distance(m.home, m), 0)
-  run.advance(b, 1)
+  assert.equal(m.chargeLeft, 0)
+  run.advance(b, 0.1)
   assert.ok(m.walked > 0)
 })
 test('punches during windup do not pin a toad or damage it in midair', () => {
@@ -247,7 +289,7 @@ test('interrupting and resuming an encounter only awards water once, and recover
   assert.equal(run.sense(), undefined)
   assert.equal(run.water, m.profile.water)
 })
-test('rhinos do not block movement, interrupt collection and knock the player out after three hits', () => {
+test('rhinos do not block movement, interrupt collection and knock the player out after nine hits', () => {
   const run = new Expedition(nav, { orbs: [spawn, orbs[1]], wildlife: [{ ...spawn, id: 2 }] })
   const m = run.monsters[0]
   run.advance(spawn, 0.89)
@@ -255,10 +297,13 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   assert.equal(m.activity, 'attack')
   assert.equal(run.blocker({ x: spawn.x + 1, z: spawn.z }, spawn), undefined)
   run.advance(spawn, 0.01)
-  assert.equal(run.hp, 100 - rhinoDamage)
+  assert.equal(fullHp, 300)
+  assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(run.lastHit?.interrupted, true)
   assert.equal(run.pickup, undefined)
-  run.advance(spawn, 3.2)
+  run.advance(spawn, 7 * strikePeriod)
+  assert.equal(run.hp, 28)
+  run.advance(spawn, strikePeriod)
   assert.equal(run.hp, 0)
   assert.equal(run.lost, undefined)
   assert.equal(run.collected, 0)
@@ -269,10 +314,10 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   run.advance(orbs[1], 4.99)
   assert.equal(run.hp, 0)
   run.advance(orbs[1], 0.01)
-  assert.equal(run.hp, 100)
+  assert.equal(run.hp, fullHp)
   assert.equal(run.respawning, 0)
   assert.deepEqual(run.position, spawn)
-  assert.ok(Math.abs(run.elapsed - 9.1) < 1e-7)
+  assert.ok(Math.abs(run.elapsed - (rhinoWindup + 8 * strikePeriod + 5)) < 1e-7)
 })
 test('knockout drops only the newest prize, which can be recovered at the death site', () => {
   const site = orbs[3]
@@ -282,7 +327,7 @@ test('knockout drops only the newest prize, which can be recovered at the death 
   assert.equal(run.collected, 2)
   const m = run.monsters[0]
   const p = { x: m.x, z: m.z }
-  run.advance(p, 4.1)
+  run.advance(p, rhinoWindup + 8 * strikePeriod)
   assert.equal(run.hp, 0)
   assert.equal(run.collected, 1)
   assert.equal(run.lost, 0)
@@ -298,7 +343,7 @@ test('knockout drops only the newest prize, which can be recovered at the death 
   assert.ok(run.cast({ skill: 'flare' }))
   run.advance(p, 2)
   assert.equal(run.collected, 2)
-  assert.equal(run.hp, 100)
+  assert.equal(run.hp, fullHp)
 })
 
 test('timeout freezes an unfinished fight and a fresh hunt restores the original positions and ownership', () => {
@@ -526,7 +571,7 @@ test('small and large monsters retaliate and give only their water or potion rew
     assert.equal(run.ki, 40 + 3 + ki)
     assert.equal(run.water, water)
     assert.deepEqual(run.lastReward, { id, water, ki })
-    assert.ok(run.hp < 100 && run.hp >= 96)
+    assert.ok(run.hp < fullHp && run.hp >= fullHp - 4)
     run.advance(m.home, 1)
     assert.equal(run.ki, 40 + 4 + ki)
     assert.equal(run.defeated, 1)

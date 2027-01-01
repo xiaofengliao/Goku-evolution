@@ -14,7 +14,7 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
-  [0, `进入金圈会惊醒它。蓄力 ${windupSeconds} 秒后跳去抢珠，得手后体力变 ${orbHpMultiplier} 倍。`],
+  [0, `金圈内惊醒。附近有珠才蓄力 ${windupSeconds} 秒抢珠，持珠后体力变 ${orbHpMultiplier} 倍。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
   [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
   [5, '血少，适合快速补神水。'],
@@ -92,6 +92,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
         const drop =
           id === informant ? '线索' : profile.water ? '神水 +' + profile.water : '回气 +' + profile.ki
         const item = document.createElement('div')
+        if (profile.water || profile.ki) item.className = profile.water ? 'waterGuide' : 'potionGuide'
         item.innerHTML =
           '<img alt="" src="' +
           art.monster(id) +
@@ -107,6 +108,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
       for (const [selector, label, tip, cost] of skills) {
         const button = document.querySelector('#deck ' + selector)!
         const item = document.createElement('div')
+        if (selector === '#sense') item.className = 'senseGuide'
         const price = selector === '#sense' ? cost + ' 神水' : cost + ' 气'
         item.innerHTML =
           button.querySelector('svg')!.outerHTML +

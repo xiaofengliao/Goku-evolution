@@ -48,7 +48,7 @@ function start() {
   landmarks(scene)
   const rotateMill = monuments(scene)
   const flutter = butterflies(scene)
-  const glimmer = islandOrbs(scene)
+  const prizes = islandOrbs(scene)
   const mist = veil(scene)
   let run: Expedition | undefined
   let roamSelection: number | undefined
@@ -546,11 +546,13 @@ function start() {
       if (hit) cast({ skill: 'warp', point: hit.point })
       return
     }
+    const orb = prizes.pick(ray, hit?.distance ?? Infinity)
     if (e.button === 0) {
-      const i = book.pick(ray, hit?.distance ?? Infinity)
+      const i = book.pick(ray, orb?.distance ?? hit?.distance ?? Infinity)
       if (i !== undefined) return select(i)
       if (run) select()
     }
+    if (orb) return go(orb.object.position)
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   window.addEventListener('blur', releaseInputs)
@@ -706,7 +708,7 @@ function start() {
     effects(run, hero.root, time)
     menu.update()
     flutter(time)
-    glimmer(time, run)
+    prizes.update(time, run)
     mist(run)
     log.update()
     quest.update()

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayLayout } from '../src/island/plan.ts'
-import { Expedition, cost, duration } from '../src/island/exploration.ts'
-import { distance } from '../src/island/encounters.ts'
+import { Expedition, cost, duration, fullHp } from '../src/island/exploration.ts'
+import { distance, rhinoDamage } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
@@ -57,7 +57,7 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   assert.ok(run.cast({ skill: 'flare' }))
   assert.equal(run.ki, 10)
   run.advance(run.position, 1)
-  assert.equal(run.hp, 100)
+  assert.equal(run.hp, fullHp)
 })
 test('a landing can surprise a sleeper and take a loose orb, even the last one', () => {
   const run = new Expedition(nav, displayLayout),
@@ -211,9 +211,9 @@ test('solar flare interrupts the rhino windup and suppresses attacks for its ful
   assert.equal(blindDuration, 7.5)
   assert.equal(m.attackLeft, 0)
   run.advance(p, blindDuration)
-  assert.equal(run.hp, 100)
+  assert.equal(run.hp, fullHp)
   run.advance(p, 1)
-  assert.equal(run.hp, 66)
+  assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(m.hp, m.maxHp)
   assert.equal(run.water, cost)
 })
@@ -236,8 +236,8 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   run.advance(b, 4, 0.09)
   assert.equal(b.state, 'collected')
   assert.ok(Math.abs(m.blind - 0.4) < 1e-6)
+  assert.equal(m.activity, 'patrol')
   run.advance(b, 0.5)
-  assert.equal(m.activity, 'charge')
   run.advance(b, 2)
   assert.equal(m.activity, 'patrol')
   assert.equal(run.collected, 1)

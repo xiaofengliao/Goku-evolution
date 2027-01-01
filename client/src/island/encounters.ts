@@ -191,17 +191,26 @@ export class Monster implements Point {
       if (this.route.length === 6) break
     }
   }
-  wake() {
+  private nearestPrize(balls: Orb[]) {
+    let nearest: Orb | undefined
+    let best = Infinity
+    for (const ball of balls) {
+      if (ball.state !== 'ground') continue
+      const d = distance(this, ball)
+      if (d <= screen.x && d < best) {
+        nearest = ball
+        best = d
+      }
+    }
+    return nearest
+  }
+  wake(nav: Navigation, balls: Orb[]) {
     if (this.activity !== 'sleep') return
+    if (!this.nearestPrize(balls)) return this.patrol(nav)
     this.activity = 'charge'
     this.wait = windupSeconds
   }
-  private takeOff(nav: Navigation, balls: Orb[]) {
-    // Commit only at launch. A star picked up during the windup is no longer eligible.
-    const target = balls
-      .filter((b) => b.state === 'ground' && distance(this, b) <= screen.x)
-      .sort((a, b) => distance(this, a) - distance(this, b))[0]
-    if (!target) return this.patrol(nav)
+  private takeOff(target: Orb) {
     this.target = target
     this.launch = { x: this.x, z: this.z }
     this.yaw = Math.atan2(target.x - this.x, target.z - this.z)
@@ -244,7 +253,14 @@ export class Monster implements Point {
     if (this.activity === 'defeated' || this.activity === 'attack') return
     if (this.activity === 'sleep') {
       if (!this.alerts(p)) return
-      this.wake()
+      this.wake(nav, balls)
+    }
+    // Keep the closest remaining prize eligible until launch. If the last one
+    // disappears, cancel the countdown immediately, even during a solar flare.
+    const prize = this.activity === 'charge' ? this.nearestPrize(balls) : undefined
+    if (this.activity === 'charge' && !prize) {
+      this.wait = 0
+      this.patrol(nav)
     }
     if (this.blind > 0) {
       // Movement time is capped on slow frames. Blindness follows the game clock.
@@ -262,7 +278,7 @@ export class Monster implements Point {
       return
     }
     // Use game time for the countdown and the one ballistic leap even on slow devices.
-    if (this.activity === 'charge') {
+    if (prize) {
       if (elapsed + 1e-9 < this.wait) {
         this.wait -= elapsed
         return
@@ -270,7 +286,7 @@ export class Monster implements Point {
       elapsed = Math.max(0, elapsed - this.wait)
       seconds = Math.min(seconds, elapsed)
       this.wait = 0
-      this.takeOff(nav, balls)
+      this.takeOff(prize)
     }
     if (this.activity === 'leap') {
       elapsed = this.fly(nav, elapsed)

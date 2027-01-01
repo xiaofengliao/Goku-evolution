@@ -32,7 +32,7 @@ export const maxWater = 20
 export const cost = maxWater
 export const duration = 8 * 60
 export const pickupSeconds = 2
-export const fullHp = 100
+export const fullHp = 300
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -237,7 +237,7 @@ export class Expedition {
         m.advance(to, this.nav, this.balls, 0)
       }
     } else if (target) {
-      target.wake()
+      target.wake(this.nav, this.balls)
     } else {
       for (const m of result.targets) m.dazzle(blindDuration)
     }
@@ -282,7 +282,7 @@ export class Expedition {
       !this.nav.clear(this.position, m)
     )
       return false
-    m.wake()
+    m.wake(this.nav, this.balls)
     this.pursuing = undefined
     this.fighting = m
     return true

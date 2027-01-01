@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { clueFor, rollClue } from '../src/island/clues.ts'
 import { informant, distance } from '../src/island/encounters.ts'
-import { Expedition, cost } from '../src/island/exploration.ts'
+import { Expedition, cost, fullHp } from '../src/island/exploration.ts'
 import { sites, orbs, spawn } from '../src/island/plan.ts'
 import { house, buildings, zone } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
@@ -58,7 +58,7 @@ test('a successful informant gives exactly one choice and preview costs nothing 
   const run = outcomes[seed]
   const { elapsed, water } = run
   const fog = run.fog.slice()
-  assert.equal(run.hp, 98)
+  assert.equal(run.hp, fullHp - 2)
   assert.equal(water, cost)
   assert.equal(run.earned, 0)
   run.advance(orbs[0], 10)

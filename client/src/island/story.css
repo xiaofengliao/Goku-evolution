@@ -223,6 +223,18 @@
   padding: 0.5em;
   stroke-width: 2;
 }
+.pages .senseGuide svg {
+  color: var(--sense-yellow);
+  border-color: #d5af46;
+  background: #533918;
+}
+.pages .senseGuide em,
+.pages .waterGuide em {
+  color: var(--sense-yellow);
+}
+.pages .potionGuide em {
+  color: var(--ki-blue);
+}
 .pages img {
   filter: drop-shadow(0 2px 2px #0119208c);
 }

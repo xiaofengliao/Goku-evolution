@@ -2,8 +2,9 @@ import * as T from 'three'
 import { grid, type Expedition } from './exploration'
 import { coast, midX, midZ } from './map'
 
-// One cached low-resolution mask for both paper maps. Only the coastline is
-// public. Lakes, paths, mountains and sites remain hidden until surveyed.
+// Tint the public terrain without changing survey coverage. Actor markers and
+// 3D meshes use sightings, never the opacity of this decorative mask.
+export const fogOpacity = 0.56
 export function mist() {
   const sheet = document.createElement('canvas')
   sheet.width = grid.width
@@ -61,7 +62,7 @@ export function veil(scene: T.Scene) {
     void main(){
       float known=texture2D(survey,tile).r;
       if(known>.999) discard;
-      gl_FragColor=vec4(.019,.067,.082,1.-smoothstep(.0,1.,known));
+      gl_FragColor=vec4(.019,.067,.082,${fogOpacity}*(1.-smoothstep(.0,1.,known)));
       #include <colorspace_fragment>
     }`,
   })

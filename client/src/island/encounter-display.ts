@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { orbImages } from '../relics'
 import {
   distance,
   activities,
@@ -7,6 +8,7 @@ import {
   informant,
   profiles,
   shownHp,
+  windupSeconds,
   lootText,
   type Monster,
   type Spawn,
@@ -94,8 +96,18 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
         '<svg viewBox="0 0 18 20"><path d="M5 1h8v3h-1v4c8 4 5 11-3 11S-2 12 6 8V4H5z"/></svg>'
       drops.append(String(ki))
     } else drops.append(String(water))
+    const signal = id === 0 ? document.createElement('span') : undefined
+    if (signal) {
+      signal.className = 'toadSignal'
+      signal.setAttribute('aria-hidden', 'true')
+      signal.innerHTML =
+        '<svg viewBox="0 0 24 24"><path d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg><img alt="" src="' +
+        orbImages[0] +
+        '">'
+      tag.append(signal)
+    }
     signs.append(tag)
-    return { tag, hp, status: tag.querySelector('small')! }
+    return { tag, hp, signal, status: tag.querySelector('small')! }
   })
   const rings = new Map<number, ReturnType<typeof boundary>>()
   let current: Expedition | undefined
@@ -180,7 +192,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     }
     const alpha = alertOpacity(reducedMotion.matches ? undefined : time)
     for (const ring of rings.values()) ring.visible = false
-    for (const [i, { tag, hp, status }] of tags.entries()) {
+    for (const [i, { tag, hp, signal, status }] of tags.entries()) {
       const m = run?.monsters[i]
       const sleep = m?.activity === 'sleep',
         danger = m?.id === 2 && !m.blind
@@ -241,7 +253,12 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
           : m?.carrying
             ? 'carried'
             : (m?.activity ?? '')
-      const css = 'tag ' + state + (selected === i ? ' locked' : '')
+      // A held orb stays visible through blindness. A dazed toad's timer pauses.
+      const badge = m?.carrying ? ' hasPrize' : m?.activity === 'charge' ? ' winding' : ''
+      if (signal && m?.activity === 'charge') {
+        signal.style.setProperty('--remaining', Math.ceil((100 * m.chargeLeft) / windupSeconds) + '%')
+      }
+      const css = 'tag ' + state + badge + (selected === i ? ' locked' : '')
       if (tag.className !== css || hp.data !== String(life)) {
         tag.className = css
         hp.data = String(life)
