@@ -250,9 +250,94 @@ svg {
     padding: 7px 12px;
   }
 }
-@media (pointer: coarse) {
+#joystick {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  #overlay {
+    --stick: clamp(104px, min(32vw, 34dvh), 146px);
+    --baseline: calc(var(--pad) + env(safe-area-inset-bottom, 0px));
+  }
+  #overlay:not(.hidden) #joystick {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    left: calc(var(--pad) + 6px + env(safe-area-inset-left, 0px));
+    bottom: calc(var(--baseline) + 6px);
+    width: var(--stick);
+    height: var(--stick);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    border-radius: 50%;
+    border: 2px solid #ffedacba;
+    background: radial-gradient(#112e2cc2, #143c3a8c 55%, #102e2dc2);
+    box-shadow:
+      0 0 0 3px #1132309c,
+      inset 0 0 15px #0e2a2873;
+  }
+  #joystick > * {
+    grid-area: 1 / 1;
+    pointer-events: none;
+  }
+  #joystick svg {
+    width: 100%;
+    color: #fff1bb;
+    stroke-width: 3;
+  }
+  #joystick circle {
+    stroke-width: 1;
+    opacity: 0.42;
+  }
+  #thumb {
+    width: 39%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 2px solid #ffe8a2;
+    background: radial-gradient(circle at 34% 23%, #fff4ba, #ffd36c 27%, #fba535 65%, #df6b14);
+    box-shadow:
+      0 2px 5px #081b1ab0,
+      0 0 0 2px #1a3733;
+    transition: transform 0.1s ease-out;
+  }
+  #joystick.held #thumb {
+    transition: none;
+  }
+  nav {
+    bottom: var(--baseline);
+    right: calc(var(--pad) + env(safe-area-inset-right, 0px));
+  }
+  #hint {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(var(--baseline) + 54px);
+    white-space: nowrap;
+    font-size: 12px;
+    padding: 7px 12px;
+  }
+  nav:has(#pitchPanel:not([hidden])) + #hint {
+    display: none;
+  }
   .hidden #hide {
     opacity: 0.45;
+  }
+}
+@media (any-pointer: coarse) and (max-width: 520px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 6px;
+  }
+  nav > button {
+    width: clamp(37px, 11vw, 44px);
+    height: clamp(37px, 11vw, 44px);
+  }
+  #pitchToggle {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  #hint {
+    bottom: calc(var(--baseline) + var(--stick) + 20px);
   }
 }
 #openMap {

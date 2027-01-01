@@ -56,11 +56,18 @@ export class Pace {
   private x = 0
   private z = 0
 
+  private readonly topSpeed: number
+
+  // The gait viewer can replay measured speeds. On the island every input runs.
+  constructor(topSpeed = 6.5) {
+    this.topSpeed = topSpeed
+  }
+
   stop() {
     this.speed = 0
   }
 
-  distance(p: Point, dx: number, dz: number, fast: boolean, remaining: number, dt: number) {
+  distance(p: Point, dx: number, dz: number, remaining: number, dt: number) {
     const n = Math.hypot(dx, dz)
     if (!n || !dt) {
       this.stop()
@@ -72,21 +79,13 @@ export class Pace {
     if (x * this.x + z * this.z < 0.2) this.stop()
     this.x = x
     this.z = z
-    const limit = (fast ? 6.5 : 4) * (immersed(p.x, p.z) > 0.06 ? 0.69 : 1)
+    const limit = this.topSpeed * (immersed(p.x, p.z) > 0.06 ? 0.69 : 1)
     const brake = Math.min(Math.sqrt(36 * remaining), Math.max(0.38, remaining * 10))
     this.speed = Math.min(limit, brake, Math.max(1.05, this.speed) + dt * 20)
     return Math.min(remaining, this.speed * dt)
   }
 
-  advance(
-    pos: Point,
-    dx: number,
-    dz: number,
-    fast: boolean,
-    route: Point[],
-    nav: Pick<Navigation, 'valid'>,
-    dt: number,
-  ) {
+  advance(pos: Point, dx: number, dz: number, route: Point[], nav: Pick<Navigation, 'valid'>, dt: number) {
     const n = Math.hypot(dx, dz)
     if (n) route.length = 0
     const startX = pos.x,
@@ -100,7 +99,7 @@ export class Pace {
       route.length === 1
         ? remaining / horizontalScale(pos, headingX, headingZ, Math.min(remaining, maxStep))
         : Infinity
-    let travel = this.distance(pos, headingX, headingZ, fast, brakingDistance, dt)
+    let travel = this.distance(pos, headingX, headingZ, brakingDistance, dt)
     while (travel > 1e-6) {
       const d = Math.min(maxStep, travel)
       travel -= d

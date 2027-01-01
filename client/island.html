@@ -11,7 +11,7 @@
     <title>龟仙岛 · 全岛漫游</title>
   </head>
   <body style="margin: 0; background: #143e39">
-    <canvas id="island" aria-label="龟仙岛三维漫游，点击地面或用方向键移动"></canvas>
+    <canvas id="island" aria-label="龟仙岛三维漫游，点击地面、拖动摇杆或用方向键移动"></canvas>
     <main id="overlay">
       <div class="nameplate">
         <img src="/goku.png" alt="悟空" />
@@ -34,6 +34,13 @@
         <svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22" /></svg
         >全岛地图
       </button>
+      <div id="joystick" role="group" aria-label="移动摇杆，拖动快跑，松开停止">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="34" />
+          <path d="M44 12L50 7L56 12M88 44L93 50L88 56M44 88L50 93L56 88M12 44L7 50L12 56" />
+        </svg>
+        <div id="thumb"></div>
+      </div>
       <nav>
         <button
           id="pitchToggle"
@@ -67,7 +74,7 @@
           <svg viewBox="0 0 24 24"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15" /></svg>
         </button>
       </nav>
-      <div id="hint">点击地面或小地图寻路　·　WASD 移动　·　滚轮缩放</div>
+      <div id="hint">点击地面或小地图寻路　·　WASD 快跑　·　滚轮缩放</div>
     </main>
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
@@ -80,7 +87,7 @@
       <footer>
         <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
         <div id="travel" hidden>
-          <button id="inspect">看景直达</button><button id="depart">步行前往</button>
+          <button id="inspect">看景直达</button><button id="depart">跑步前往</button>
         </div>
       </footer>
     </dialog>

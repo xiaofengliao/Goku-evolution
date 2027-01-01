@@ -86,7 +86,7 @@ const yaw = (l: Vector3, r: Vector3) => atan2(l.z - r.z, r.x - l.x)
 const fwd = (a: number) => new Vector3(-sin(a), 0, -cos(a))
 export function sample(index: number, mirrored = false) {
   const spec = cases[index],
-    pace = new Pace(),
+    pace = new Pace(spec.fast ? undefined : 4),
     avatar = new Walker()
   const p = { x: mirrored ? 18.6 - spec.x : spec.x, z: spec.z }
   const root = avatar.root
@@ -105,7 +105,7 @@ export function sample(index: number, mirrored = false) {
       dx = mirrored ? -input[0] : input[0]
       dz = input[1]
       if (dx || dz) heading = atan2(-dx, -dz)
-      const step = pace.advance(p, dx, dz, !!spec.fast, [], free, dt)
+      const step = pace.advance(p, dx, dz, [], free, dt)
       travel += Math.hypot(step.dx, step.dz)
       if (avatar.update(p, step.dx, step.dz, dt, tick * dt, step.remaining)) landings++
     } else avatar.update(p, 0, 0, 0, 0)

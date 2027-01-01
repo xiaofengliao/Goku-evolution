@@ -49,7 +49,7 @@ test('island footwork', async (t) => {
         let peak = 0,
           frames = 0
         for (let i = 0; i < 80; i++) {
-          const d = pace.distance(p, 0, -1, false, 0.24 + p.z, dt)
+          const d = pace.distance(p, 0, -1, 0.24 + p.z, dt)
           p.z -= d
           gait.update(p, 0, -d, dt, 0.24 + p.z)
           if (d > 0) {
@@ -81,7 +81,7 @@ test('island footwork', async (t) => {
         const peak = [0, 0]
         for (let i = 0; i < 240; i++) {
           const pressed = i % (on + off) < on
-          const d = pace.distance(p, 0, pressed ? -1 : 0, false, Infinity, dt)
+          const d = pace.distance(p, 0, pressed ? -1 : 0, Infinity, dt)
           if (!pressed) assert.equal(d, 0)
           p.z -= d
           gait.update(p, 0, -d, dt)
@@ -196,7 +196,7 @@ test('island footwork', async (t) => {
           avatar.update(p, 0, 0, 0, 0)
           let peak = 0
           for (let i = 1; i <= hz * 1.6; i++) {
-            const d = pace.distance(p, 1, 0, true, end - p.x, 1 / hz)
+            const d = pace.distance(p, 1, 0, end - p.x, 1 / hz)
             p.x += d
             peak = Math.max(peak, d * hz)
             avatar.update(p, d, 0, 1 / hz, i / hz, end - p.x)
@@ -217,18 +217,18 @@ test('island footwork', async (t) => {
       const ankles = ['L', 'R'].map((side) => avatar.root.getObjectByName('Foot_' + side)!)
       const positions = () =>
         ankles.map((ankle) => new Vector3().setFromMatrixPosition(ankle.matrixWorld).x)
-      for (const fast of [false, true]) {
+      for (const speed of [4, 6.5]) {
         let planted = 0,
           airborne = 0
         // Sample a whole stride, including both sides of each weight transfer.
         for (let release = 48; release <= 120; release += 4) {
           const p = { x: 6.54, z: -2.6 },
-            pace = new Pace()
+            pace = new Pace(speed)
           const read = bootReader(avatar, floor(p.x, p.z))
           avatar.reset()
           avatar.update(p, 0, 0, 0, 0)
           for (let i = 1; i <= release; i++) {
-            const d = pace.distance(p, 1, 0, fast, Infinity, dt)
+            const d = pace.distance(p, 1, 0, Infinity, dt)
             p.x += d
             avatar.update(p, d, 0, dt, i * dt)
           }
@@ -264,12 +264,12 @@ test('island footwork', async (t) => {
       const avatar: Walker = new Avatar()
       for (const ticks of [123, 158]) {
         const p = { x: 6.7, z: -2.6 },
-          pace = new Pace()
+          pace = new Pace(4)
         avatar.reset()
         avatar.update(p, 0, 0, 0, 0)
         const read = bootReader(avatar, floor(p.x, p.z))
         for (let i = 1; i <= ticks; i++) {
-          const d = pace.distance(p, 1, 0, false, Infinity, dt)
+          const d = pace.distance(p, 1, 0, Infinity, dt)
           p.x += d
           avatar.update(p, d, 0, dt, i * dt)
         }
@@ -302,9 +302,9 @@ test('island footwork', async (t) => {
           const hips = avatar.root.getObjectByName('Hips')!
           const toes = () =>
             feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
-          function check(hz: number, sign: number, hold: number, start: number) {
+          function check(hz: number, sign: number, hold: number, start: number, speed: number) {
             const p = { x: 9.3 - sign * 1.5, z: -2.6 },
-              pace = new Pace()
+              pace = new Pace(speed)
             avatar.reset()
             avatar.update(p, 0, 0, 0, 0)
             const first = Math.round(start * hz)
@@ -315,7 +315,7 @@ test('island footwork', async (t) => {
             for (let i = 0; i < first + 4 * interval; i++) {
               const j = i - first
               const direction = j < 0 || Math.floor(j / interval) % 2 ? sign : -sign
-              const d = pace.distance(p, direction, 0, false, Infinity, 1 / hz) * direction
+              const d = pace.distance(p, direction, 0, Infinity, 1 / hz) * direction
               p.x += d
               const landed = avatar.update(p, d, 0, 1 / hz, (i + 1) / hz)
               avatar.root.updateMatrixWorld(true)
@@ -348,7 +348,9 @@ test('island footwork', async (t) => {
           for (const hz of [90, 120]) {
             for (const sign of [-1, 1]) {
               for (const hold of [0.25, 0.4]) {
-                for (const start of [0.53, 0.6, 0.69, 0.78]) check(hz, sign, hold, start)
+                for (const start of [0.53, 0.6, 0.69, 0.78]) check(hz, sign, hold, start, 4)
+                // At full speed turn earlier to stay on the same flat patch.
+                for (const start of [0.48, 0.55, 0.6]) check(hz, sign, hold, start, 6.5)
               }
             }
           }
@@ -359,14 +361,14 @@ test('island footwork', async (t) => {
       const avatar: Walker = new Avatar()
       for (const release of [4, 13, 21, 30]) {
         const p = { x: 8.05, z: -2.6 },
-          pace = new Pace()
+          pace = new Pace(4)
         avatar.reset()
         avatar.update(p, 0, 0, 0, 0)
         const turns: number[] = []
         for (let i = 0; i < 72 + 4 * 30 + release + 60; i++) {
           const j = i - 72
           const dir = j < 0 ? 1 : j >= 4 * 30 + release ? 0 : Math.floor(j / 30) % 2 ? 1 : -1
-          const d = pace.distance(p, dir, 0, false, Infinity, dt) * dir
+          const d = pace.distance(p, dir, 0, Infinity, dt) * dir
           p.x += d
           avatar.update(p, d, 0, dt, (i + 1) * dt)
           if (j >= 0 && j < 120 && j % 30 === 29) turns.push(avatar.root.rotation.y)
@@ -399,7 +401,7 @@ test('island footwork', async (t) => {
             z = -Math.cos(angle)
           for (let i = 0; i < (duration + 0.4) * hz; i++) {
             const moving = i < duration * hz
-            const d = pace.distance(p, moving ? x : 0, moving ? z : 0, true, Infinity, 1 / hz)
+            const d = pace.distance(p, moving ? x : 0, moving ? z : 0, Infinity, 1 / hz)
             p.x += d * x
             p.z += d * z
             avatar.update(p, d * x, d * z, 1 / hz, (time += 1 / hz))
@@ -416,20 +418,20 @@ test('island footwork', async (t) => {
     await t.test('arm swing stays compact at a walk and opens up at speed', () => {
       const avatar: Walker = new Avatar()
       const arm = avatar.root.getObjectByName('UpperArm_R')!
-      for (const fast of [false, true]) {
+      for (const speed of [4, 6.5]) {
         const p = { x: 6.54, z: -2.6 },
-          pace = new Pace()
+          pace = new Pace(speed)
         avatar.reset()
         const angles: number[] = []
         for (let i = 1; i <= 125; i++) {
-          const d = pace.distance(p, 1, 0, fast, Infinity, dt)
+          const d = pace.distance(p, 1, 0, Infinity, dt)
           p.x += d
           avatar.update(p, d, 0, dt, i * dt)
           if (i > 45) angles.push(arm.rotation.x)
         }
         const span = ((Math.max(...angles) - Math.min(...angles)) * 180) / Math.PI
         assert.ok(
-          fast ? span > 48 && span < 63 : span > 30 && span < 42,
+          speed === 6.5 ? span > 48 && span < 63 : span > 30 && span < 42,
           'upper arm arc in degrees: ' + span,
         )
       }
@@ -447,7 +449,7 @@ test('island footwork', async (t) => {
           const yaw = i < 41 ? 0 : angle
           const x = -Math.sin(yaw),
             z = -Math.cos(yaw)
-          const d = pace.distance(p, x, z, true, Infinity, dt)
+          const d = pace.distance(p, x, z, Infinity, dt)
           p.x += x * d
           p.z += z * d
           avatar.update(p, x * d, z * d, dt, i * dt)
@@ -529,11 +531,11 @@ test('island footwork', async (t) => {
 
     await t.test('pace brakes on reversal and honours water and sprint limits', () => {
       const pace = new Pace()
-      for (let i = 0; i < 50; i++) pace.distance({ x: 3, z: 1 }, 1, 0, true, Infinity, dt)
-      assert.equal(pace.distance({ x: 3, z: 1 }, 1, 0, true, Infinity, dt), 6.5 * dt)
-      assert.equal(pace.distance({ x: -2, z: 1.4 }, 1, 0, false, Infinity, dt), 4 * 0.69 * dt)
-      assert.ok(pace.distance({ x: -2, z: 1.4 }, -1, 0, false, Infinity, dt) < 1.5 * dt)
-      assert.equal(pace.distance({ x: -2, z: 1.4 }, 0, 0, false, Infinity, dt), 0)
+      for (let i = 0; i < 50; i++) pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt)
+      assert.equal(pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt), 6.5 * dt)
+      assert.equal(pace.distance({ x: -2, z: 1.4 }, 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
+      assert.ok(pace.distance({ x: -2, z: 1.4 }, -1, 0, Infinity, dt) < 1.5 * dt)
+      assert.equal(pace.distance({ x: -2, z: 1.4 }, 0, 0, Infinity, dt), 0)
     })
   } finally {
     await vite.close()

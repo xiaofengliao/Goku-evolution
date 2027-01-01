@@ -12,6 +12,7 @@ import { creek } from './stream'
 import { playerLocator } from './locator'
 import { Walker } from './walker'
 import { Pace, travelHeight } from './pace'
+import { joystick } from './joystick'
 import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
 import './style.css'
@@ -55,20 +56,34 @@ function start() {
   // Capture directional taps that begin and end between two render frames.
   const taps = new Set<string>()
   const overlay = byId('overlay')
-  const book = inhabitants(scene, () => {
-    angle.close()
+  const pointers = new Map<number, T.Vector2>()
+  let pinch = 0,
+    dragged = false
+  const stick = joystick(byId('joystick'), byId('thumb'), () => {
+    route.length = 0
+    taps.clear()
+    dragged = true
+  })
+  function releaseInputs() {
     keys.clear()
     taps.clear()
+    stick.reset()
+    pointers.clear()
+  }
+  const book = inhabitants(scene, () => {
+    angle.close()
+    releaseInputs()
   })
   const hint = byId('hint')
   let expires = 8
-  if (matchMedia('(pointer:coarse)').matches) hint.textContent = '轻触地面或小地图前往　·　双指缩放'
+  if (matchMedia('(any-pointer: coarse)').matches) hint.textContent = '摇杆快跑　·　轻触寻路　·　双指缩放'
   function notify(text: string) {
     expires = time + 2.5
     hint.textContent = text
     hint.style.opacity = '1'
   }
   function resize() {
+    stick.reset()
     const ratio = innerWidth / innerHeight
     const width = clamp(13.5 * ratio, 10, 25)
     const h = Math.min(width / ratio, 17, 27 / ratio)
@@ -89,6 +104,7 @@ function start() {
   marker.renderOrder = 5
   scene.add(marker)
   function go(target: Point) {
+    if (stick.active) return
     taps.clear()
     route = nav.route(pos, target)
     const end = route[route.length - 1]
@@ -109,8 +125,7 @@ function start() {
   })
   function openMap() {
     angle.close()
-    keys.clear()
-    taps.clear()
+    releaseInputs()
     map.open(route)
   }
   byId('openMap').onclick = openMap
@@ -121,14 +136,14 @@ function start() {
     route = []
     Object.assign(pos, spawn)
     zoom = 1
-    keys.clear()
-    taps.clear()
+    releaseInputs()
     hero.reset()
     pace.stop()
     renderer.shadowMap.needsUpdate = true
   }
   function hide() {
     angle.close()
+    stick.reset()
     overlay.classList.toggle('hidden')
   }
   byId('near').onclick = () => focus(zoom * 1.22)
@@ -164,9 +179,6 @@ function start() {
     e.preventDefault()
     focus(zoom * Math.exp(-e.deltaY * 0.0013))
   }
-  const pointers = new Map<number, T.Vector2>()
-  let pinch = 0,
-    dragged = false
   const spacing = () => {
     const [a, b] = pointers.values()
     return a.distanceTo(b)
@@ -175,8 +187,8 @@ function start() {
     if (e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
-    dragged = pointers.size > 1
-    if (dragged) pinch = spacing()
+    dragged = stick.active || pointers.size > 1
+    if (pointers.size === 2) pinch = spacing()
   }
   canvas.onpointermove = (e) => {
     if (!pointers.has(e.pointerId)) return
@@ -201,17 +213,15 @@ function start() {
     if (book.pick(cast, hit?.distance ?? Infinity)) return
     if (hit) go(hit.point)
   }
-  window.addEventListener('blur', () => {
-    keys.clear()
-    taps.clear()
-    pointers.clear()
+  window.addEventListener('blur', releaseInputs)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseInputs()
   })
   const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || taps.has(a) || taps.has(b))
   function advance(dt: number) {
-    const dx = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
-    const dz = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
-    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
-    const step = pace.advance(pos, dx, dz, fast, route, nav, dt)
+    const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
+    const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
+    const step = pace.advance(pos, dx, dz, route, nav, dt)
     const foot = hero.update(pos, step.dx, step.dz, dt, time, step.remaining)
     if (foot && immersed(foot.x, foot.z) > 0.04) flow.splash(time, foot.x, foot.z)
   }
