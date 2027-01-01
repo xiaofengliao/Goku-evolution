@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { distance, guardRadius } from '../src/island/encounters.ts'
 import { Expedition, pickupRadius } from '../src/island/exploration.ts'
-import { zone } from '../src/island/map.ts'
+import { trail, zone } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
 import { bridges, screen, spawn, tunnels, wildlife, type Point } from '../src/island/plan.ts'
@@ -66,7 +66,7 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      wildlife.map((m) => m.id),
+      Array.from({ length: 5 }, () => wildlife.map((m) => m.id)).flat(),
     )
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
     assert.ok(run.sense()!.found <= 1)
@@ -92,19 +92,41 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     const quiet = balls.filter((b) => monsters.every((m) => distance(b, m) > 18)).length
     assert.ok(quiet <= 1)
     unguarded.add(quiet)
+    const prizes = new Set()
     for (const m of monsters) {
       if (m.id === 0) {
         const choices = balls.filter((b) => distance(b, m) <= screen.x)
-        assert.equal(choices.length, 1)
-        assert.ok(nav.clear(m, choices[0]))
+        assert.ok(choices.length <= 1)
         m.advance(m.home, nav, balls, 8)
-        assert.equal(m.carrying, choices[0])
+        if (choices.length) {
+          assert.ok(nav.clear(m, choices[0]))
+          assert.ok(!prizes.has(choices[0]))
+          prizes.add(choices[0])
+          assert.equal(m.carrying, choices[0])
+        } else {
+          assert.equal(m.activity, 'patrol')
+          assert.ok(m.walked > 0)
+        }
       } else if (m.id >= 5) {
         m.advance(m.home, nav, balls, 2)
         assert.ok(m.walked > 0)
       }
     }
-    assert.equal(balls.filter((p) => p.state === 'carried').length, 3)
+    assert.ok(prizes.size >= 3 && prizes.size <= 6)
+    assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
+    assert.equal(layout.wildlife.filter((m) => m.road).length, 8)
+    for (const [i, m] of layout.wildlife.entries()) {
+      if (!m.road) continue
+      assert.equal(m.id, 2)
+      assert.ok(trail(m.x, m.z) <= 0)
+      assert.ok(trail(m.road.away.x, m.road.away.z) > 1)
+      const actor = monsters[i]
+      actor.advance(m, nav, balls, 0)
+      assert.ok(actor.sealing)
+      actor.advance(m, nav, balls, actor.untilOpening + 0.1)
+      assert.ok(actor.opening > 4)
+      assert.ok(distance(actor, actor.post!.gate) > guardRadius)
+    }
   }
   assert.equal(zones.size, 10)
   assert.deepEqual(scans, new Set([2, 3, 4]))
@@ -116,7 +138,7 @@ test('all bridge and tunnel posts block both approaches and can be crossed by wa
   for (let seed = 0; seed < 80; seed++) {
     const layout = scatter(nav, seed)
     for (const [i, m] of layout.wildlife.entries()) {
-      if (m.id !== 2) continue
+      if (m.id !== 2 || m.road) continue
       const gate = new Expedition(nav, layout).monsters[i].post!.gate
       const key = JSON.stringify(gate)
       if (gates.has(key)) continue

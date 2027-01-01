@@ -4,7 +4,7 @@ import { activities, damagePerSecond, guardRadius } from './encounters'
 import { mist } from './fog'
 import { species } from './creatures'
 import { relief } from './ridges'
-import { destinations, tunnels, orbs, wildlife, viewpoint } from './plan'
+import { destinations, tunnels, orbs, viewpoint } from './plan'
 import {
   bank,
   bridges,
@@ -202,6 +202,7 @@ export function radar(
   canvas: HTMLCanvasElement,
   pos: Point,
   nav: Navigation,
+  wildlife: (Point & { id: number })[],
   go: (p: Point) => void,
   jump: (p: Point) => void,
   lock: (i: number) => void,
@@ -298,8 +299,27 @@ export function radar(
     }
     ctx.restore()
   }
-  function intelligence(ctx: CanvasRenderingContext2D, mini: boolean) {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  function beacon(ctx: CanvasRenderingContext2D, time: number, carried: boolean) {
+    const phase = reducedMotion.matches ? 0.55 : 0.5 - 0.5 * Math.cos(5.2 * time)
+    const size = 25 + phase * 12
+    const glow = ctx.createRadialGradient(0, 0, 9, 0, 0, size)
+    glow.addColorStop(0, carried ? '#ff5045' : '#fffab2')
+    glow.addColorStop(0.42, carried ? '#ff4b3699' : '#ffad238c')
+    glow.addColorStop(1, '#ff922000')
+    ctx.fillStyle = glow
+    ctx.fillRect(-size, -size, 2 * size, 2 * size)
+    ctx.beginPath()
+    ctx.arc(0, 0, 16 + phase * 8, 0, Math.PI * 2)
+    ctx.strokeStyle = carried ? '#ff6c58' : '#fff5a4'
+    ctx.lineWidth = 3
+    ctx.globalAlpha = 1 - 0.76 * phase
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
+  function intelligence(ctx: CanvasRenderingContext2D, view: 'atlas' | 'compass' | 'local', time = 0) {
     if (!run) return
+    const mini = view !== 'atlas'
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -308,6 +328,9 @@ export function radar(
     for (const m of run.monsters) {
       if (!m.seen) continue
       const { x, z, live, activity, blind } = m.seen
+      // Skip distant sightings on the moving compass, including room for
+      // the longest alert ellipse. The atlas still shows the entire record.
+      if (view === 'compass' && Math.hypot(x - pos.x, z - pos.z) > radius / scale + screen.x) continue
       const asleep = activity === 'sleep'
       const guarding = activity === 'guard' && !blind
       if (asleep || guarding) {
@@ -349,9 +372,11 @@ export function radar(
     for (const [i, ball] of run.balls.entries()) {
       if (!ball.seen || ball.taken !== undefined) continue
       const { x, z, live, state } = ball.seen
+      if (view === 'compass' && Math.hypot(x - pos.x, z - pos.z) > radius / scale + 8) continue
       const r = mini ? 13 : 32
       ctx.save()
       ctx.translate(px(x), py(z))
+      if (view === 'compass') beacon(ctx, time, state === 'carried')
       ctx.strokeStyle = state === 'carried' ? '#ff515a' : live ? '#ffffcd' : '#ffb659'
       ctx.lineWidth = state === 'carried' ? (mini ? 5 : 10) : mini ? 2 : 5
       ctx.fillStyle = live ? '#ffae20' : '#623922'
@@ -381,7 +406,7 @@ export function radar(
     paper(c, path)
     c.textAlign = 'center'
     if (run) {
-      intelligence(c, false)
+      intelligence(c, 'atlas')
       c.fillStyle = '#ecf6de'
       c.font = 'bold 35px system-ui,sans-serif'
       c.textAlign = 'left'
@@ -572,7 +597,7 @@ export function radar(
       (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
     )
   }
-  function open(path: Point[], sense = false, slot?: number) {
+  function open(path: Point[], sense = false) {
     stopSweep()
     center = undefined
     current = path
@@ -580,7 +605,6 @@ export function radar(
     dialog.showModal()
     setForecast(quick)
     resetSelection()
-    if (slot !== undefined) selectOrb(slot)
   }
   element('closeMap').onclick = () => dialog.close()
   element('depart').onclick = () => {
@@ -648,33 +672,14 @@ export function radar(
     forecasting = false
   }
   const radius = 160
-  function clickMap(e: MouseEvent) {
-    e.preventDefault()
-    const r = canvas.getBoundingClientRect()
-    const p = {
-      x: pos.x + (((e.clientX - r.left) / r.width - 0.5) * 2 * radius) / scale,
-      z: pos.z + (((e.clientY - r.top) / r.height - 0.5) * 2 * radius) / scale,
-    }
-    if (run && e.button === 0) {
-      const d = (m: Point) => Math.hypot(m.x - p.x, m.z - p.z)
-      const m = run.monsters.filter((m) => m.seen?.live && d(m) < 3.6).sort((a, b) => d(a) - d(b))[0]
-      if (m) return lock(run.monsters.indexOf(m))
-    }
-    const ball = run?.balls.find(
-      (b) => b.seen && b.taken === undefined && Math.hypot(p.x - b.seen.x, p.z - b.seen.z) < 3,
-    )
-    go(ball?.seen ?? p)
-  }
-  canvas.onclick = clickMap
-  canvas.oncontextmenu = clickMap
-  function draw(yaw: number, path: Point[]) {
+  function draw(yaw: number, path: Point[], time: number) {
     heading = yaw
     ctx.fillStyle = run ? '#123446' : '#1b7589'
     ctx.fillRect(0, 0, 320, 320)
     ctx.save()
     ctx.translate(radius - px(pos.x), radius - py(pos.z))
     paper(ctx, path)
-    intelligence(ctx, true)
+    intelligence(ctx, 'compass', time)
     ctx.restore()
     arrow(ctx, radius, radius, yaw, 1.1)
     ctx.fillStyle = '#fffad9'
@@ -696,7 +701,7 @@ export function radar(
     g.translate(-px(pos.x), -py(pos.z))
     paper(g, [])
     arrow(g, px(pos.x), py(pos.z), heading, 0.42)
-    intelligence(g, true)
+    intelligence(g, 'local')
     g.restore()
   }
   return { dialog, draw, open, setRun, localMap }

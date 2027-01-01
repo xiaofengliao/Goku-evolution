@@ -63,7 +63,10 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
     m = run.monsters[0],
     b = run.balls[1]
   const p = { x: m.x - 17, z: m.z - 8 }
-  // Just outside this toad's alert ellipse, with the orb inside warp range.
+  // The display star is outside the reduced alert range. Exercise a landing
+  // inside it, with the player safely outside.
+  assert.equal(m.alerts(b), false)
+  Object.assign(b, { x: m.x - 7, z: m.z - 6 })
   run.advance(p, 0.1)
   assert.equal(m.activity, 'sleep')
   const aim = { skill: 'warp', point: b } as const

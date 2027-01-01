@@ -3,25 +3,15 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
-import { activities, profiles, idleYaw, type Monster } from './encounters'
-import { wildlife } from './plan'
+import { activities, profiles, idleYaw, type Monster, type Spawn } from './encounters'
 
-// Keep legacy models in the gallery. Only these six species inhabit the island.
-export const encounters: [number, number, number, number][] = wildlife.map(({ id, x, z }, i) => [
-  id,
-  x,
-  z,
-  idleYaw(i),
-])
-
-export function inhabitants(scene: T.Scene, onOpen: () => void) {
-  const cast = encounters.map(([id, x, z, yaw]) => {
-    const actor = creature(id)
-    actor.root.position.set(x, floor(x, z), z)
-    actor.root.rotation.y = yaw
-    scene.add(actor.root)
-    return { ...actor, id }
-  })
+// Only nearby actors need animated rigs. Geometry is shared by species,
+// but each active monster keeps its own pose until it leaves the view.
+export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void) {
+  type Actor = ReturnType<typeof creature>
+  const active = new Map<number, Actor>()
+  const idle = species.map(() => [] as Actor[])
+  for (const id of new Set(samples.map((m) => m.id))) idle[id].push(creature(id))
   const dialog = document.getElementById('bestiary') as HTMLDialogElement
   const canvas = document.getElementById('portrait') as HTMLCanvasElement
   const study = new T.Scene()
@@ -116,11 +106,10 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
   return {
     dialog,
     open: () => show(slot),
-    details: (i: number, m?: Monster) => show(cast[i].id, m, true),
+    details: (i: number, m?: Monster) => show(samples[i].id, m, true),
     pick(ray: T.Raycaster, groundDistance: number) {
       let index: number | undefined
-      for (const [i, actor] of cast.entries()) {
-        if (!actor.root.visible) continue
+      for (const [i, actor] of active) {
         const hit = ray.intersectObject(actor.root, true)[0]
         if (hit && hit.distance < groundDistance) {
           index = i
@@ -129,21 +118,32 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
       }
       return index
     },
-    visible: (i: number) => cast[i]?.root.visible,
+    visible: (i: number) => active.has(i),
     animate(t: number, p: Point, run?: Expedition) {
       let changed = false
-      for (const [i, actor] of cast.entries()) {
-        const q = actor.root.position
+      for (const [i, home] of samples.entries()) {
         const m = run?.monsters[i]
-        const [, x, z, yaw] = encounters[i]
-        const visible = m ? !!m.seen?.live : Math.abs(p.x - x) < 28 && Math.abs(p.z - z) < 49
-        if (actor.root.visible !== visible || m?.moving || (m && m === run?.fighting)) changed = true
-        actor.root.visible = visible
-        if (!visible) continue
-        const u = m?.x ?? x,
-          v = m?.z ?? z
-        q.set(u, floor(u, v), v)
-        actor.root.rotation.y = m?.yaw ?? yaw
+        const { x, z, id } = m ?? home
+        const visible = (!m || m.seen?.live) && Math.abs(p.x - x) < 21 && Math.abs(p.z - z) < 42
+        let actor = active.get(i)
+        if (!visible) {
+          if (actor) {
+            scene.remove(actor.root)
+            active.delete(i)
+            idle[id].push(actor)
+            changed = true
+          }
+          continue
+        }
+        if (!actor) {
+          actor = idle[id].pop() ?? creature(id)
+          active.set(i, actor)
+          scene.add(actor.root)
+          changed = true
+        }
+        if (m?.moving || (m && m === run?.fighting)) changed = true
+        actor.root.position.set(x, floor(x, z), z)
+        actor.root.rotation.y = m?.yaw ?? idleYaw(i)
         actor.animate(m && m === run?.fighting ? t : t + i * 1.7, m, !!m && m === run?.fighting)
       }
       return changed

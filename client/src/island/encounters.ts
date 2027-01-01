@@ -11,12 +11,12 @@ export const profiles: Record<
   number,
   { alert: number; radius: number; speed: number; hp: number; water: number }
 > = {
-  0: { alert: 0.8, radius: 4, speed: 3.3, hp: 60, water: 6 },
-  2: { alert: 0.72, radius: 8, speed: 2.1, hp: 80, water: 8 },
-  5: { alert: 0.34, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
-  6: { alert: 0.53, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
-  7: { alert: 0.65, radius: 7, speed: 3.6, hp: 25, water: 3 },
-  8: { alert: 0.43, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
+  0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6 },
+  2: { alert: 0.6, radius: 8, speed: 2.1, hp: 80, water: 8 },
+  5: { alert: 0.18, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
+  6: { alert: 0.28, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
+  7: { alert: 0.34, radius: 7, speed: 3.6, hp: 25, water: 3 },
+  8: { alert: 0.23, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
 }
 type Activity = 'sleep' | 'chase' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
 export const activities: Record<Activity, string> = {
@@ -44,9 +44,22 @@ export function* patrolSpokes(nav: Navigation, p: Point, yaw: number, radius: nu
   }
 }
 
+export type Spawn = Point & { id: number; road?: { along: Point; away: Point } }
+
 // The seal stays on the narrowest part of the crossing. The guard walks along
 // the road, then steps off it, leaving time to get through from either side.
-function post(home: Point) {
+function post(home: Point, road?: Spawn['road']) {
+  if (road) {
+    return {
+      gate: home,
+      stops: [
+        { ...road.along, pause: 2.8 },
+        { ...home, pause: 2.8 },
+        { ...road.away, pause: 4.5, breakFromGuard: true },
+        { ...home },
+      ],
+    }
+  }
   const bridge = bridges.find((b) => distance(b, home) < 5)
   if (bridge) {
     const at = (along: number, across = 0) => onBridge(bridge, along, across)
@@ -103,7 +116,7 @@ export class Monster implements Point {
   blind = 0
   walked = 0
   moving = false
-  constructor({ x, z, id }: Point & { id: number }, index: number) {
+  constructor({ x, z, id, road }: Spawn, index: number) {
     this.id = id
     this.home = { x, z }
     this.x = x
@@ -111,7 +124,7 @@ export class Monster implements Point {
     this.yaw = idleYaw(index)
     this.profile = profiles[id]
     this.hp = this.maxHp = this.profile.hp
-    if (id === 2) this.post = post(this.home)
+    if (id === 2) this.post = post(this.home, road)
   }
   alerts(p: Point) {
     return (

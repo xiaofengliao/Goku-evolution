@@ -13,6 +13,7 @@
   <body style="margin: 0; background: #143e39">
     <canvas id="island" aria-label="龟仙岛三维漫游，点击地面、拖动摇杆或用方向键移动"></canvas>
     <main id="overlay" hidden>
+      <div id="signs" aria-hidden="true"></div>
       <button id="menu" title="打开菜单和记录 (P)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5V19M16 5V19" stroke-width="4" /></svg>
         <span>菜单</span>
@@ -82,7 +83,6 @@
           ><kbd>F</kbd>
         </button>
       </div>
-      <div id="signs" aria-hidden="true"></div>
       <div id="passage" hidden></div>
       <button id="proceed" hidden><span>继续前进</span> <kbd>空格</kbd></button>
       <div id="news" role="status"></div>
@@ -101,12 +101,8 @@
         <span id="bookLabel">怪物图鉴</span>
       </button>
       <div id="locked" hidden></div>
-      <button id="chart" aria-label="点选怪物或点击空地寻路" title="点选怪物或点击空地寻路">
+      <button id="chart" aria-label="打开全岛地图" aria-haspopup="dialog" title="打开全岛地图 (M)">
         <canvas id="map" width="320" height="320"></canvas>
-      </button>
-      <button id="openMap" title="打开全岛地图 (M)">
-        <svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22" /></svg
-        >全岛地图
       </button>
       <div id="joystick" role="group" aria-label="移动摇杆，拖动快跑，松开停止">
         <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -122,16 +118,16 @@
           aria-expanded="false"
           title="调整镜头俯角 ([ / ])"
         >
-          俯角 <span id="pitchValue">46°</span>
+          俯角 <span id="pitchValue">30°</span>
         </button>
         <div id="pitchPanel" hidden>
           <div>
             <label for="pitch">镜头俯角</label>
-            <button id="pitchReset">恢复 46°</button>
+            <button id="pitchReset">恢复 30°</button>
           </div>
           <div>
             <span>25°</span>
-            <input id="pitch" type="range" min="25" max="70" step="1" value="46" />
+            <input id="pitch" type="range" min="25" max="70" step="1" value="30" />
             <span>70°</span>
           </div>
         </div>

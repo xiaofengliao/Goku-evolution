@@ -88,7 +88,7 @@ strong {
   background: #173e38;
   overflow: hidden;
   width: var(--chart);
-  cursor: crosshair;
+  cursor: pointer;
 }
 #map {
   width: 100%;
@@ -340,29 +340,6 @@ svg {
     bottom: calc(var(--baseline) + var(--stick) + 20px);
   }
 }
-#openMap {
-  position: absolute;
-  right: calc(var(--pad) + var(--chart) / 2);
-  top: calc(var(--pad) + var(--chart) + 10px);
-  transform: translateX(50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: #102f2beb;
-  border: 1px solid #fff0c077;
-  border-radius: 22px;
-  padding: 7px 12px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-#openMap svg {
-  width: 16px;
-  color: #ffd382;
-}
-#overlay.hidden #openMap {
-  display: none;
-}
 #atlas {
   width: min(94vw, calc((95dvh - 119px) * 1.325), 980px);
   max-height: 97dvh;
@@ -425,7 +402,7 @@ svg {
   color: #422611;
 }
 #atlas button:hover,
-#openMap:hover {
+#chart:hover {
   filter: brightness(1.15);
 }
 #atlasMap {
@@ -434,10 +411,6 @@ svg {
   cursor: crosshair;
 }
 @media (max-width: 780px), (max-height: 520px) {
-  #openMap {
-    font-size: 12px;
-    padding: 6px 10px;
-  }
   #atlas footer {
     font-size: 12px;
     min-height: 48px;

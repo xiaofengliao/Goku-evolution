@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { distance, activities, guardRadius } from './encounters'
+import { distance, activities, guardRadius, profiles, type Spawn } from './encounters'
 import { species } from './creatures'
 import { screen, type Expedition } from './exploration'
 import { floor, type Point } from './map'
-import { wildlife } from './plan'
 import { bolt } from './techniques'
 
 // Project each arc on the real terrain once. Sleeping boundaries and the
@@ -38,7 +37,7 @@ function boundary(center: Point, rx: number, rz: number, seal: boolean) {
     }),
   )
 }
-export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
+export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wildlife: Spawn[]) {
   const signs = document.getElementById('signs')!
   const passage = document.getElementById('passage')!
   const marker = new T.Mesh(
@@ -53,11 +52,18 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
   )
   marker.renderOrder = 6
   scene.add(marker)
-  const tags = wildlife.map((_, i) => {
-    const label = document.createElement('span')
-    label.onclick = () => select(i)
-    signs.append(label)
-    return label
+  const tags = wildlife.map(({ id }, i) => {
+    const tag = document.createElement('span')
+    tag.hidden = true
+    tag.className = 'tag'
+    tag.onclick = () => select(i)
+    tag.innerHTML =
+      '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b><b class="drops"><svg viewBox="0 0 16 20"><path d="M8 0C7 4 1 9 1 13a7 7 0 1 0 14 0C15 9 9 4 8 0"/></svg></b>'
+    const hp = document.createTextNode('')
+    tag.querySelector('b')!.append(hp)
+    tag.querySelector('.drops')!.append(String(profiles[id].water))
+    signs.append(tag)
+    return { tag, hp, status: tag.querySelector('small')! }
   })
   const rings = new Map<number, ReturnType<typeof boundary>>()
   let current: Expedition | undefined
@@ -77,7 +83,13 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
   scene.add(beam)
   const a = new T.Vector3(),
     b = new T.Vector3()
-  return (camera: T.Camera, time: number, run?: Expedition, selected?: number) => {
+  return (
+    camera: T.Camera,
+    time: number,
+    visible: (i: number) => boolean,
+    run?: Expedition,
+    selected?: number,
+  ) => {
     if (current !== run) {
       // The next hunt reuses the actors but not their terrain-projected boundaries.
       for (const ring of rings.values()) {
@@ -130,13 +142,11 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
       impact.material.opacity = hit ? (burst > 0 ? 1 - burst : 0) : Math.max(0, 1 - 2.4 * t)
     }
     for (const ring of rings.values()) ring.visible = false
-    for (const [i, tag] of tags.entries()) {
+    for (const [i, { tag, hp, status }] of tags.entries()) {
       const m = run?.monsters[i]
-      tag.hidden = true
-      if (!m?.seen?.live || hidden) continue
-      const sleep = m.activity === 'sleep',
-        seal = m.sealing
-      if (sleep || seal) {
+      const sleep = m?.activity === 'sleep',
+        seal = m?.sealing
+      if (!hidden && m?.seen?.live && (sleep || seal)) {
         const key = seal ? i + tags.length : i
         let ring = rings.get(key)
         if (!ring) {
@@ -148,40 +158,57 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
         }
         ring.visible = true
       }
-      const info = species[m.id]
+      if (hidden || !visible(i)) {
+        if (!tag.hidden) tag.hidden = true
+        continue
+      }
+      const { x, z, id } = m ?? wildlife[i]
+      const info = species[id]
       project
-        .set(
-          m.x,
-          floor(m.x, m.z) + info.height * (sleep ? 0.8 : 1.04) + (m.id === 7 && !sleep ? 0.7 : 0),
-          m.z,
-        )
+        .set(x, floor(x, z) + info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0), z)
         .project(camera)
-      if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) continue
-      tag.hidden = false
+      if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
+        if (!tag.hidden) tag.hidden = true
+        continue
+      }
+      if (tag.hidden) tag.hidden = false
       tag.style.left = 50 + project.x * 50 + '%'
       tag.style.top = 50 - project.y * 50 + '%'
-      const text =
-        m === fighting
-          ? '体力 ' + Math.ceil(m.hp) + ' / ' + m.maxHp
-          : m.blind
-            ? '致盲 ' + Math.ceil(m.blind) + ' 秒'
-            : sleep
-              ? 'Zz · ' + info.name
-              : m.opening
-                ? '放行 ' + Math.ceil(m.opening) + ' 秒'
-                : info.name + ' · ' + activities[m.activity]
-      if (tag.textContent !== text) tag.textContent = text
-      tag.className = m.blind
+      const life = Math.ceil(m?.hp ?? profiles[id].hp)
+      const action = m?.blind
+        ? '盲 ' + Math.ceil(m.blind)
+        : m?.opening
+          ? '通 ' + Math.ceil(m.opening)
+          : m?.carrying
+            ? '持珠'
+            : m?.activity === 'chase'
+              ? '抢珠'
+              : sleep
+                ? 'Zz'
+                : ''
+      if (status.textContent !== action) status.textContent = action
+      const state = m?.blind
         ? 'blind'
         : sleep
           ? 'sleep'
-          : m.carrying
+          : m?.carrying
             ? 'carried'
-            : m.activity === 'away'
+            : m?.activity === 'away'
               ? 'away'
               : ''
-      tag.classList.toggle('locked', i === selected)
-      tag.style.setProperty('--hp', (100 * m.hp) / m.maxHp + '%')
+      const css = 'tag ' + state + (selected === i ? ' locked' : '')
+      if (tag.className !== css || hp.data !== String(life)) {
+        tag.className = css
+        hp.data = String(life)
+        tag.title =
+          info.name +
+          (m ? ' · ' + activities[m.activity] : '') +
+          ' · 体力 ' +
+          life +
+          ' · 神水 +' +
+          profiles[id].water
+        tag.style.setProperty('--hp', (100 * life) / (m?.maxHp ?? profiles[id].hp) + '%')
+      }
     }
   }
 }

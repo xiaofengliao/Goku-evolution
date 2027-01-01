@@ -13,7 +13,7 @@ test('all models animate independently and the six active species stand on acces
   })
   try {
     const { species, creature } = await vite.ssrLoadModule('/src/island/creatures.ts')
-    const { encounters } = await vite.ssrLoadModule('/src/island/bestiary.ts')
+    const { roamLayout } = await vite.ssrLoadModule('/src/island/placements.ts')
     const heights = []
     assert.equal(species.length, 9)
     for (const [index, info] of species.entries()) {
@@ -29,10 +29,11 @@ test('all models animate independently and the six active species stand on acces
       assert.deepEqual(bbox(other.root), rest)
     }
     assert.equal(Math.max(...heights), Math.min(...heights) * 2)
-    assert.equal(encounters.length, 24)
-    assert.deepEqual(new Set(encounters.map(([id]: number[]) => id)), new Set([0, 2, 5, 6, 7, 8]))
     const nav = new Navigation()
-    for (const [, x, z] of encounters) {
+    const encounters = roamLayout(nav).wildlife
+    assert.equal(encounters.length, 120)
+    assert.deepEqual(new Set(encounters.map(({ id }: { id: number }) => id)), new Set([0, 2, 5, 6, 7, 8]))
+    for (const { x, z } of encounters) {
       assert.ok(nav.valid(x, z), [x, z].join(','))
       assert.equal(immersed(x, z), 0)
     }

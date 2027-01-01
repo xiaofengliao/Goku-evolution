@@ -4,8 +4,7 @@ import { encounterDisplay } from './encounter-display'
 import { distance, type Monster } from './encounters'
 import { species } from './creatures'
 import { bolt as shotSpec, techniques, type Aim, type Skill } from './techniques'
-import { wildlife } from './plan'
-import { scatter, parseSeed, randomSeed } from './placements'
+import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
 import { Expedition } from './exploration'
 import { journal } from './journal'
 import { veil } from './fog'
@@ -53,7 +52,6 @@ function start() {
   let chasing: Monster | undefined,
     repath = 0
   let aiming = false
-  const encounters = encounterDisplay(scene, select)
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
@@ -68,10 +66,13 @@ function start() {
   const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 95)
   const angle = pitchControl()
   const nav = new Navigation()
+  const samples = roamLayout(nav).wildlife
+  const encounters = encounterDisplay(scene, select, samples)
+  const farZoom = 0.84
   const pos = { ...spawn }
   const pace = new Pace()
   let route: Point[] = [],
-    zoom = 1,
+    zoom = farZoom,
     time = 0
   const keys = new Set<string>()
   // Capture directional taps that begin and end between two render frames.
@@ -91,7 +92,7 @@ function start() {
     stick.reset()
     pointers.clear()
   }
-  const book = inhabitants(scene, () => {
+  const book = inhabitants(scene, samples, () => {
     aimWarp(false)
     angle.close()
     releaseInputs()
@@ -155,11 +156,12 @@ function start() {
     byId('map') as HTMLCanvasElement,
     pos,
     nav,
+    samples,
     go,
     (destination) => {
       route = []
       Object.assign(pos, destination)
-      zoom = 0.87
+      zoom = farZoom
       camera.zoom = zoom
       camera.updateProjectionMatrix()
       hero.reset()
@@ -339,7 +341,7 @@ function start() {
           ? run
             ? '先选中怪物，再按 Y 查看详情'
             : '怪物图鉴 (B)'
-          : species[wildlife[i].id].name + ' · 详情 (Y)'
+          : species[samples[i].id].name + ' · 详情 (Y)'
     }
     const stopped = !!warning && !!route.length
     if (proceed.hidden === stopped) proceed.hidden = !stopped
@@ -358,15 +360,15 @@ function start() {
     const cooling = run.channeling || run.boltCooldown > 0
     if (bolt.disabled !== cooling) bolt.disabled = cooling
   }
-  function openMap(sense = false, slot?: number) {
+  function openMap(sense = false) {
     aimWarp(false)
     angle.close()
     releaseInputs()
-    map.open(route, sense, slot)
+    map.open(route, sense)
   }
-  byId('openMap').onclick = () => openMap()
+  byId('chart').onclick = () => openMap()
   function focus(value: number) {
-    zoom = clamp(value, 0.84, 2.24)
+    zoom = clamp(value, farZoom, 2.24)
   }
   function home() {
     aimWarp(false)
@@ -375,7 +377,7 @@ function start() {
     route = []
     warning = accepted = undefined
     Object.assign(pos, spawn)
-    zoom = 1
+    zoom = farZoom
     releaseInputs()
     hero.reset()
     pace.stop()
@@ -388,7 +390,7 @@ function start() {
   })
   function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
     home()
-    camera.zoom = 1
+    camera.zoom = farZoom
     run = mode === 'hunt' ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed))) : undefined
     map.setRun(run)
     log.setMode(mode, run)
@@ -677,7 +679,7 @@ function start() {
       }
     }
     updateActions()
-    encounters(camera, time, run, selection())
+    encounters(camera, time, book.visible, run, selection())
     effects(run, hero.root, time)
     menu.update()
     flutter(time)
@@ -686,7 +688,7 @@ function start() {
     log.update()
     rotateMill(time)
     breeze.value = time
-    map.draw(hero.root.rotation.y, route)
+    map.draw(hero.root.rotation.y, route, time)
     renderer.render(scene, camera)
     if (run?.outcome) log.open()
     requestAnimationFrame(frame)

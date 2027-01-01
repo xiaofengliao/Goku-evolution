@@ -50,7 +50,7 @@ function report(run: Expedition) {
 }
 
 export function journal(
-  openMap: (sense: boolean, slot?: number) => void,
+  openMap: (sense: boolean) => void,
   reset: (mode: 'hunt' | 'roam' | 'title', code?: number) => void,
   pause: () => void,
 ) {
@@ -70,17 +70,15 @@ export function journal(
   let chasing = false,
     lastCast: Expedition['lastCast']
   const slots = orbImages.map((src, i) => {
-    const btn = document.createElement('button')
     const icon = new Image()
     icon.src = src
     icon.alt = orbs[i].name
     el('prizes').append(icon.cloneNode())
-    btn.append(icon)
-    btn.disabled = true
-    btn.onclick = () => openMap(false, i)
-    el('slots').append(btn)
-    return btn
+    icon.hidden = true
+    el('slots').append(icon)
+    return icon
   })
+  const previous = slots.map(() => '')
   function update() {
     if (!run) return
     const seconds = Math.ceil(run.remaining)
@@ -122,20 +120,10 @@ export function journal(
             : b.seen
               ? 'found'
               : 'unknown'
-      const btn = slots[i]
-      if (btn.className === state) continue
-      const dropped = btn.className === 'carried'
-      btn.className = state
-      btn.disabled = state === 'unknown' || state === 'taken'
-      btn.title =
-        orbs[i].name +
-        (state === 'taken'
-          ? ' · 已收集'
-          : state === 'carried'
-            ? ' · 宝袋蟾持有'
-            : state === 'found'
-              ? ' · 查看位置'
-              : ' · 未发现')
+      if (previous[i] === state) continue
+      const dropped = previous[i] === 'carried'
+      previous[i] = state
+      slots[i].hidden = state !== 'taken'
       el('count').textContent = run.collected + ' / 7'
       if (state !== 'unknown') {
         news.textContent =
@@ -145,7 +133,7 @@ export function journal(
               ? orbs[i].name + '在宝袋蟾手中 · 击败可夺回'
               : dropped
                 ? orbs[i].name + '已掉落 · 靠近收集'
-                : '发现' + orbs[i].name + ' · 点亮起的龙珠寻路'
+                : '发现新信号 · 点击小地图查看'
         if (gain) news.textContent += ' · 神水 +' + gain
         until = run.elapsed + 3.5
         news.classList.add('show')
@@ -173,7 +161,8 @@ export function journal(
     chasing = false
     lastCast = undefined
     news.classList.remove('show')
-    for (const btn of slots) btn.className = ''
+    previous.fill('')
+    for (const icon of slots) icon.hidden = true
     update()
   }
   function open() {

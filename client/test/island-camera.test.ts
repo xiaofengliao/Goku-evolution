@@ -7,7 +7,7 @@ test('loaded terrain covers the camera edges from the coast to the uplands', () 
   for (const height of [13.5, 17])
     for (const zoom of [0.84, 1, 2.24])
       for (const targetY of [0.9, 4.6, 8.2])
-        for (const degrees of [25, 34, 46, 70]) {
+        for (const degrees of [25, 30, 34, 46, 70]) {
           const camera = new OrthographicCamera(-12, 12, height * 0.58, -height * 0.42, 0.1, 95)
           const pitch = MathUtils.degToRad(degrees)
           camera.position.set(0, targetY + 36 * Math.sin(pitch), 36 * Math.cos(pitch))
