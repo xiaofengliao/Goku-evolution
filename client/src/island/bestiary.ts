@@ -3,7 +3,7 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
-import { profiles, idleYaw } from './encounters'
+import { activities, profiles, idleYaw, type Monster } from './encounters'
 import { wildlife } from './plan'
 
 // Keep legacy models in the gallery. Only these six species inhabit the island.
@@ -59,19 +59,42 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
     yaw = -0.39
     tilt = 0.235
   }
-  function show(id: number) {
+  let inspecting = false
+  function show(id: number, m?: Monster, detail = false) {
+    inspecting = detail
+    byId('bookLeft').hidden = byId('bookRight').hidden = detail
     onOpen()
     select(id)
+    if (detail) {
+      byId('beastIndex').textContent = '怪物详情 · ' + species[id].role
+      if (m)
+        byId('beastText').textContent =
+          activities[m.activity] +
+          ' · 体力 ' +
+          Math.ceil(m.hp) +
+          ' / ' +
+          m.maxHp +
+          ' · 击败获得 ' +
+          m.profile.water +
+          ' 瓶神水。' +
+          species[id].text +
+          ' 警戒 ' +
+          m.profile.alert +
+          ' 屏。'
+    }
     dialog.showModal()
     renderer ??= new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
     renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   }
-  byId('openBook').onclick = () => show(slot)
   byId('bookExit').onclick = () => dialog.close()
   byId('bookLeft').onclick = () => select(slot - 1)
   byId('bookRight').onclick = () => select(slot + 1)
   dialog.onkeydown = (e) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (e.code === 'KeyY' && inspecting && !e.repeat) {
+      e.stopPropagation()
+      dialog.close()
+    }
+    if (!inspecting && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       select(slot + (e.key === 'ArrowLeft' ? -1 : 1))
     }
@@ -93,17 +116,20 @@ export function inhabitants(scene: T.Scene, onOpen: () => void) {
   return {
     dialog,
     open: () => show(slot),
+    details: (i: number, m?: Monster) => show(cast[i].id, m, true),
     pick(ray: T.Raycaster, groundDistance: number) {
-      for (const actor of cast) {
+      let index: number | undefined
+      for (const [i, actor] of cast.entries()) {
         if (!actor.root.visible) continue
         const hit = ray.intersectObject(actor.root, true)[0]
         if (hit && hit.distance < groundDistance) {
-          show(actor.id)
-          return true
+          index = i
+          groundDistance = hit.distance
         }
       }
-      return false
+      return index
     },
+    visible: (i: number) => cast[i]?.root.visible,
     animate(t: number, p: Point, run?: Expedition) {
       let changed = false
       for (const [i, actor] of cast.entries()) {

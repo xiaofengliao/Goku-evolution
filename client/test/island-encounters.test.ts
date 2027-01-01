@@ -22,7 +22,7 @@ test('each creature is visible before the alert boundary, sensing cannot wake it
     const m = run.monsters[i]
     const edge = (r: number) => ({ x: m.home.x + screen.x * r, z: m.home.z })
     run.advance(edge(1.5), 0.1)
-    run.sense()
+    run.sense(m.home)
     assert.equal(m.seen?.activity, 'sleep')
     assert.equal(m.seen?.live, false)
     run.advance(edge(m.profile.alert + 0.01), 1)
@@ -255,4 +255,61 @@ test('each contested star can be won or lost by changing the direction of approa
     }
     assert.deepEqual(outcomes, new Set(['collected', 'carried']), orbs[star].name)
   }
+})
+
+test('locking a visible sleeper does not wake it, and losing radar clears the lock', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0]
+  assert.equal(run.select(m), false)
+  run.advance({ x: m.x + 21, z: m.z }, 0)
+  assert.ok(run.select(m))
+  assert.equal(m.activity, 'sleep')
+  assert.ok(run.shoot())
+  assert.ok(!run.engage())
+  assert.equal(m.activity, 'sleep')
+  assert.equal(run.lastShot, undefined)
+  run.advance(spawn, 0)
+  assert.equal(run.selected, undefined)
+  run.advance({ x: m.x + 21, z: m.z }, 0)
+  assert.equal(run.selected, undefined)
+})
+
+test('melee obeys an explicit lock even if another monster is closer', () => {
+  const run = new Expedition(nav, displayLayout)
+  const [a, b] = run.monsters
+  Object.assign(a, { x: spawn.x + 0.5, z: spawn.z })
+  Object.assign(b, { x: spawn.x + 1, z: spawn.z })
+  run.advance(spawn, 0)
+  assert.equal(run.nearby(), a)
+  assert.ok(run.select(b))
+  assert.ok(run.engage())
+  run.advance(spawn, 1)
+  assert.equal(a.hp, a.maxHp)
+  assert.equal(b.hp, b.maxHp - damagePerSecond)
+  run.advance({ ...spawn, x: spawn.x + 0.15 }, 0.1)
+  assert.equal(run.fighting, undefined)
+})
+
+test('ki shot requires a live target, wakes it, has a separate cooldown and pays only once', () => {
+  const run = new Expedition(nav, displayLayout)
+  const a = run.monsters.find((m) => m.id === 5)!,
+    b = run.monsters[0]
+  Object.assign(a, { x: spawn.x + 11, z: spawn.z })
+  Object.assign(b, { x: spawn.x + 2, z: spawn.z })
+  run.advance(spawn, 0)
+  assert.ok(run.shoot())
+  assert.ok(run.select(a))
+  assert.equal(a.activity, 'sleep')
+  assert.equal(run.shoot(), undefined)
+  assert.equal(a.activity, 'defeated')
+  assert.equal(run.selected, undefined)
+  assert.equal(run.earned, a.profile.water)
+  assert.equal(run.ki, 100)
+  assert.ok(run.select(b))
+  assert.ok(run.shoot())
+  assert.equal(b.hp, b.maxHp)
+  run.advance(spawn, 3, 0)
+  assert.equal(run.shoot(), undefined)
+  assert.equal(b.hp, b.maxHp - 15)
+  assert.equal(run.earned, a.profile.water)
 })

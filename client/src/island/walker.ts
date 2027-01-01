@@ -42,6 +42,7 @@ export class Walker {
     remaining = Infinity,
     target?: Point,
     charging?: number,
+    shot?: number,
   ) {
     if (target) {
       const face = atan2(p.x - target.x, p.z - target.z)
@@ -84,11 +85,22 @@ export class Walker {
         this.head.rotation.y = -this.torso.rotation.y
         arm.rotation.set(0.14 + 1.41 * thrust, side * 0.37, -side * 0.11)
         elbow.rotation.x = 1.84 - 1.65 * thrust
+      } else if (shot !== undefined) {
+        // A quick one-handed release. Let the arm settle as the orb hits.
+        const extend = 1 - T.MathUtils.smoothstep(shot, 0.38, 1)
+        this.torso.rotation.y = 0.32 * extend
+        this.head.rotation.y = -this.torso.rotation.y
+        arm.rotation.set(0.5 + (i ? 1.03 : 0.03) * extend, side * 0.16, side * 0.21)
+        elbow.rotation.x = i ? 1.2 - 1.04 * extend : 1.48
       } else if (target) {
-        const thrust = 0.5 + 0.5 * cos(4 * Math.PI * time + 1.2)
-        arm.rotation.set(0.88 + 0.53 * thrust, side * 0.23, side * 0.17)
-        elbow.rotation.x = 1.12 - 0.87 * thrust
-        this.torso.rotation.x = -0.18 + 0.09 * thrust
+        // Alternate shoulders while the other arm stays in guard.
+        const beat = sin(3 * Math.PI * time)
+        const thrust = max(0, side * beat) ** 2
+        this.torso.rotation.y = 0.29 * beat
+        this.torso.rotation.x = -0.12 - 0.1 * beat ** 2
+        this.head.rotation.y = -this.torso.rotation.y
+        arm.rotation.set(0.79 + 0.74 * thrust, side * 0.14, side * 0.18)
+        elbow.rotation.x = 1.63 - 1.46 * thrust
       }
       belt.rotation.set(
         0.08 * sin(time * 1.9 + i) + f * max(0.17, thigh.rotation.x),

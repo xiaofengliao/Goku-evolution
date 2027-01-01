@@ -28,17 +28,30 @@ test('an eight-digit hunt code reproduces positions but not progress', () => {
   assert.deepEqual(a, scatter(nav, 0))
 })
 
-// Enumerate X/Y bounds of subsets to check the maximum possible scan,
-// including centres that aren't at a star or on a navigation grid point.
+// A minimum enclosing circle has a diameter pair or three boundary points.
+// Count stars around all such centres, independently of the placement logic.
 function maxScan(points: Point[], radius: number) {
-  let best = 0
-  for (let mask = 1; mask < 1 << points.length; mask++) {
-    const group = points.filter((_, i) => mask & (1 << i))
-    if (group.length <= best) continue
-    const span = (axis: 'x' | 'z') =>
-      Math.max(...group.map((p) => p[axis])) - Math.min(...group.map((p) => p[axis]))
-    if (span('x') <= 2 * radius * screen.x && span('z') <= 2 * radius * screen.z) best = group.length
+  let best = points.length ? 1 : 0
+  const count = (p: Point) => {
+    const n = points.filter((q) => distance(p, q) <= radius * screen.x + 1e-7).length
+    best = Math.max(best, n)
   }
+  for (const [i, a] of points.entries())
+    for (const [j, b] of points.entries()) {
+      if (j <= i) continue
+      count({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })
+      for (const c of points.slice(j + 1)) {
+        const u = b.x - a.x,
+          v = b.z - a.z,
+          s = c.x - a.x,
+          t = c.z - a.z
+        const det = 2 * (u * t - v * s)
+        if (!det) continue
+        const m = u * u + v * v,
+          n = s * s + t * t
+        count({ x: a.x + (m * t - n * v) / det, z: a.z + (n * u - m * s) / det })
+      }
+    }
   return best
 }
 

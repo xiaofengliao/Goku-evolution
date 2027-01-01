@@ -33,20 +33,36 @@
           <b>气 <span id="ki">100</span></b
           ><i></i>
         </div>
-        <button data-skill="warp" aria-haspopup="dialog" title="瞬间移动 (1)">
+        <button id="melee" data-basic="melee" title="连拳 (A) · 追到 4 格内持续攻击，再按停止">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M9 28 7 21 3 14V9a3 3 0 0 1 6 0V6a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v9l-4 5v4zM9 9v5m6-6v5m6-3v4M7 17l9-3q4 0 3 4l-6 3m-4 3h14"
+            />
+          </svg>
+          <span>连拳</span><kbd>A</kbd>
+        </button>
+        <button id="bolt" data-basic="bolt" title="气弹 (Q) · 12 格内造成 15 点伤害，冷却 3 秒">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="19" cy="13" r="9" />
+            <circle cx="19" cy="13" r="4" fill="currentColor" />
+            <path d="M10 10 3 20m9-1L3 29m19-7-11 7" />
+          </svg>
+          <span>气弹</span><kbd>Q</kbd>
+        </button>
+        <button data-skill="warp" aria-haspopup="dialog" title="瞬间移动 (W) · 键盘选场景落点，点击按钮预览">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M4 9h12M1 15h10M5 21h7M16 4l-6 23M21 4l-6 23M23 9l6 6-9 7" />
           </svg>
-          <span>瞬移</span><kbd>1</kbd>
+          <span>瞬移</span><kbd>W</kbd>
         </button>
-        <button data-skill="beam" aria-haspopup="dialog" title="龟派气功 (2)">
+        <button data-skill="beam" title="龟派气功 (E) · 向选中的怪物释放，消耗 70 气">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="22" cy="10" r="6" />
             <path d="M16 7 2 23M24 16 9 30M17 15 5 27M29 3l1-1M22 2V1M30 11h1" />
           </svg>
-          <span>气功</span><kbd>2</kbd>
+          <span>气功</span><kbd>E</kbd>
         </button>
-        <button data-skill="flare" aria-haspopup="dialog" title="太阳拳 (3)">
+        <button data-skill="flare" title="太阳拳 (R) · 致盲附近清醒怪物，消耗 30 气">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path
               d="m16 2 2.6 9 7.7-5.3-5.3 7.7 9 2.6-9 2.6 5.3 7.7-7.7-5.3-2.6 9-2.6-9-7.7 5.3 5.3-7.7L2 16l9-2.6-5.3-7.7 7.7 5.3Z"
@@ -54,20 +70,21 @@
               stroke-width="1"
             />
           </svg>
-          <span>太阳拳</span><kbd>3</kbd>
+          <span>太阳拳</span><kbd>R</kbd>
         </button>
-        <button id="sense" title="预览神识范围 (Q)">
+        <button id="sense" title="神识 (F) · 在全岛地图选点">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
             <circle cx="20" cy="20" r="5" fill="currentColor" />
           </svg>
-          <span>神识<small id="water">神水 10/10</small></span>
+          <span>神识<small id="water">神水 10/10</small></span
+          ><kbd>F</kbd>
         </button>
       </div>
       <div id="signs" aria-hidden="true"></div>
       <div id="passage" hidden></div>
-      <button id="interact" hidden><strong></strong><small></small></button>
+      <button id="proceed" hidden><span>继续前进</span> <kbd>空格</kbd></button>
       <div id="news" role="status"></div>
       <div class="nameplate">
         <img src="/goku.png" alt="悟空" />
@@ -81,9 +98,10 @@
           <ellipse cx="20" cy="12" rx="2" ry="2.9" transform="rotate(30 20 12)" />
           <path d="M6 16 Q12 5 18 17 Q20 23 13 20 Q3 22 6 16" />
         </svg>
-        怪物图鉴
+        <span id="bookLabel">怪物图鉴</span>
       </button>
-      <button id="chart" aria-label="点击小地图前往目的地" title="点击小地图前往目的地">
+      <div id="locked" hidden></div>
+      <button id="chart" aria-label="点选怪物或点击空地寻路" title="点选怪物或点击空地寻路">
         <canvas id="map" width="320" height="320"></canvas>
       </button>
       <button id="openMap" title="打开全岛地图 (M)">
@@ -130,7 +148,7 @@
           <svg viewBox="0 0 24 24"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15" /></svg>
         </button>
       </nav>
-      <div id="hint">点击地面或小地图寻路　·　WASD 快跑　·　滚轮缩放</div>
+      <div id="hint">右键移动　·　左键选怪　·　Y 详情　·　滚轮缩放</div>
     </main>
     <dialog id="technique" aria-labelledby="techName">
       <div class="techLayout">
@@ -203,8 +221,8 @@
         <div id="prizes" aria-hidden="true"></div>
         <p>
           在 <b>20 分钟</b>内集齐七颗龙珠，靠近即可收集。<br />
-          踏入虚线会惊醒怪物，点击招式可暂停选点。<br />
-          击败怪物可得神水，每 <b>10 瓶</b>可用一次神识。
+          <span id="controlsHelp">右键移动，左键选怪，按 Y 查看详情。</span><br />
+          <span id="skillHelp">A 连拳，Q 气弹，F 选点释放神识。</span>
         </p>
         <form id="huntStart" autocomplete="off">
           <label for="seedInput"

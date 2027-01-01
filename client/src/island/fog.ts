@@ -29,7 +29,7 @@ export function mist() {
     if (owner !== run || version !== run.revision) {
       owner = run
       version = run.revision
-      for (let i = 0; i < run.fog.length; i++) pixels.data[i * 4 + 3] = run.fog[i] ? 0 : 255
+      for (let i = 0; i < run.fog.length; i++) pixels.data[i * 4 + 3] = 255 - run.clarity[i]
       ctx.putImageData(pixels, 0, 0)
     }
     return sheet
@@ -59,7 +59,7 @@ export function veil(scene: T.Scene) {
     fragmentShader: `varying vec2 tile;
     uniform sampler2D survey;
     void main(){
-      float known=texture2D(survey,tile).r*255.;
+      float known=texture2D(survey,tile).r;
       if(known>.999) discard;
       gl_FragColor=vec4(.019,.067,.082,1.-smoothstep(.0,1.,known));
       #include <colorspace_fragment>
@@ -76,7 +76,7 @@ export function veil(scene: T.Scene) {
     if (run && (run !== owner || version !== run.revision)) {
       owner = run
       version = run.revision
-      mask.image.data.set(run.fog)
+      mask.image.data.set(run.clarity)
       mask.needsUpdate = true
     }
   }

@@ -4,6 +4,8 @@ import type { Navigation } from './navigation.ts'
 import { distance, reach, Monster } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
+  bolt,
+  ridgeBetween,
   beamDamage,
   beamDuration,
   blindDuration,
@@ -17,7 +19,7 @@ import {
   type Skill,
 } from './techniques.ts'
 import { travelHeight } from './pace.ts'
-import { inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
+import { radiusOf, inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
 
 export { screen, inRange, radarRange, senseRange }
 export const cost = 10
@@ -37,11 +39,6 @@ const index = (x: number, z: number) => {
 }
 // The map fog is persistent. Each cell represents one tile, sampled at the centre.
 // Object sightings use exact world coordinates, independent of the grid.
-function footprint(p: Point, r: number) {
-  const w = screen.x * r * 2,
-    h = screen.z * r * 2
-  return { left: Math.round(p.x - grid.west - w / 2), top: Math.round(p.z - grid.north - h / 2), w, h }
-}
 function classify() {
   const types = new Uint8Array(cells)
   let total = 0
@@ -58,7 +55,8 @@ function classify() {
   return { types, total }
 }
 let classification: ReturnType<typeof classify> | undefined
-export type Area = ReturnType<typeof footprint> & {
+export type Area = {
+  total: number
   land: number
   known: number
   water: number
@@ -73,10 +71,11 @@ export type Orb = Point & {
   taken?: number
   source?: 'radar' | 'sense'
 }
-export type Pulse = { time: number; land: number; found: number }
+export type Pulse = Point & { time: number; land: number; found: number }
 export type Outcome = 'complete' | 'timeout'
 
 export class Expedition {
+  readonly clarity = new Uint8Array(cells)
   readonly fog = new Uint8Array(cells)
   private readonly terrain = (classification ??= classify())
   readonly position: Point = { ...spawn }
@@ -84,6 +83,8 @@ export class Expedition {
   readonly balls: Orb[]
   readonly monsters: Monster[]
   private readonly nav: Navigation
+  private locked?: Monster
+  lastShot?: { at: number; from: Point; to: Point; id: number }
   fighting?: Monster
   defeated = 0
   earned = 0
@@ -91,7 +92,7 @@ export class Expedition {
   private visited = new Uint8Array(cells)
   private previousCell = -1
   private returning = false
-  private lastRadar?: ReturnType<typeof footprint>
+  private lastRadar?: Point
   revealed = 0
   revision = 0
   distance = 0
@@ -111,7 +112,7 @@ export class Expedition {
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i))
     this.nav = nav
     this.visit(spawn)
-    this.scan(false)
+    this.scan()
   }
   get remaining() {
     return Math.max(0, duration - this.elapsed)
@@ -126,29 +127,44 @@ export class Expedition {
   known = (x: number, z: number) => this.fog[index(x, z)] === 1
 
   // Count land already seen, never objects. Outside the rectangular world is sea.
-  private survey(bounds: ReturnType<typeof footprint>, apply: boolean): Area {
-    const { left, top, w, h } = bounds
+  private survey(center: Point, range: number, apply: boolean): Area {
+    if (
+      !Number.isFinite(center.x + center.z) ||
+      Math.abs(center.x - midX) > limits.x + radiusOf(range) ||
+      Math.abs(center.z - midZ) > limits.z + radiusOf(range)
+    ) {
+      return { total: 0, known: 0, land: 0, ridge: 0, water: 0 }
+    }
+    const radius = radiusOf(range)
+    const cx = center.x - grid.west - 0.5,
+      cz = center.z - grid.north - 0.5
     let land = 0,
       known = 0,
       water = 0,
       ridge = 0,
       changed = false
-    for (let j = top; j < top + h; j++) {
-      for (let i = left; i < left + w; i++) {
+    // Rasterise horizontal chords at tile centres. The outer three tiles
+    // soften the fog but never extend the actual discovery radius.
+    for (let j = Math.ceil(cz - radius); j <= cz + radius; j++) {
+      const z2 = (j - cz) ** 2
+      const half = Math.sqrt(Math.max(0, radius * radius - z2))
+      for (let i = Math.ceil(cx - half); i <= cx + half; i++) {
         if (j < 0 || j >= grid.height || i < 0 || i >= grid.width) {
           water++
           continue
         }
         const k = j * grid.width + i
         if (this.fog[k]) known++
-        else {
-          if (this.terrain.types[k] === 1) land++
-          else if (this.terrain.types[k] === 2) ridge++
-          else water++
-          if (apply) {
-            this.fog[k] = 1
-            changed = true
-          }
+        else if (this.terrain.types[k] === 1) land++
+        else if (this.terrain.types[k] === 2) ridge++
+        else water++
+        if (!apply || this.clarity[k] === 255) continue
+        const edge = Math.min(1, (radius * radius - z2 - (i - cx) ** 2) / (6 * radius - 9))
+        const value = Math.round(32 + 223 * edge * edge * (3 - 2 * edge))
+        if (value > this.clarity[k]) {
+          this.clarity[k] = value
+          this.fog[k] = 1
+          changed = true
         }
       }
     }
@@ -156,10 +172,10 @@ export class Expedition {
       this.revealed += land
       this.revision++
     }
-    return { ...bounds, land, known, water, ridge }
+    return { total: land + known + water + ridge, land, known, water, ridge }
   }
-  preview() {
-    return this.survey(footprint(this.position, senseRange), false)
+  preview(center: Point = this.position) {
+    return this.survey(center, senseRange, false)
   }
   get channeling() {
     return this.lastCast?.skill === 'beam' && this.elapsed - this.lastCast.at < beamDuration
@@ -192,7 +208,7 @@ export class Expedition {
         m.moving = false
       }
     }
-    this.scan(false)
+    this.scan()
     return true
   }
   nearby() {
@@ -208,10 +224,46 @@ export class Expedition {
     }
     return best
   }
-  engage() {
-    if (this.outcome || this.fighting) return false
-    this.fighting = this.nearby()
-    return !!this.fighting
+  get selected() {
+    return this.locked?.seen?.live && this.locked.hp > 0 ? this.locked : undefined
+  }
+  select(m?: Monster) {
+    if (m && (!m.seen?.live || !this.monsters.includes(m) || !m.hp)) return false
+    this.locked = m
+    return true
+  }
+  engage(m = this.selected ?? this.nearby()) {
+    if (
+      !m ||
+      this.outcome ||
+      this.fighting ||
+      this.channeling ||
+      !m.seen?.live ||
+      distance(this.position, m) > reach ||
+      !this.monsters.includes(m) ||
+      !this.nav.clear(this.position, m)
+    )
+      return false
+    m.wake(this.nav, this.balls)
+    this.fighting = m
+    return true
+  }
+  get boltCooldown() {
+    return this.lastShot ? Math.max(0, this.lastShot.at + bolt.cooldown - this.elapsed) : 0
+  }
+  shoot() {
+    const m = this.selected
+    if (this.outcome || this.channeling) return '当前无法发射气弹'
+    if (!m) return '请先选中怪物'
+    if (this.boltCooldown > 0) return '气弹冷却中'
+    if (distance(this.position, m) > bolt.range) return '气弹射程 ' + bolt.range + ' 格 · 请靠近'
+    if (ridgeBetween(this.position, m)) return '山脊挡住了气弹'
+    this.fighting = undefined
+    this.lastShot = { at: this.elapsed, from: { ...this.position }, to: { x: m.x, z: m.z }, id: m.id }
+    m.wake(this.nav, this.balls)
+    m.damage(this.position, bolt.damage)
+    if (!m.hp) this.reward(m)
+    this.scan()
   }
   blocker(from: Point, to: Point) {
     return this.monsters.find(
@@ -225,18 +277,24 @@ export class Expedition {
           this.nav.clear(from, m)),
     )
   }
-  sense() {
-    if (this.outcome || this.water < cost) return
+  sense(center: Point = this.position) {
+    if (
+      this.outcome ||
+      this.water < cost ||
+      !Number.isFinite(center.x + center.z) ||
+      index(center.x, center.z) < 0
+    )
+      return
     this.water -= cost
-    const area = this.survey(footprint(this.position, senseRange), true)
-    const found = this.scan(true)
-    const pulse = { time: this.elapsed, land: area.land, found }
+    const area = this.survey(center, senseRange, true)
+    const found = this.scan(center)
+    const pulse = { x: center.x, z: center.z, time: this.elapsed, land: area.land, found }
     this.pulses.push(pulse)
     return pulse
   }
-  private observe(item: Monster | Orb, pulse: boolean) {
+  private observe(item: Monster | Orb, pulse?: Point) {
     const live = inRange(this.position, item)
-    if (live || (pulse && inRange(this.position, item, senseRange))) {
+    if (live || (pulse && inRange(pulse, item, senseRange))) {
       if (item instanceof Monster) {
         item.seen ??= {
           x: item.x,
@@ -264,16 +322,14 @@ export class Expedition {
       item.seen.live = false
     }
   }
-  private scan(pulse: boolean) {
-    if (!pulse) {
-      const box = footprint(this.position, radarRange)
-      if (this.lastRadar?.left !== box.left || this.lastRadar.top !== box.top) {
-        this.survey(box, true)
-        this.lastRadar = box
-      }
+  private scan(pulse?: Point) {
+    if (!pulse && (this.lastRadar?.x !== this.position.x || this.lastRadar.z !== this.position.z)) {
+      this.survey(this.position, radarRange, true)
+      this.lastRadar = { ...this.position }
     }
     let found = 0
     for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
+    if (!this.selected) this.locked = undefined
     for (const ball of this.balls) {
       if (ball.state === 'collected') continue
       this.observe(ball, pulse)
@@ -341,7 +397,7 @@ export class Expedition {
       }
       this.advanceMonsters(seconds - before, movementSeconds * (1 - fraction))
     } else this.advanceMonsters(seconds, movementSeconds)
-    this.scan(false)
+    this.scan()
   }
   private reward(m: Monster) {
     this.defeated++

@@ -1,6 +1,7 @@
 import { activities, distance, type Monster } from './encounters'
 import { pickupRadius, type Expedition } from './exploration'
-import { orbs, screen, type Point } from './plan'
+import { orbs, type Point } from './plan'
+import { localScale } from './radar'
 import { species } from './creatures'
 import {
   beamDamage,
@@ -40,7 +41,7 @@ export function techniqueMenu(
   const result = el('aimResult')
   const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-skill]'))
   const buttons = Array.from(el('deck').querySelectorAll<HTMLButtonElement>('[data-skill]'))
-  const scale = canvas.width / (2 * screen.x)
+  const scale = localScale(canvas)
   let aim: Aim = { skill: 'warp' },
     lastKi = -1
   function update() {
@@ -164,7 +165,8 @@ export function techniqueMenu(
       const options = contacts(run, skill).sort(
         (a, b) => priority(a) - priority(b) || byDistance(run.position)(a, b),
       )
-      const target = options.find((target) => !run.previewSkill({ skill, target }).error) ?? options[0]
+      const target =
+        run.selected ?? options.find((target) => !run.previewSkill({ skill, target }).error) ?? options[0]
       aim = { skill, target }
     } else aim = { skill }
     render()
@@ -176,15 +178,15 @@ export function techniqueMenu(
     dialog.close()
     update()
   }
-  for (const b of [...buttons, ...tabs]) b.onclick = () => open(b.dataset.skill as Skill)
+  for (const b of tabs) b.onclick = () => open(b.dataset.skill as Skill)
   confirm.onclick = fire
   el('dismissTech').onclick = () => dialog.close()
   canvas.onclick = (e) => {
     const run = getRun()!
     const r = canvas.getBoundingClientRect()
     const p = {
-      x: run.position.x + ((e.clientX - r.left) / r.width - 0.5) * 2 * screen.x,
-      z: run.position.z + ((e.clientY - r.top) / r.height - 0.5) * 2 * screen.z,
+      x: run.position.x + (((e.clientX - r.left) / r.width - 0.5) * canvas.width) / scale,
+      z: run.position.z + (((e.clientY - r.top) / r.height - 0.5) * canvas.height) / scale,
     }
     if (aim.skill === 'warp') {
       const ball = run.balls.find(

@@ -653,57 +653,91 @@ button {
 #signs .away::after {
   display: none;
 }
-#interact {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--pad) + 38px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  font-size: clamp(14px, 1.7vw, 17px);
-  padding: 8px 22px;
-  border-radius: 18px;
-  background: linear-gradient(#ffe695, #ffb443);
-  color: #4d280c;
-  border: 2px solid #fff3bd;
-  box-shadow: 0 0 0 3px #42291fd4;
-  line-height: 1.35;
-  white-space: nowrap;
+#signs span {
+  cursor: pointer;
+  pointer-events: auto;
 }
-#interact small {
-  display: block;
-  font-weight: 650;
+#signs .locked,
+#openBook.locked {
+  box-shadow:
+    0 0 0 2px #ffdf78,
+    0 0 12px #ffca514d;
+  color: #ffe198;
+}
+#openBook:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+#locked,
+#proceed {
+  font-size: 14px;
+  padding: 7px 12px;
+  position: absolute;
+  border-radius: 12px;
+  white-space: nowrap;
+  font-weight: 700;
+  border: 1px solid #ffdc85a6;
   font-variant-numeric: tabular-nums;
 }
-#interact.active {
-  background: #124554;
-  color: #c2ffff;
-  border-color: #92fff7;
+#locked {
+  background: #152e36ed;
+  color: #ffe7ae;
+  top: calc(var(--pad) + 120px);
+  left: var(--pad);
 }
-#interact.warning {
-  background: #763422;
-  color: #fff1c7;
+#proceed {
+  left: 50%;
+  transform: translateX(-50%);
+  background: #74371cee;
+  bottom: calc(var(--pad) + 118px + env(safe-area-inset-bottom, 0px));
 }
-@media (hover: hover) and (pointer: fine) {
-  #interact strong::before {
-    content: 'F';
-    font-size: 0.84em;
-    border: 1px solid currentColor;
-    border-radius: 4px;
-    padding: 0 5px;
-    margin-right: 7px;
+#proceed kbd {
+  font: inherit;
+  font-size: 0.8em;
+  border: 1px solid;
+  border-radius: 5px;
+  padding: 1px 4px;
+  margin-left: 3px;
+}
+.hidden #locked,
+.hidden #proceed {
+  display: none;
+}
+#atlasMap.aiming,
+#island.aiming {
+  cursor: crosshair;
+}
+#island:not(.aiming) {
+  cursor: default;
+}
+#island.aiming + #overlay #signs span {
+  pointer-events: none;
+}
+@media (any-pointer: coarse) {
+  #proceed kbd {
+    display: none;
+  }
+}
+@media (max-height: 520px), (max-width: 780px) {
+  #locked {
+    top: calc(var(--pad) + 92px);
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+  #proceed {
+    bottom: calc(var(--pad) + 18px);
+    font-size: 12px;
+  }
+}
+@media (max-width: 690px) and (orientation: landscape) {
+  #overlay.hunt #openBook.locked {
+    display: flex;
+    left: calc(var(--pad) + 80px);
   }
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  #interact {
-    bottom: calc(186px + env(safe-area-inset-bottom, 0px));
-  }
-}
-@media (max-height: 520px) {
-  #interact {
-    bottom: calc(var(--pad) + env(safe-area-inset-bottom, 0px));
-    padding: 6px 16px;
-  }
-  #overlay:has(#interact:not([hidden])) #hint {
-    display: none;
+  #proceed {
+    bottom: calc(var(--pad) + 190px + env(safe-area-inset-bottom, 0px));
   }
 }
 #passage {

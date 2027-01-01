@@ -1,9 +1,10 @@
 import * as T from 'three'
-import { distance, activities, damagePerSecond, guardRadius, type Monster } from './encounters'
+import { distance, activities, guardRadius } from './encounters'
 import { species } from './creatures'
 import { screen, type Expedition } from './exploration'
 import { floor, type Point } from './map'
 import { wildlife } from './plan'
+import { bolt } from './techniques'
 
 // Project each arc on the real terrain once. Sleeping boundaries and the
 // guards' road seals are fixed in world space, independent of camera pitch.
@@ -37,15 +38,24 @@ function boundary(center: Point, rx: number, rz: number, seal: boolean) {
     }),
   )
 }
-export function encounterDisplay(scene: T.Scene, act: () => void) {
+export function encounterDisplay(scene: T.Scene, select: (i: number) => void) {
   const signs = document.getElementById('signs')!
   const passage = document.getElementById('passage')!
-  const button = document.getElementById('interact')!
-  const title = button.querySelector('strong')!,
-    detail = button.querySelector('small')!
-  button.onclick = act
-  const tags = wildlife.map(() => {
+  const marker = new T.Mesh(
+    new T.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({
+      color: 0xffe073,
+      transparent: true,
+      opacity: 0.96,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
+  marker.renderOrder = 6
+  scene.add(marker)
+  const tags = wildlife.map((_, i) => {
     const label = document.createElement('span')
+    label.onclick = () => select(i)
     signs.append(label)
     return label
   })
@@ -67,7 +77,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
   scene.add(beam)
   const a = new T.Vector3(),
     b = new T.Vector3()
-  return (camera: T.Camera, time: number, run?: Expedition, warning?: Monster) => {
+  return (camera: T.Camera, time: number, run?: Expedition, selected?: number) => {
     if (current !== run) {
       // The next hunt reuses the actors but not their terrain-projected boundaries.
       for (const ring of rings.values()) {
@@ -79,7 +89,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
       current = run
     }
     const fighting = run?.fighting
-    const target = run?.channeling ? undefined : (warning ?? fighting ?? run?.nearby())
+    const target = selected === undefined ? undefined : (run?.monsters[selected] ?? wildlife[selected])
     const hidden = signs.parentElement!.classList.contains('hidden')
     const guard = run?.monsters.find(
       (m) => m.post && m.seen?.live && m.activity !== 'sleep' && distance(m.post.gate, run.position) < 9,
@@ -92,40 +102,32 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
       if (passage.textContent !== msg) passage.textContent = msg
       passage.classList.toggle('open', !!guard.opening)
     }
-    button.hidden = !target || hidden
+    marker.visible = !!target && !hidden
     if (target) {
-      const name = species[target.id].name
-      const seconds = (Math.ceil((target.hp / damagePerSecond) * 10) / 10).toFixed(1)
-      const command = warning ? '继续前进' : fighting ? '停止交战' : target.carrying ? '夺回龙珠' : '交战'
-      const action = command + ' · ' + name
-      if (title.textContent !== action) title.textContent = action
-      const caption = warning
-        ? target.id === 0
-          ? '越线会惊醒它抢珠'
-          : '越线会惊醒它封路'
-        : fighting
-          ? seconds + ' 秒 · 移动可中断'
-          : seconds + ' 秒 · 神水 +' + target.profile.water
-      if (detail.textContent !== caption) detail.textContent = caption
-      button.classList.toggle('warning', !!warning)
-      button.classList.toggle('active', !!fighting)
+      marker.position.set(target.x, floor(target.x, target.z) + 0.09, target.z)
+      marker.scale.setScalar((0.78 + 0.22 * species[target.id].height) * (1 + 0.055 * Math.sin(5 * time)))
     }
-    beam.visible = !!fighting
-    if (fighting && run) {
-      const p = run.position
+    const shot = run?.lastShot
+    const age = run && shot ? (run.elapsed - shot.at) / bolt.duration : Infinity
+    const hit = age < 1 ? shot : undefined
+    beam.visible = !!(hit || fighting)
+    if (run && (hit || fighting)) {
+      const p = hit?.from ?? run.position
+      const end = hit?.to ?? fighting!
+      const id = hit?.id ?? fighting!.id
       a.set(p.x, floor(p.x, p.z) + 1.16, p.z)
-      b.set(
-        fighting.x,
-        floor(fighting.x, fighting.z) + species[fighting.id].height * 0.55 + (fighting.id === 7 ? 0.63 : 0),
-        fighting.z,
-      )
-      const t = (time * 2) % 1
-      spark.position.lerpVectors(a, b, 0.2 + 0.8 * t)
-      spark.scale.setScalar(0.72 + 0.4 * t)
+      b.set(end.x, floor(end.x, end.z) + species[id].height * 0.55 + (id === 7 ? 0.63 : 0), end.z)
+      const t = hit ? age : (time * 3 + 0.5) % 1
+      halo.material.color.setHex(hit ? 0x45dfff : 0xffa132)
+      impact.material.color.setHex(hit ? 0x9dffff : 0xffd478)
+      spark.visible = hit ? t < 0.72 : t > 0.65
+      spark.position.lerpVectors(a, b, hit ? Math.min(1, t * 1.5) : 0.2 + (0.8 * (t - 0.65)) / 0.35)
+      spark.scale.setScalar(hit ? 1.25 : 0.63)
       impact.position.copy(b)
       impact.quaternion.copy(camera.quaternion)
-      impact.scale.setScalar(0.33 + 1.3 * t)
-      impact.material.opacity = Math.max(0, 1 - 2.4 * t)
+      const burst = hit ? Math.max(0, (t - 0.62) / 0.38) : t
+      impact.scale.setScalar(0.33 + 1.3 * burst)
+      impact.material.opacity = hit ? (burst > 0 ? 1 - burst : 0) : Math.max(0, 1 - 2.4 * t)
     }
     for (const ring of rings.values()) ring.visible = false
     for (const [i, tag] of tags.entries()) {
@@ -178,6 +180,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
             : m.activity === 'away'
               ? 'away'
               : ''
+      tag.classList.toggle('locked', i === selected)
       tag.style.setProperty('--hp', (100 * m.hp) / m.maxHp + '%')
     }
   }

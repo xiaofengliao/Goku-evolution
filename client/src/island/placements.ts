@@ -24,22 +24,31 @@ export function randomSeed(previous?: number) {
 
 export const radarRange = 1
 export const senseRange = 2.5
+// Use the width of one reference screen in both world axes.
+export const radiusOf = (range: number) => screen.x * range
 export function inRange(a: Point, b: Point, range = radarRange) {
-  return Math.abs(a.x - b.x) <= screen.x * range && Math.abs(a.z - b.z) <= screen.z * range
+  return (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radiusOf(range) ** 2
 }
 
-// Any nonempty axis-aligned scan can slide until its left and top edges
-// touch two (possibly different) stars. Check those exact windows.
+// Slide a crowded disc until two stars touch its boundary. Its centre
+// is one of the two intersections of their equal-radius circles.
 function crowded(points: Point[], range: number, limit: number) {
-  const w = 2 * screen.x * range,
-    h = 2 * screen.z * range
-  for (const { x } of points)
-    for (const { z } of points) {
-      let n = 0
-      for (const p of points)
-        if (p.x >= x && p.x <= x + w && p.z >= z && p.z <= z + h && ++n > limit) return true
-    }
-  return false
+  const r2 = radiusOf(range) ** 2
+  return points.some((a, i) =>
+    points.slice(i + 1).some((b) => {
+      const dx = b.x - a.x,
+        dz = b.z - a.z,
+        d2 = dx * dx + dz * dz
+      if (d2 > 4 * r2) return false
+      const offset = Math.sqrt(r2 / d2 - 0.25)
+      for (const side of [-offset, offset]) {
+        const x = (a.x + b.x) / 2 - dz * side,
+          z = (a.z + b.z) / 2 + dx * side
+        if (points.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 <= r2 + 1e-7).length > limit) return true
+      }
+      return false
+    }),
+  )
 }
 
 function open(nav: Navigation, { x, z }: Point) {
@@ -88,8 +97,13 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     const group = pick([2, 2, 2, 3, 3, 3, 3, 4])
     for (let i = 0; i < orbs.length; i++) {
       const sample =
-        i > 0 && i < group ? () => box(balls[0], screen.x * senseRange, screen.z * senseRange) : anywhere
-      const ball = find(sample, (p) => balls.every((b) => distance(p, b) >= 34))
+        i > 0 && i < group ? () => box(balls[0], radiusOf(senseRange), radiusOf(senseRange)) : anywhere
+      const ball = find(
+        sample,
+        (p) =>
+          (i === 0 || i >= group || inRange(p, balls[0], senseRange)) &&
+          balls.every((b) => distance(p, b) >= 34),
+      )
       if (!ball) return
       balls.push(ball)
     }
@@ -154,6 +168,7 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
           ? () => box(spawn, screen.x * 2.3, screen.z * 2.3)
           : anywhere
       const home = find(sample, (p) => {
+        if (supply && !inRange(spawn, p, senseRange)) return false
         if (!clear(p, ball ? 14 : 21) || (quiet && distance(p, quiet) <= nearStar)) return false
         if (!ball && balls.some((b) => distance(p, b) <= nearStar)) return false
         if (ball && !nav.clear(p, ball)) return false

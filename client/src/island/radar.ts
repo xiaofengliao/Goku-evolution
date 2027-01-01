@@ -1,3 +1,4 @@
+import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
 import { activities, damagePerSecond, guardRadius } from './encounters'
 import { mist } from './fog'
@@ -24,6 +25,12 @@ import {
 import { routeDistance } from './pace'
 import type { Navigation } from './navigation'
 import { landmarkScale } from './scale'
+
+// Leave a little room beyond the radar so the north and south edges
+// stay visible in the rectangular skill picker. Clicks use the same scale.
+export function localScale(canvas: HTMLCanvasElement) {
+  return Math.min(canvas.width, canvas.height) / (2.16 * radiusOf(radarRange))
+}
 
 // One north-up chart for both the moving compass and the full island.
 const scale = 5,
@@ -197,6 +204,7 @@ export function radar(
   nav: Navigation,
   go: (p: Point) => void,
   jump: (p: Point) => void,
+  lock: (i: number) => void,
 ) {
   const base = chart()
   const ctx = canvas.getContext('2d')!
@@ -218,6 +226,8 @@ export function radar(
   let run: Expedition | undefined
   let forecasting = false,
     quick = false
+  let center: Point | undefined
+  let sweep = 0
   let showSamples = false
   let current: Point[] = []
   function drawSamples() {
@@ -248,9 +258,8 @@ export function radar(
       ctx.fillStyle = '#123446'
       ctx.fillRect(0, 0, w, h)
       ctx.drawImage(base, left, top, width, height, left, top, width, height)
-      ctx.imageSmoothingEnabled = false
-      ctx.drawImage(fog(run), left, top, width, height)
       ctx.imageSmoothingEnabled = true
+      ctx.drawImage(fog(run), left, top, width, height)
       if (ctx === c) {
         ctx.fillStyle = '#d6fff824'
         for (let x = (w / 2) % 120; x < w; x += 120)
@@ -262,18 +271,31 @@ export function radar(
     } else ctx.drawImage(base, 0, 0)
     itinerary(ctx, pos, path)
   }
-  function rectangle(ctx: CanvasRenderingContext2D, r: number) {
-    const x = px(pos.x - screen.x * r),
-      y = py(pos.z - screen.z * r)
-    const width = screen.x * r * scale * 2,
-      height = screen.z * r * scale * 2
+  function field(ctx: CanvasRenderingContext2D, p: Point, r: number, gold = false, flash = false) {
+    const x = px(p.x),
+      y = py(p.z)
+    const rgb = gold ? '255,209,87' : '109,255,221'
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 1.065)
+    const tint = (opacity: number) => 'rgba(' + rgb + ',' + opacity + ')'
+    glow.addColorStop(0, tint(flash ? 0.01 : 0.06))
+    glow.addColorStop(0.76, tint(gold ? 0.15 : 0.07))
+    glow.addColorStop(0.92, tint(flash ? 0.55 : 0.24))
+    glow.addColorStop(1 / 1.065, tint(flash ? 0.96 : 0.64))
+    glow.addColorStop(1, tint(0))
     ctx.save()
-    ctx.lineWidth = r === 1 ? 3 : 7
-    ctx.strokeStyle = r === 1 ? '#c6fff0' : '#ffe18a'
-    ctx.setLineDash(r === 1 ? [10, 6] : [25, 10])
-    ctx.fillStyle = r === 1 ? '#9dfdec17' : '#ffc44226'
-    ctx.fillRect(x, y, width, height)
-    ctx.strokeRect(x, y, width, height)
+    ctx.fillStyle = glow
+    ctx.fillRect(x - r * 1.07, y - r * 1.07, r * 2.14, r * 2.14)
+    if (gold && !flash) {
+      ctx.beginPath()
+      ctx.arc(x, y, 11, 0, Math.PI * 2)
+      ctx.strokeStyle = '#ffe793'
+      ctx.lineWidth = 5
+      ctx.shadowColor = '#351e05'
+      ctx.shadowBlur = 6
+      ctx.stroke()
+      ctx.fillStyle = '#fff2b3'
+      ctx.fillRect(x - 3, y - 3, 6, 6)
+    }
     ctx.restore()
   }
   function intelligence(ctx: CanvasRenderingContext2D, mini: boolean) {
@@ -281,8 +303,8 @@ export function radar(
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    rectangle(ctx, 1)
-    if (forecasting && !mini) rectangle(ctx, senseRange)
+    field(ctx, pos, radiusOf(radarRange) * scale)
+    if (forecasting && !mini && center) field(ctx, center, radiusOf(senseRange) * scale, true)
     for (const m of run.monsters) {
       if (!m.seen) continue
       const { x, z, live, activity, blind } = m.seen
@@ -345,6 +367,14 @@ export function radar(
       ctx.fillText(String(i + 1), 0, 0)
       ctx.restore()
     }
+    const selected = run.selected
+    if (selected) {
+      ctx.strokeStyle = '#ffeb80'
+      ctx.lineWidth = mini ? 4 : 6
+      ctx.beginPath()
+      ctx.arc(px(selected.x), py(selected.z), mini ? 17 : 40, 0, Math.PI * 2)
+      ctx.stroke()
+    }
     ctx.restore()
   }
   function paint(path: Point[]) {
@@ -358,7 +388,7 @@ export function radar(
       c.fillText('陆地探索 ' + (run.coverage * 100).toFixed(1) + '%', 150, 76)
       c.textAlign = 'right'
       c.fillStyle = '#ffda81'
-      c.fillText(forecasting ? '神识 5 × 5 屏' : '雷达 2 × 2 屏', w - 48, 76)
+      c.fillText(forecasting ? '神识 · 半径 2.5 屏' : '雷达 · 半径 1 屏', w - 48, 76)
       c.textAlign = 'center'
     } else {
       if (showSamples) drawSamples()
@@ -417,13 +447,21 @@ export function radar(
   }
   function setForecast(active: boolean) {
     forecasting = active
+    if (!active) center = undefined
+    atlas.classList.toggle('aiming', active)
     forecast.hidden = !active
     trip.hidden = active
     preview.hidden = !run || active
-    element('mapTitle').textContent = active ? '神识预览' : '全岛地图'
+    element('mapTitle').textContent = active ? '神识 · 选点' : '全岛地图'
     if (!run || !active) return
-    const { land, water, ridge, known, w, h } = run.preview()
-    const pct = (n: number) => ((100 * n) / (w * h)).toFixed(0) + '%'
+    cast.disabled = !center || run.water < cost
+    cast.textContent = run.water < cost ? '打怪再得 ' + (cost - run.water) + ' 瓶' : '释放 · ' + cost + ' 瓶'
+    if (!center) {
+      element('yield').innerHTML = '<b>点击地图选择圆心</b><span>可选迷雾区 · 确认后消耗神水</span>'
+      return
+    }
+    const { land, water, ridge, known, total } = run.preview(center)
+    const pct = (n: number) => ((100 * n) / total).toFixed(0) + '%'
     element('yield').innerHTML =
       '<b>新陆地 ' +
       land +
@@ -434,9 +472,6 @@ export function radar(
       ' · 山脊 ' +
       pct(ridge) +
       '</span>'
-    cast.textContent = '释放 · ' + cost + ' 瓶'
-    cast.disabled = run.water < cost
-    if (cast.disabled) cast.textContent = '打怪再得 ' + (cost - run.water) + ' 瓶'
   }
   preview.onclick = () => {
     quick = false
@@ -450,15 +485,71 @@ export function radar(
       resetSelection()
     }
   }
+  function stopSweep() {
+    cancelAnimationFrame(sweep)
+    sweep = 0
+    preview.hidden = !run
+  }
   cast.onclick = () => {
-    if (!forecasting || !run) return
-    const pulse = run.sense()
-    if (!pulse) return
+    if (!forecasting || !run || !center || sweep || cast.disabled) return
+    const origin = center
+
+    // Use snapshots so the map need not survey or draw every actor per frame.
+    // The newly discovered markers appear only as the wave reaches them.
+    function snapshot() {
+      const image = document.createElement('canvas')
+      image.width = w
+      image.height = h
+      image.getContext('2d')!.drawImage(atlas, 0, 0)
+      return image
+    }
+    forecasting = false
+    paint(current)
+    const before = snapshot()
+    const pulse = run.sense(origin)
+    if (!pulse) {
+      setForecast(true)
+      paint(current)
+      return
+    }
     setForecast(false)
-    resetSelection('新探 ' + pulse.land + ' 格 · 发现 ' + pulse.found + ' 颗龙珠')
+    resetSelection('神识扩散中…')
+    const after = snapshot()
+    preview.hidden = true
+    const started = performance.now()
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 920
+    const animate = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - started) / duration))
+      c.drawImage(before, 0, 0)
+      const radius = 1 + (radiusOf(senseRange) * scale + 36) * (1 - (1 - t) ** 2)
+      c.save()
+      c.beginPath()
+      c.arc(px(origin.x), py(origin.z), radius, 0, Math.PI * 2)
+      c.clip()
+      c.drawImage(after, 0, 0)
+      c.restore()
+      c.save()
+      c.globalAlpha = Math.min(1, (1 - t) * 4)
+      field(c, origin, radius, true, true)
+      c.restore()
+      if (t < 1) sweep = requestAnimationFrame(animate)
+      else {
+        stopSweep()
+        resetSelection('新探 ' + pulse.land + ' 格 · 发现 ' + pulse.found + ' 颗龙珠')
+      }
+    }
+    animate(started)
+  }
+  dialog.onkeydown = (e) => {
+    if (!forecasting || e.repeat) return
+    if ((e.code === 'Enter' && e.target !== element('cancelSense')) || e.code === 'KeyF') {
+      e.preventDefault()
+      cast.click()
+    }
   }
   dialog.addEventListener('close', () => {
-    forecasting = false
+    stopSweep()
+    setForecast(false)
   })
   function select(p: Point, name?: string, details?: string) {
     const path = nav.route(pos, p, run?.known),
@@ -482,6 +573,8 @@ export function radar(
     )
   }
   function open(path: Point[], sense = false, slot?: number) {
+    stopSweep()
+    center = undefined
     current = path
     quick = !!run && sense
     dialog.showModal()
@@ -499,11 +592,20 @@ export function radar(
     dialog.close()
   }
   atlas.onclick = (e) => {
-    if (forecasting) return
+    if (sweep) return
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
     const p = { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ }
+    if (forecasting) {
+      center = {
+        x: Math.max(grid.west, Math.min(grid.west + grid.width - 0.01, p.x)),
+        z: Math.max(grid.north, Math.min(grid.north + grid.height - 0.01, p.z)),
+      }
+      setForecast(true)
+      paint(current)
+      return
+    }
     if (run) {
       const near = (q: Point) => Math.hypot(q.x - p.x, q.z - p.z) < 9
       const dist = (q: Point) => Math.hypot(q.x - p.x, q.z - p.z)
@@ -514,6 +616,7 @@ export function radar(
       if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
       if (m?.seen) {
         const { activity, hp, live, at } = m.seen
+        if (live) lock(run.monsters.indexOf(m))
         return select(
           m.seen,
           species[m.id].name,
@@ -545,17 +648,25 @@ export function radar(
     forecasting = false
   }
   const radius = 160
-  canvas.onclick = (e) => {
+  function clickMap(e: MouseEvent) {
+    e.preventDefault()
     const r = canvas.getBoundingClientRect()
     const p = {
       x: pos.x + (((e.clientX - r.left) / r.width - 0.5) * 2 * radius) / scale,
       z: pos.z + (((e.clientY - r.top) / r.height - 0.5) * 2 * radius) / scale,
+    }
+    if (run && e.button === 0) {
+      const d = (m: Point) => Math.hypot(m.x - p.x, m.z - p.z)
+      const m = run.monsters.filter((m) => m.seen?.live && d(m) < 3.6).sort((a, b) => d(a) - d(b))[0]
+      if (m) return lock(run.monsters.indexOf(m))
     }
     const ball = run?.balls.find(
       (b) => b.seen && b.taken === undefined && Math.hypot(p.x - b.seen.x, p.z - b.seen.z) < 3,
     )
     go(ball?.seen ?? p)
   }
+  canvas.onclick = clickMap
+  canvas.oncontextmenu = clickMap
   function draw(yaw: number, path: Point[]) {
     heading = yaw
     ctx.fillStyle = run ? '#123446' : '#1b7589'
@@ -580,7 +691,8 @@ export function radar(
     g.fillStyle = '#123446'
     g.fillRect(0, 0, surface.width, surface.height)
     g.translate(surface.width / 2, surface.height / 2)
-    g.scale(surface.width / (2 * screen.x * scale), surface.height / (2 * screen.z * scale))
+    const zoom = localScale(surface) / scale
+    g.scale(zoom, zoom)
     g.translate(-px(pos.x), -py(pos.z))
     paper(g, [])
     arrow(g, px(pos.x), py(pos.z), heading, 0.42)

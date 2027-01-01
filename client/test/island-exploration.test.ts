@@ -17,15 +17,15 @@ import { Pace } from '../src/island/pace.ts'
 const nav = new Navigation()
 const start = { x: 0, z: 0 }
 
-test('fixed rectangular radar discovers corners and permanently clears four screens', () => {
+test('radar discovers a circle with soft inner edges and permanently records explored tiles', () => {
   const run = new Expedition(nav, displayLayout)
   assert.deepEqual(screen, { x: 24, z: 19 })
-  assert.equal(
-    run.fog.reduce((a, b) => a + b, 0),
-    48 * 38,
-  )
-  assert.ok(inRange(start, { x: -24, z: 19 }))
-  assert.ok(!inRange(start, { x: 0, z: -19.01 }))
+  assert.ok(Math.abs(run.fog.reduce((a, b) => a + b, 0) - Math.PI * 24 * 24) < 20)
+  assert.ok(run.clarity.some((v) => v > 0 && v < 255))
+  assert.ok(run.clarity.every((v, i) => !!v === !!run.fog[i]))
+  assert.ok(!run.known(spawn.x + 20, spawn.z + 18))
+  assert.ok(!inRange(start, { x: -24, z: 19 }))
+  assert.ok(inRange(start, { x: 0, z: -24 }))
   assert.ok(!inRange(start, { x: 24.01, z: 0 }))
   assert.equal(
     run.balls.some((b) => b.seen),
@@ -42,7 +42,7 @@ test('fixed rectangular radar discovers corners and permanently clears four scre
 test('a preview is repeatable, hides targets and does not consume water or lift fog', () => {
   const run = new Expedition(nav, displayLayout)
   run.balls[3].x = spawn.x + 60
-  run.balls[3].z = spawn.z - 47.5
+  run.balls[3].z = spawn.z
   run.balls[4].x = spawn.x + 60.01
   run.balls[4].z = spawn.z
   const before = run.fog.slice(),
@@ -52,9 +52,12 @@ test('a preview is repeatable, hides targets and does not consume water or lift 
   assert.deepEqual(run.fog, before)
   assert.ok(!('found' in area))
   assert.equal(run.balls[3].seen, undefined)
-  assert.equal(area.w * area.h, 25 * 24 * 19)
-  assert.equal(area.land + area.water + area.known + area.ridge, area.w * area.h)
-  assert.equal(area.known, 48 * 38)
+  assert.ok(Math.abs(area.total - Math.PI * 60 ** 2) < 30)
+  assert.equal(area.land + area.water + area.known + area.ridge, area.total)
+  assert.equal(
+    area.known,
+    before.reduce((a, b) => a + b, 0),
+  )
   assert.equal(run.water, cost)
   assert.equal(run.pulses.length, 0)
   assert.equal(run.sense()?.found, 1)
@@ -183,4 +186,40 @@ test('every star is collectable on foot in one run without teleportation or divi
   run.advance(spawn, duration)
   assert.equal(run.outcome, 'complete')
   assert.equal(run.elapsed, at)
+})
+
+test('remote divine sense previews the chosen disc without moving, provoking, collecting or granting live targets', () => {
+  const run = new Expedition(nav, displayLayout)
+  const center = { x: 0, z: -155 }
+  const [a, b, c] = run.balls
+  Object.assign(a, center)
+  Object.assign(b, { x: 36, z: center.z + 48 })
+  Object.assign(c, { x: 36.01, z: center.z + 48 })
+  const rival = run.monsters[0]
+  Object.assign(rival, center)
+  const original = run.clarity.slice()
+  const preview = run.preview(center)
+  assert.deepEqual(run.clarity, original)
+  assert.equal(a.seen, undefined)
+  assert.equal(rival.seen, undefined)
+  assert.equal(run.sense({ x: Infinity, z: 0 }), undefined)
+  assert.equal(run.sense({ x: 1e6, z: 1e6 }), undefined)
+  assert.equal(run.water, cost)
+  const pulse = run.sense(center)!
+  assert.equal(pulse.land, preview.land)
+  assert.equal(pulse.x, center.x)
+  assert.equal(pulse.z, center.z)
+  assert.deepEqual(run.position, spawn)
+  assert.equal(run.collected, 0)
+  assert.equal(a.source, 'sense')
+  assert.equal(b.source, 'sense')
+  assert.equal(c.seen, undefined)
+  assert.equal(rival.seen?.live, false)
+  assert.equal(rival.activity, 'sleep')
+  assert.ok(!run.select(rival))
+  assert.ok(run.known(center.x, center.z))
+  assert.ok(!run.known(center.x + 47, center.z - 47))
+  assert.equal(run.water, 0)
+  assert.equal(run.sense(center), undefined)
+  assert.equal(run.preview(center).land, 0)
 })

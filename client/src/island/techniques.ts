@@ -4,6 +4,7 @@ import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
+export const bolt = { range: 12, damage: 15, cooldown: 3, duration: 0.36 }
 export const maxKi = 100
 export const cellsPerKi = 3
 export const beamDamage = 60
@@ -43,7 +44,7 @@ export function contacts(run: Expedition, skill: Skill) {
   )
 }
 
-function ridgeBetween(a: Point, b: Point) {
+export function ridgeBetween(a: Point, b: Point) {
   const steps = Math.ceil(distance(a, b) * 4)
   for (let i = 1; i < steps; i++) {
     if (relief(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps) > 0) return true
