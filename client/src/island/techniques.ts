@@ -1,4 +1,4 @@
-import { distance, guardRadius, type Monster } from './encounters.ts'
+import { distance, rhinoRange, type Monster } from './encounters.ts'
 import { relief } from './ridges.ts'
 import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
@@ -55,6 +55,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
   const { skill } = aim
   const spec = techniques[skill]
   const invalid = (error: string) => ({ error, targets: [] })
+  if (run.respawning || run.offer) return invalid('现在无法施放')
   if (run.outcome) return invalid('本局已结束')
   if (run.channeling) return invalid('正在释放龟派气功')
   const error = run.ki < spec.cost ? '气不足 · 还差 ' + (spec.cost - run.ki) + ' 点' : undefined
@@ -67,9 +68,13 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     if (!run.known(p.x, p.z) || !nav.valid(p.x, p.z)) return invalid('这里无法落脚，请换个位置')
     const nearby = run.monsters.filter((m) => m.seen?.live)
     if (nearby.some((m) => distance(m, p) < 1.65)) return invalid('离怪物太近，换个落点')
-    if (nearby.some((m) => m.post && m.sealing && distance(m.post.gate, p) < guardRadius))
-      return invalid('路口被封，选择红圈外的落点')
-    return { error, landing: { x: p.x, z: p.z }, targets: nearby.filter((m) => m.alerts(p)) }
+    return {
+      error,
+      landing: { x: p.x, z: p.z },
+      targets: nearby.filter(
+        (m) => m.alerts(p) || (m.id === 2 && !m.blind && distance(m, p) <= rhinoRange && nav.clear(p, m)),
+      ),
+    }
   }
   const targets = contacts(run, skill)
   if (aim.skill === 'beam') {

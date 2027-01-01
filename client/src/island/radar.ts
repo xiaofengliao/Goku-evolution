@@ -1,6 +1,7 @@
+import type { Clue } from './clues'
 import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
-import { activities, lootText, meleeSeconds, alertOpacity, guardRadius } from './encounters'
+import { activities, lootText, meleeSeconds, alertOpacity, rhinoRange, informant } from './encounters'
 import { mist } from './fog'
 import { species } from './creatures'
 import { relief } from './ridges'
@@ -216,7 +217,15 @@ export function radar(
     travel = document.getElementById('travel')!
   let heading = 0
   let target: Point | undefined
-  const symbols: Record<number, string> = { 0: '蟾', 2: '犀', 5: '豆', 6: '猪', 7: '蜥', 8: '甲' }
+  const symbols: Record<number, string> = {
+    0: '蟾',
+    2: '犀',
+    5: '豆',
+    6: '猪',
+    7: '蜥',
+    8: '甲',
+    [informant]: '讯',
+  }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
   const preview = element('preview'),
@@ -228,6 +237,7 @@ export function radar(
   let forecasting = false,
     quick = false
   let center: Point | undefined
+  let clue: Clue | undefined
   let sweep = 0
   let showSamples = false
   let current: Point[] = []
@@ -350,11 +360,11 @@ export function radar(
       // the longest alert ellipse. The atlas still shows the entire record.
       if (view === 'compass' && Math.hypot(x - pos.x, z - pos.z) > radius / scale + screen.x) continue
       const asleep = activity === 'sleep'
-      const guarding = activity === 'guard' && !blind
-      if (asleep || guarding) {
-        const center = guarding ? m.post!.gate : m.seen
-        const rx = guarding ? guardRadius : screen.x * m.profile.alert
-        const rz = guarding ? guardRadius : screen.z * m.profile.alert
+      const danger = m.id === 2 && !blind
+      if (asleep || danger) {
+        const center = m.seen
+        const rx = danger ? rhinoRange : screen.x * m.profile.alert
+        const rz = danger ? rhinoRange : screen.z * m.profile.alert
         ctx.save()
         ctx.beginPath()
         ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
@@ -362,11 +372,11 @@ export function radar(
           ctx.setLineDash([7, 5])
           ctx.globalAlpha = alertOpacity(view === 'compass' && !reducedMotion.matches ? time : undefined)
         } else {
-          ctx.fillStyle = '#ff453c99'
+          ctx.fillStyle = '#ff453c42'
           ctx.fill()
         }
         ctx.lineWidth = mini ? 2.8 : 4
-        ctx.strokeStyle = !live ? '#dec9ef9c' : guarding ? '#ff7067' : '#ffcf79'
+        ctx.strokeStyle = !live ? '#dec9ef9c' : danger ? '#ff7067' : '#ffcf79'
         ctx.stroke()
         ctx.restore()
       }
@@ -380,8 +390,8 @@ export function radar(
           ? '#346880'
           : blind
             ? '#946114'
-            : activity === 'away'
-              ? '#147556'
+            : m.id === informant
+              ? '#7251b4'
               : '#ad3651'
       ctx.fill()
       ctx.lineWidth = mini ? 2 : 3
@@ -429,6 +439,31 @@ export function radar(
     c.textAlign = 'center'
     if (run) {
       intelligence(c, 'atlas')
+      // Keep the clue on its landmark when the player moves the scan circle.
+      if (forecasting && clue) {
+        const x = px(clue.anchor.x),
+          y = py(clue.anchor.z)
+        const text = orbs[clue.star].name + ' · ' + clue.text
+        c.save()
+        c.font = 'bold 37px system-ui,sans-serif'
+        const wide = c.measureText(text).width + 52
+        const cx = Math.max(wide / 2 + 10, Math.min(w - wide / 2 - 10, x))
+        const cy = y < 220 ? y + 80 : y - 80
+        c.beginPath()
+        c.moveTo(x, y)
+        c.lineTo(cx, cy)
+        c.strokeStyle = '#e1beff'
+        c.lineWidth = 5
+        c.stroke()
+        c.fillStyle = '#472f62ef'
+        c.beginPath()
+        c.roundRect(cx - wide / 2, cy - 36, wide, 72, 30)
+        c.fill()
+        c.stroke()
+        c.fillStyle = '#ffedc2'
+        c.fillText(text, cx, cy + 12)
+        c.restore()
+      }
       c.fillStyle = '#ecf6de'
       c.font = 'bold 35px system-ui,sans-serif'
       c.textAlign = 'left'
@@ -478,7 +513,7 @@ export function radar(
     trip.textContent =
       message ??
       (run
-        ? '虚线为警戒范围 · 红圈龙珠被夺 · 暗色为上次记录'
+        ? '红圈为重拳范围 · 讯为信息怪 · 暗色为上次记录'
         : showSamples
           ? '示例布点 · 点选龙珠看景'
           : '点击地名或空地规划路线')
@@ -495,7 +530,10 @@ export function radar(
   }
   function setForecast(active: boolean) {
     forecasting = active
-    if (!active) center = undefined
+    if (!active) {
+      center = undefined
+      clue = undefined
+    }
     atlas.classList.toggle('aiming', active)
     forecast.hidden = !active
     trip.hidden = active
@@ -537,6 +575,7 @@ export function radar(
     cancelAnimationFrame(sweep)
     sweep = 0
     preview.hidden = !run
+    element('notes').hidden = !run?.clues.length
   }
   cast.onclick = () => {
     if (!forecasting || !run || !center || sweep || cast.disabled) return
@@ -564,6 +603,7 @@ export function radar(
     resetSelection('神识扩散中…')
     const after = snapshot()
     preview.hidden = true
+    element('notes').hidden = true
     const started = performance.now()
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 920
     const animate = (now: number) => {
@@ -591,7 +631,10 @@ export function radar(
   }
   dialog.onkeydown = (e) => {
     if (!forecasting || e.repeat) return
-    if ((e.code === 'Enter' && e.target !== element('cancelSense')) || e.code === 'KeyF') {
+    if (
+      (e.code === 'Enter' && e.target !== element('cancelSense') && e.target !== element('notes')) ||
+      e.code === 'KeyF'
+    ) {
       e.preventDefault()
       cast.click()
     }
@@ -621,14 +664,16 @@ export function radar(
       (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
     )
   }
-  function open(path: Point[], sense = false) {
+  function open(path: Point[], sense = false, hint?: Clue) {
     stopSweep()
-    center = undefined
+    clue = hint
+    center = clue?.anchor
     current = path
     quick = !!run && sense
     syncSignals()
-    dialog.showModal()
+    if (!dialog.open) dialog.showModal()
     setForecast(quick)
+    if (quick) dialog.focus()
     resetSelection()
   }
   element('closeMap').onclick = () => dialog.close()

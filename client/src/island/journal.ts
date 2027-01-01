@@ -1,5 +1,5 @@
 import { orbImages } from '../relics'
-import { lootText } from './encounters'
+import { profiles, informant } from './encounters'
 import { clock, cost, maxWater, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed, parseSeed } from './placements'
@@ -41,7 +41,19 @@ function report(run: Expedition) {
     '</tbody></table>'
   const { warp, beam, flare } = run.uses
   el('history').innerHTML =
-    '<b>招式使用</b><div>瞬移 ' + warp + ' 次　气功 ' + beam + ' 次　太阳拳 ' + flare + ' 次</div>'
+    '<b>生存记录</b><div>剩余生命 ' +
+    run.hp +
+    '　倒地 ' +
+    run.deaths +
+    ' 次　线索 ' +
+    run.clues.length +
+    ' 条</div><b>招式使用</b><div>瞬移 ' +
+    warp +
+    ' 次　气功 ' +
+    beam +
+    ' 次　太阳拳 ' +
+    flare +
+    ' 次</div>'
   el('history').innerHTML += run.pulses.length
     ? '<b>神识记录</b>' +
       run.pulses
@@ -105,8 +117,19 @@ export function journal(
       news.classList.add('show')
     }
     const gain = run.lastReward !== lastReward ? run.lastReward : undefined
+    const reward = !gain
+      ? ''
+      : gain.id === informant
+        ? run.offer
+          ? '获得龙珠线索'
+          : '未获得新线索'
+        : profiles[gain.id].ki
+          ? '自动饮用药水 · ' + (gain.ki ? '气 +' + gain.ki : '气已满')
+          : gain.water
+            ? '神水 +' + gain.water
+            : '神水已满'
     if (gain) {
-      news.textContent = '击败怪物 · ' + lootText(gain)
+      news.textContent = '击败怪物 · ' + reward
       until = run.elapsed + 2.6
       news.classList.add('show')
       lastReward = gain
@@ -122,7 +145,7 @@ export function journal(
               ? 'found'
               : 'unknown'
       if (previous[i] === state) continue
-      const dropped = previous[i] === 'carried'
+      const dropped = previous[i] === 'carried' || previous[i] === 'taken'
       previous[i] = state
       slots[i].hidden = state !== 'taken'
       el('count').textContent = run.collected + ' / 7'
@@ -135,7 +158,7 @@ export function journal(
               : dropped
                 ? orbs[i].name + '已掉落 · 靠近收集'
                 : '发现新信号 · 点击小地图查看'
-        if (gain) news.textContent += ' · ' + lootText(gain)
+        if (gain) news.textContent += ' · ' + reward
         until = run.elapsed + 3.5
         news.classList.add('show')
       }

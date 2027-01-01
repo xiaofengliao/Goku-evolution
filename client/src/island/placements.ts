@@ -1,9 +1,7 @@
-import { crossing, dry, onBridge, seed as randomSource, zone, trail } from './map.ts'
+import { crossing, dry, seed as randomSource, zone } from './map.ts'
 import {
   bridges,
   displayLayout,
-  point,
-  trails,
   limits,
   midX,
   midZ,
@@ -15,7 +13,7 @@ import {
   type Point,
 } from './plan.ts'
 import { passage } from './ridges.ts'
-import { distance, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { distance, profiles, informant, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
 import type { Navigation } from './navigation.ts'
 
 export type Layout = {
@@ -75,52 +73,31 @@ function open(nav: Navigation, { x, z }: Point) {
 
 // Keep the original seed stream for the seven stars and their first 24
 // neighbours. Add four more of each slot using a separate deterministic draw.
-const roster = Array.from({ length: 5 }, () => wildlife.map((m) => m.id)).flat()
+const roster = Array.from({ length: 5 }, () => wildlife.map((m) => m.id))
+  .flat()
+  .concat(Array(15).fill(informant))
 const sitesByIsland = new WeakMap<Navigation, ReturnType<typeof extraSites>>()
 function extraSites(nav: Navigation) {
   const fields: Point[] = []
-  const roads: Spawn[] = []
   for (let x = midX - limits.x + 1; x < midX + limits.x; x += 3) {
     for (let z = midZ - limits.z + 1; z < midZ + limits.z; z += 3) {
       const p = { x, z }
       if (!inRange(spawn, p, 1.05) && open(nav, p)) fields.push(p)
     }
   }
-  // A road guard needs an actual walkable shoulder, with a straight route
-  // off the road so the opening shown on its countdown is accurate.
-  for (const line of trails) {
-    for (let i = 1; i < line.length; i++) {
-      const a = point(...line[i - 1]),
-        b = point(...line[i])
-      const length = distance(a, b),
-        dx = (b.x - a.x) / length,
-        dz = (b.z - a.z) / length
-      const at = (u: number, v = 0) => ({ x: a.x + u * dx - v * dz, z: a.z + u * dz + v * dx })
-      for (let d = 1; d < length; d += 3) {
-        const home = at(d),
-          along = at(d + 0.85)
-        if (
-          inRange(spawn, home, 1.05) ||
-          trail(home.x, home.z) > 0 ||
-          !open(nav, home) ||
-          !nav.clear(home, along)
-        )
-          continue
-        if (bridges.some((b) => distance(home, b) < 14) || tunnels.some((t) => distance(home, t) < 22))
-          continue
-        const away = [at(d, 5), at(d, -5)].find((q) => trail(q.x, q.z) > 1 && nav.clear(home, q))
-        if (away) roads.push({ ...home, id: 2, road: { along, away } })
-      }
-    }
-  }
-  return { fields, roads }
+  return fields
 }
 
 function fillIsland(nav: Navigation, base: Layout): Layout {
   if (!sitesByIsland.has(nav)) sitesByIsland.set(nav, extraSites(nav))
-  const { fields, roads } = sitesByIsland.get(nav)!
+  const fields = sitesByIsland.get(nav)!
   const random = randomSource((base.seed ?? 42) ^ 0x4d39ea1)
-  const homes = base.wildlife.slice()
+  // Fixed model slots are shared by the gallery and live runs. Replace the
+  // former crossing posts with free patrols, leaving the indices intact.
+  const homes: Spawn[] = []
+  base.wildlife.forEach((p, i) => {
+    if (p.id !== 2) homes[i] = p
+  })
   const balls = base.orbs
   function pick<T>(sites: T[], accept: (site: T) => boolean) {
     const start = Math.floor(random() * sites.length)
@@ -138,22 +115,36 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       homes.some((m) => distance(m, b) <= nearStar) &&
       !homes.some((m) => m.id === 0 && distance(b, m) <= screen.x),
   )
-  const slots = roster.map((id, i) => ({ id, i })).slice(homes.length)
-  // Place the most constrained posts first. The roster index is also the
-  // rendering and selection index, irrespective of placement order.
+  const slots = roster.map((id, i) => ({ id, i })).filter(({ i }) => !homes[i])
   slots.sort((a, b) => Number(b.id === 2) - Number(a.id === 2) || a.id - b.id)
+  const protectedStars = balls.filter((b) => homes.some((m) => distance(m, b) <= nearStar))
   let extraRaces = 0
   for (const { id, i } of slots) {
     if (id === 2) {
-      const guard = pick(
-        roads,
-        (p) =>
-          space(p, 15) &&
-          balls.every((b) => distance(b, p) > nearStar) &&
-          homes.every((m) => m.id !== 2 || distance(m, p) >= 28),
-      )
-      if (!guard) throw new Error('No open roadside patrol')
-      homes[i] = guard
+      // A couple of stars have a nearby threat, but bridges and tunnels remain clear.
+      const patrol = (p: Point) =>
+        space(p, 10) &&
+        homes.every((m) => m.id !== 2 || distance(m, p) > 26) &&
+        [...bridges, ...tunnels].every((c) => distance(p, c) > 15) &&
+        !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
+      const star =
+        i < base.wildlife.length
+          ? protectedStars.splice(Math.floor(random() * protectedStars.length), 1)[0]
+          : undefined
+      const site =
+        (star &&
+          pick(
+            fields,
+            (p) =>
+              distance(p, star) >= 5 &&
+              distance(p, star) < 7 &&
+              patrol(p) &&
+              nav.clear(p, star) &&
+              balls.every((b) => b === star || distance(b, p) > nearStar),
+          )) ||
+        pick(fields, (p) => patrol(p) && balls.every((b) => distance(b, p) > nearStar))
+      if (!site) throw new Error('No open rhino patrol')
+      homes[i] = { ...site, id }
       continue
     }
     if (id === 0 && extraRaces < 3) {
@@ -180,7 +171,11 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       space(p, id === 0 ? 14 : 11) &&
       balls.every((b) => distance(b, p) > (id === 0 ? screen.x : nearStar)) &&
       !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
-    const home = pick(fields, valid)
+    const home =
+      (id === informant &&
+        i === roster.length - 15 &&
+        pick(fields, (p) => inRange(spawn, p, senseRange) && valid(p))) ||
+      pick(fields, valid)
     if (!home) throw new Error('No open patrol area')
     homes[i] = { ...home, id }
   }
@@ -255,14 +250,7 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
   }
 
   function populate(balls: Point[]) {
-    const tunnel = pick(tunnels),
-      end = random() < 0.5 ? -10.8 : 10.8
-    const guards = [
-      { x: tunnel.x + (tunnel.eastWest ? end : 0), z: tunnel.z + (tunnel.eastWest ? 0 : end) },
-      onBridge(pick(bridges), random() < 0.5 ? -1 : 1),
-    ]
-    if (guards.some((g) => balls.some((b) => distance(b, g) < 12))) return
-    const occupied = guards.slice()
+    const occupied: Point[] = []
     const clear = (p: Point, gap: number) => occupied.every((q) => distance(p, q) >= gap)
     const rivals: Point[] = []
     const others: Point[] = []
@@ -286,11 +274,17 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
       } else others.push(b)
     }
     if (rivals.length !== rivalCount) return
-    // Occasionally leave one quiet star. Keep four kinds of water drops in
+    // Occasionally leave one quiet star. Keep the four supply species in
     // the same mesh slots while shuffling which species gets each job.
     const quiet = random() < 0.25 ? others.pop() : undefined
     const homes: Point[] = []
     const small = shuffle(smallSlots)
+    // Guarantee two water sources within a starting scan, even with the new potion drops.
+    for (let i = others.length; i < others.length + 2; i++) {
+      const source = small.findIndex(({ id }, j) => j >= i && profiles[id].water > 0)
+      if (source < 0) return
+      ;[small[i], small[source]] = [small[source], small[i]]
+    }
     for (const [j, { id, i }] of small.entries()) {
       const ball = others[j]
       const supply = j >= others.length && j < others.length + 2
@@ -311,10 +305,9 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
       occupied.push(home)
     }
     // Match the fixed model slots even if the gallery roster is reordered.
-    let rival = 0,
-      guard = 0
+    let rival = 0
     return wildlife.map(({ id }, i) => {
-      const home = id === 0 ? rivals[rival++] : id === 2 ? guards[guard++] : homes[i]
+      const home = id === 0 ? rivals[rival++] : id === 2 ? wildlife[i] : homes[i]
       return { id, ...home }
     })
   }

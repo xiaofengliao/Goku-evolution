@@ -328,7 +328,7 @@
   #deck {
     font-size: 12px;
   }
-  #passage {
+  #pickup {
     font-size: 11px;
     padding: 4px 8px;
   }
@@ -353,7 +353,7 @@
     font-size: clamp(11px, 3.1vw, 13px);
     bottom: calc(var(--pad) + 102px + env(safe-area-inset-bottom, 0px));
   }
-  #overlay #passage {
+  #overlay #pickup {
     bottom: calc(272px + env(safe-area-inset-bottom, 0px));
   }
   #overlay.hunt #hint {
@@ -362,7 +362,7 @@
 }
 
 @media (max-width: 625px) and (orientation: landscape) {
-  #overlay #passage {
+  #overlay #pickup {
     left: 45%;
   }
 }
@@ -370,7 +370,7 @@
   #deck {
     bottom: calc(var(--pad) + 116px + env(safe-area-inset-bottom, 0px));
   }
-  #overlay #passage {
+  #overlay #pickup {
     bottom: calc(280px + env(safe-area-inset-bottom, 0px));
   }
 }

@@ -19,13 +19,19 @@ import './techniques.css'
 const rules = {
   warp: '点地图选落点，可越过山河。落在警戒线内会惊醒宝袋蟾。',
   beam: '点怪物锁定。蓄力 ' + charge + ' 秒后造成 ' + beamDamage + ' 点伤害。山脊可阻挡。',
-  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击与封路，不造成伤害。',
+  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击与重拳，不造成伤害。',
 }
 const el = (id: string) => document.getElementById(id)!
 const byDistance = (p: Point) => (a: Point, b: Point) => distance(p, a) - distance(p, b)
 const name = (m: Monster) => species[m.id].name
 const priority = (m: Monster) =>
-  m.carrying || m.activity === 'charge' || m.target ? 0 : m.sealing ? 1 : m.activity === 'sleep' ? 3 : 2
+  m.carrying || m.activity === 'charge' || m.target
+    ? 0
+    : m.activity === 'attack'
+      ? 1
+      : m.activity === 'sleep'
+        ? 3
+        : 2
 export const shortcut = (code: string) =>
   skills.find((_, i) => code === 'Digit' + (i + 1) || code === 'Numpad' + (i + 1))
 
@@ -128,8 +134,12 @@ export function techniqueMenu(
           '瞬移 ' +
           distance(run.position, landing).toFixed(1) +
           ' 格' +
-          (pickup >= 0 ? ' · 收集' + orbs[pickup].name : '')
-        hint = targets.length ? '将惊醒' + targets.map(name).join('、') : '未发现警戒威胁 · 仅预判雷达内怪物'
+          (pickup >= 0 ? ' · 落地后拾取需 2 秒' : '')
+        hint = targets.some((m) => m.id === 2)
+          ? '落点在铁拳犀的攻击范围内'
+          : targets.length
+            ? '将惊醒' + targets.map(name).join('、')
+            : '未发现警戒威胁 · 仅预判雷达内怪物'
       }
     } else if (aim.skill === 'beam' && aim.target) {
       const m = aim.target
@@ -144,8 +154,8 @@ export function techniqueMenu(
     } else if (aim.skill === 'flare' && targets.length) {
       points.push(...targets)
       title = '致盲 ' + targets.length + ' 只 · ' + targets.map(name).join('、')
-      hint = targets.some((m) => m.sealing)
-        ? '封路解除，可直接通过'
+      hint = targets.some((m) => m.id === 2)
+        ? '重拳暂停，趁机脱身或拾取龙珠'
         : targets.some((m) => m.airborne)
           ? '宝袋蟾落地后暂时无法捡珠'
           : '怪物暂时停在原地'

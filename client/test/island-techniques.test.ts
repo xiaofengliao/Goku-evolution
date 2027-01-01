@@ -39,16 +39,16 @@ test('preview and invalid casts cannot spend energy, reveal terrain, cancel an e
   assert.deepEqual(run.fog, fog)
   assert.equal(m.hp, m.maxHp)
 })
-test('a warp crosses an active gate without unlocking it, faking walking distance or paying itself back', () => {
+test('warping out of a rhino windup avoids the hit without adding walking distance or refunding ki', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[4]
   run.advance(bridge(4), 0.1)
   const walked = run.distance
-  assert.ok(m.sealing)
-  assert.ok(run.cast({ skill: 'warp', point: bridge(-5) }))
-  assert.ok(m.sealing)
+  assert.equal(m.activity, 'attack')
+  assert.ok(run.cast({ skill: 'warp', point: bridge(-7) }))
+  assert.equal(m.attackLeft, 0)
   assert.equal(run.distance, walked)
-  assert.deepEqual(run.position, bridge(-5))
+  assert.deepEqual(run.position, bridge(-7))
   assert.equal(run.ki, maxKi - techniques.warp.cost)
   assert.equal(run.uses.warp, 1)
   assert.ok(!run.cast({ skill: 'warp', point: bridge(6) }))
@@ -56,6 +56,8 @@ test('a warp crosses an active gate without unlocking it, faking walking distanc
   assert.equal(run.uses.warp, 1)
   assert.ok(run.cast({ skill: 'flare' }))
   assert.equal(run.ki, 10)
+  run.advance(run.position, 1)
+  assert.equal(run.hp, 100)
 })
 test('a landing can surprise a sleeper and take a loose orb, even the last one', () => {
   const run = new Expedition(nav, displayLayout),
@@ -76,10 +78,12 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
       run.collected++
     }
   assert.ok(run.cast(aim))
+  assert.equal(run.collected, 6)
+  run.advance(b, 2)
   assert.equal(run.collected, 7)
   assert.equal(run.outcome, 'complete')
   assert.notEqual(m.activity, 'sleep')
-  assert.equal(b.taken, 0.1)
+  assert.ok(Math.abs(b.taken! - 2.1) < 1e-8)
   assert.equal(distance(run.position, b), 0)
   assert.ok(!run.cast({ skill: 'flare' }))
 })
@@ -115,10 +119,10 @@ test('beam costs exactly 60 ki and a ranged kill returns the same drops as melee
   assert.equal(run.ki, 0)
   run.advance(m.home, charge)
   assert.equal(run.ki, 20)
-  assert.equal(run.water, 5)
+  assert.equal(run.water, 0)
   run.advance(m.home, 1)
   assert.equal(run.ki, 21)
-  assert.equal(run.water, 5)
+  assert.equal(run.water, 0)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
   const run = new Expedition(nav, displayLayout),
@@ -175,7 +179,7 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(b.seen?.state, 'ground')
   assert.equal(run.collected, 0)
   assert.equal(run.earned, m.profile.water)
-  run.advance(b, 1)
+  run.advance(b, 2)
   assert.equal(run.collected, 1)
   assert.equal(run.earned, m.profile.water)
 })
@@ -197,29 +201,21 @@ test('a newly strengthened toad survives a beam and still holds its orb until de
   assert.equal(b.state, 'ground')
   assert.equal(run.earned, m.profile.water)
 })
-test('solar flare opens the road temporarily without changing patrol phase, water or health', () => {
+test('solar flare interrupts the rhino windup and suppresses attacks for its full duration', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[4],
     p = bridge(4)
-  run.advance(p, 2)
-  const wait = m.untilOpening,
-    walked = m.walked
-  assert.ok(run.blocker(p, bridge(0)))
+  run.advance(p, 0.6)
+  assert.equal(m.activity, 'attack')
   assert.ok(run.cast({ skill: 'flare' }))
-  assert.ok(!run.cast({ skill: 'flare' }))
-  assert.ok(!run.blocker(p, bridge(0)))
   assert.equal(blindDuration, 7.5)
-  assert.equal(m.opening, blindDuration)
-  assert.equal(m.seen?.blind, blindDuration)
-  run.advance(bridge(-4), blindDuration - 0.01)
-  assert.equal(m.walked, walked)
-  assert.ok(!m.sealing)
-  run.advance(bridge(-4), 0.02)
-  assert.ok(m.sealing)
-  assert.ok(Math.abs(m.untilOpening - wait + 0.01) < 0.001)
+  assert.equal(m.attackLeft, 0)
+  run.advance(p, blindDuration)
+  assert.equal(run.hp, 100)
+  run.advance(p, 1)
+  assert.equal(run.hp, 66)
   assert.equal(m.hp, m.maxHp)
   assert.equal(run.water, cost)
-  assert.equal(run.uses.flare, 1)
 })
 test('solar flare affects only awake live threats and buys enough time to beat a racing toad', () => {
   const run = new Expedition(nav, displayLayout),
@@ -236,8 +232,9 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   assert.equal(sleeper.blind, 0)
   assert.equal(sleeper.activity, 'sleep')
   run.advance(b, 0.1)
-  assert.equal(b.state, 'collected')
+  assert.equal(b.state, 'ground')
   run.advance(b, 4, 0.09)
+  assert.equal(b.state, 'collected')
   assert.ok(Math.abs(m.blind - 0.4) < 1e-6)
   run.advance(b, 0.5)
   assert.equal(m.activity, 'charge')

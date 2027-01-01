@@ -620,8 +620,8 @@ button {
   width: 0.74em;
   height: 1em;
 }
-#signs .tag .kiDrop svg {
-  fill: #86fff6;
+#signs .tag .potion svg {
+  fill: #d0a4ff;
 }
 #signs .tag small {
   font-size: 0.8em;
@@ -650,12 +650,7 @@ button {
   background: #702b1bea;
   color: #ffda73;
 }
-#signs .away {
-  background: #124838ea;
-  color: #adffe0;
-}
-#signs .sleep::after,
-#signs .away::after {
+#signs .sleep::after {
   display: none;
 }
 #signs .locked,
@@ -709,7 +704,7 @@ button {
     left: calc(var(--pad) + 80px);
   }
 }
-#passage {
+#pickup {
   position: absolute;
   bottom: calc(var(--pad) + 118px + env(safe-area-inset-bottom, 0px));
   left: 50%;
@@ -723,17 +718,13 @@ button {
   padding: 5px 14px;
   white-space: nowrap;
 }
-#passage.open {
-  background: #124838eb;
-  border-color: #73e6ba;
-}
 @media (max-height: 520px) {
-  #passage {
+  #pickup {
     bottom: calc(var(--pad) + 66px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  #passage {
+  #pickup {
     bottom: calc(260px + env(safe-area-inset-bottom, 0px));
   }
 }

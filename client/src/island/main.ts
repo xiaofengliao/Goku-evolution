@@ -1,3 +1,5 @@
+import type { Clue } from './clues'
+import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
@@ -267,7 +269,7 @@ function start() {
     }
     if (session.elapsed < repath && route.length) return
     if (!route.length || distance(route[route.length - 1], chasing) > 0.75) {
-      route = nav.route(pos, chasing, session.known)
+      route = session.pursuitRoute(chasing)
       const end = route[route.length - 1]
       if (distance(pos, end) < 0.05) {
         session.pursuing = undefined
@@ -326,11 +328,11 @@ function start() {
     if (span.textContent !== label) span.textContent = label
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
-  function openMap(sense = false) {
+  function openMap(sense = false, clue?: Clue) {
     aimWarp(false)
     angle.close()
     releaseInputs()
-    map.open(route, sense)
+    map.open(route, sense, clue)
   }
   byId('chart').onclick = () => openMap()
   function focus(value: number) {
@@ -348,11 +350,17 @@ function start() {
     pace.stop()
     renderer.shadowMap.needsUpdate = true
   }
-  const log = journal(openMap, reset, () => {
+  function pauseInput() {
     aimWarp(false)
     angle.close()
     releaseInputs()
-  })
+  }
+  const log = journal(openMap, reset, pauseInput)
+  const quest = questUi(
+    () => run,
+    pauseInput,
+    (clue) => openMap(true, clue),
+  )
   function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
     home()
     camera.zoom = farZoom
@@ -382,7 +390,16 @@ function start() {
   }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open || menu.dialog.open) return
+    if (
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      log.launch.open ||
+      menu.dialog.open ||
+      quest.dialog.open ||
+      run?.respawning
+    )
+      return
     if (log.dialog.open) {
       if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
       return
@@ -477,7 +494,7 @@ function start() {
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   canvas.onpointerdown = (e) => {
-    if (e.button !== 0 && e.button !== 2) return
+    if (run?.respawning || (e.button !== 0 && e.button !== 2)) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
     dragged = pointers.size > 1
@@ -525,7 +542,15 @@ function start() {
     skipClock = true
     if (document.hidden) {
       releaseInputs()
-      if (run && !menu.dialog.open && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
+      if (
+        run &&
+        !quest.dialog.open &&
+        !menu.dialog.open &&
+        !log.dialog.open &&
+        !map.dialog.open &&
+        !book.dialog.open
+      )
+        log.open()
     }
   })
   const axis = (a: string, b: string) => {
@@ -536,6 +561,15 @@ function start() {
     return !run?.blocker(from, to)
   }
   function advance(dt: number, seconds: number) {
+    if (run?.respawning) {
+      run.advance(run.position, seconds, dt)
+      if (!run.respawning) {
+        Object.assign(pos, run.position)
+        hero.reset()
+        hero.update(pos, 0, 0, 0, time, Infinity)
+      }
+      return
+    }
     if (run?.channeling) {
       const cast = run.lastCast!
       run.advance(pos, seconds, dt)
@@ -564,7 +598,7 @@ function start() {
     )
   }
   let skipClock = true
-  for (const dialog of [menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [quest.dialog, menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -577,7 +611,14 @@ function start() {
     const elapsed = Math.max(0, (now - then) * 0.001)
     const dt = Math.min(elapsed, 0.09)
     then = now
-    if (menu.dialog.open || map.dialog.open || book.dialog.open || log.dialog.open || document.hidden) {
+    if (
+      quest.dialog.open ||
+      menu.dialog.open ||
+      map.dialog.open ||
+      book.dialog.open ||
+      log.dialog.open ||
+      document.hidden
+    ) {
       skipClock = true
       if (book.dialog.open) book.draw(now * 0.001)
       requestAnimationFrame(frame)
@@ -592,7 +633,18 @@ function start() {
     for (let tick = 0; tick < ticks; tick++) {
       time += dt / ticks
       advance(dt / ticks, activeSeconds / ticks)
-      if (run?.outcome) break
+      if (run?.outcome || run?.offer) break
+    }
+    const alive = !run?.respawning
+    if (hero.root.visible !== alive) {
+      hero.root.visible = alive
+      renderer.shadowMap.needsUpdate = true
+      if (!alive) {
+        pauseInput()
+        route = []
+        pace.stop()
+        overlay.classList.remove('hidden')
+      }
     }
     taps.clear()
     const y = travelHeight(pos.x, pos.z) + 1.19 * heroScale
@@ -602,7 +654,7 @@ function start() {
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     camera.updateProjectionMatrix()
     landscape.update(pos, groundWindow(camera, pitch, y))
-    locate(camera, hero.root.position, !overlay.classList.contains('hidden'))
+    locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle || run?.channeling) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
@@ -638,6 +690,7 @@ function start() {
     glimmer(time, run)
     mist(run)
     log.update()
+    quest.update()
     rotateMill(time)
     breeze.value = time
     map.draw(hero.root.rotation.y, route, time)

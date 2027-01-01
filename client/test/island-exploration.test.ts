@@ -96,9 +96,10 @@ test('remote sightings keep the last observed position and ownership until scann
   assert.ok(run.monsters[0].seen?.live)
   assert.equal(b.found, 1)
   b.state = 'ground'
+  assert.ok(run.cast({ skill: 'flare' }))
   run.advance(b, 2)
   assert.equal(run.collected, 1)
-  assert.equal(b.taken, 7)
+  assert.ok(Math.abs(b.taken! - 7) < 1e-8)
 })
 
 test('discovery and pickup occur separately and each star counts exactly once', () => {
@@ -111,8 +112,9 @@ test('discovery and pickup occur separately and each star counts exactly once', 
   run.advance({ x: p.x - pickupRadius - 0.01, z: p.z }, 1)
   assert.equal(run.collected, 0)
   run.advance(p, 1)
+  assert.equal(run.collected, 0)
   run.advance(p, 1)
-  assert.equal(run.balls[5].taken, 17)
+  assert.ok(Math.abs(run.balls[5].taken! - 18) < 1e-8)
   assert.equal(run.collected, 1)
   assert.ok(run.distance > 0 && run.retrace === 0)
   run.advance(spawn, 1)
@@ -161,7 +163,7 @@ test('every star is collectable on foot in one run without teleportation or divi
     pace = new Pace()
   for (const [i, p] of orbs.entries()) {
     const steps = nav.route(pos, p)
-    for (let tick = 0; steps.length && tick < 90 * duration; tick++) {
+    for (let tick = 0; run.balls[i].state !== 'collected' && tick < 90 * duration; tick++) {
       if (!run.fighting) {
         pace.advance(pos, 0, 0, steps, nav, 1 / 90, (from, to) => !run.blocker(from, to))
         if (run.balls[i].state === 'carried' && run.nearby()?.carrying === run.balls[i]) {

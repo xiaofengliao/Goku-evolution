@@ -1,5 +1,5 @@
-import { bridges, onBridge, type Point } from './map.ts'
-import { screen, tunnels } from './plan.ts'
+import type { Point } from './map.ts'
+import { screen } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 import type { Orb } from './exploration.ts'
 
@@ -26,7 +26,12 @@ export function alertOpacity(time?: number) {
   return time === undefined ? 0.65 : 0.55 + 0.36 * Math.cos(time * Math.PI)
 }
 
-export const guardRadius = 2.45
+export const rhinoRange = 7.5
+export const rhinoWindup = 0.9
+export const rhinoDamage = 34
+export const strikePeriod = 1.6
+export const holderRadius = 1.65
+export const informant = 9
 export const orbHpMultiplier = 5
 export const windupSeconds = 3
 export const leapSeconds = 0.6
@@ -35,31 +40,33 @@ export const profiles: Record<
   { alert: number; radius: number; speed: number; hp: number; water: number; ki: number }
 > = {
   0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6, ki: 0 },
-  2: { alert: 0, radius: 8, speed: 2.1, hp: 80, water: 8, ki: 0 },
-  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 1, ki: 0 },
-  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 2, ki: 10 },
-  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5, water: 3, ki: 0 },
-  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25, water: 5, ki: 20 },
+  2: { alert: 0, radius: 5, speed: 2.1, hp: 80, water: 8, ki: 0 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 3, ki: 0 },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 6, ki: 0 },
+  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5, water: 0, ki: 10 },
+  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25, water: 0, ki: 20 },
+  [informant]: { alert: 0, radius: 3.8, speed: 1.8, hp: 18, water: 0, ki: 0 },
 }
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
 export function lootText({ water, ki }: { water: number; ki: number }) {
-  return (water ? '神水 +' + water : '神水已满') + (ki ? ' · 气 +' + ki : '')
+  if (water) return '神水 +' + water
+  if (ki) return '药水 · 回气 ' + ki
+  return '线索概率 1/3'
 }
-type Activity = 'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'guard' | 'away' | 'holding' | 'defeated'
+type Activity = 'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'attack' | 'holding' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
   charge: '蓄力',
   leap: '飞扑',
   patrol: '巡逻',
-  guard: '封路',
-  away: '让路',
+  attack: '重拳',
   holding: '持珠强化',
   defeated: '已击败',
 }
 type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number; blind: number }
-type Stop = Point & { pause?: number; breakFromGuard?: boolean }
+type Stop = Point & { pause?: number }
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
 export const idleYaw = (slot: number) => (slot % 2 ? 0.52 : -0.47)
@@ -73,61 +80,12 @@ export function* patrolSpokes(nav: Navigation, p: Point, yaw: number, radius: nu
   }
 }
 
-export type Spawn = Point & { id: number; road?: { along: Point; away: Point } }
-
-// The seal stays on the narrowest part of the crossing. The guard walks along
-// the road, then steps off it, leaving time to get through from either side.
-function post(home: Point, road?: Spawn['road']) {
-  if (road) {
-    return {
-      gate: home,
-      stops: [
-        { ...road.along, pause: 2.8 },
-        { ...home, pause: 2.8 },
-        { ...road.away, pause: 4.5, breakFromGuard: true },
-        { ...home },
-      ],
-    }
-  }
-  const bridge = bridges.find((b) => distance(b, home) < 5)
-  if (bridge) {
-    const at = (along: number, across = 0) => onBridge(bridge, along, across)
-    return {
-      gate: at(0),
-      stops: [
-        { ...at(-0.85), pause: 2.8 },
-        { ...at(0.85), pause: 2.8 },
-        at(7),
-        { ...at(7, 4), pause: 4.5, breakFromGuard: true },
-        at(7),
-        at(0.85),
-      ],
-    }
-  }
-  const tunnel = tunnels.find((t) => distance(t, home) <= t.length)!
-  const sign = Math.sign(tunnel.eastWest ? home.x - tunnel.x : home.z - tunnel.z)
-  const at = (along: number, across = 0) =>
-    tunnel.eastWest
-      ? { x: home.x + sign * along, z: home.z - across }
-      : { x: home.x + across, z: home.z + sign * along }
-  return {
-    gate: at(-4),
-    stops: [
-      { ...at(-4.85), pause: 2.8 },
-      { ...at(-3.15), pause: 2.8 },
-      at(1),
-      { ...at(1, -5), pause: 4.5, breakFromGuard: true },
-      at(1),
-      at(-3.15),
-    ],
-  }
-}
+export type Spawn = Point & { id: number }
 
 export class Monster implements Point {
   readonly id: number
   readonly home: Point
   readonly profile: (typeof profiles)[number]
-  readonly post?: { gate: Point; stops: Stop[] }
   x: number
   z: number
   yaw: number
@@ -168,11 +126,12 @@ export class Monster implements Point {
     this.blind = seconds
     this.moving = false
     this.tuskTime = 0
-    if (this.activity === 'counter') this.activity = 'patrol'
+    this.attackLeft = 0
+    if (this.activity === 'counter' || this.activity === 'attack') this.activity = 'patrol'
   }
   walked = 0
   moving = false
-  constructor({ x, z, id, road }: Spawn, index: number, nav: Navigation) {
+  constructor({ x, z, id }: Spawn, index: number, nav: Navigation) {
     this.id = id
     this.home = { x, z }
     this.x = x
@@ -180,17 +139,7 @@ export class Monster implements Point {
     this.yaw = idleYaw(index)
     this.profile = profiles[id]
     this.hp = this.maxHp = this.profile.hp
-    if (id === 2) {
-      this.post = post(this.home, road)
-      this.activity = 'guard'
-      let last = this.home
-      for (const stop of this.post.stops) {
-        const path: Stop[] = nav.route(last, stop)
-        Object.assign(path[path.length - 1], stop)
-        this.route.push(...path)
-        last = stop
-      }
-    } else if (id !== 0) this.patrol(nav)
+    if (id !== 0) this.patrol(nav)
   }
   alerts(p: Point) {
     return (
@@ -204,29 +153,31 @@ export class Monster implements Point {
     if (this.activity === 'leap') return Math.max(this.blind, leapSeconds - this.flight)
     return Infinity
   }
-  get sealing() {
-    return this.activity === 'guard' && !this.blind
-  }
-  blocks(from: Point, to: Point) {
-    if (!this.post || !this.sealing) return false
-    const gate = this.post.gate
-    return distance(to, gate) < guardRadius && distance(from, gate) >= guardRadius
-  }
-  get opening() {
-    return this.blind + (this.activity === 'away' ? this.wait : 0)
-  }
-  get untilOpening() {
-    if (!this.sealing) return 0
-    let seconds = this.wait,
-      from: Point = this
-    for (let i = 0; i < this.route.length; i++) {
-      const point = this.route[(this.next + i) % this.route.length]
-      seconds += distance(from, point) / this.profile.speed
-      if (point.breakFromGuard) break
-      seconds += point.pause ?? 0
-      from = point
+  // Only rhinos initiate combat. Other species retaliate at close range.
+  attackLeft = 0
+  strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
+    const rhino = this.id === 2
+    const ready = this.hp > 0 && !this.blind && !this.airborne && this.activity !== 'sleep'
+    if (
+      !ready ||
+      !(rhino || engaged) ||
+      distance(this, player) > (rhino ? rhinoRange : reach) ||
+      !nav.clear(this, player)
+    ) {
+      this.attackLeft = 0
+      if (this.activity === 'attack') this.activity = 'patrol'
+      return 0
     }
-    return seconds
+    if (rhino) {
+      this.activity = 'attack'
+      this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
+      this.moving = false
+    }
+    if (!this.attackLeft) this.attackLeft = rhino ? rhinoWindup : this.id === 6 ? tuskDelay : 0.55
+    this.attackLeft -= seconds
+    if (this.attackLeft > 1e-9) return 0
+    this.attackLeft += this.id === 6 ? tuskPeriod : strikePeriod
+    return rhino ? rhinoDamage : 2
   }
   private patrol(nav: Navigation) {
     this.activity = 'patrol'
@@ -256,7 +207,7 @@ export class Monster implements Point {
     this.yaw = Math.atan2(target.x - this.x, target.z - this.z)
     this.activity = 'leap'
   }
-  private fly(nav: Navigation, elapsed: number, player: Point) {
+  private fly(nav: Navigation, elapsed: number) {
     const from = this.launch!,
       to = this.target!
     const step = Math.min(elapsed, leapSeconds - this.flight)
@@ -274,8 +225,7 @@ export class Monster implements Point {
     if (this.blind) return 0
     this.launch = undefined
     this.target = undefined
-    // Player pickup is recorded by scan() at the end of the frame. Give it priority on a tie.
-    if (to.state !== 'ground' || distance(player, to) <= pickupRadius) this.patrol(nav)
+    if (to.state !== 'ground') this.patrol(nav)
     else {
       this.activity = 'holding'
       // Scale both values once on pickup, preserving any damage taken during windup.
@@ -291,7 +241,7 @@ export class Monster implements Point {
     this.tuskTime = 0
     if (this.activity === 'counter') this.activity = 'patrol'
     this.moving = false
-    if (this.activity === 'defeated') return
+    if (this.activity === 'defeated' || this.activity === 'attack') return
     if (this.activity === 'sleep') {
       if (!this.alerts(p)) return
       this.wake()
@@ -299,10 +249,11 @@ export class Monster implements Point {
     if (this.blind > 0) {
       // Movement time is capped on slow frames. Blindness follows the game clock.
       const delay = Math.min(this.blind, elapsed)
-      if (this.airborne) this.fly(nav, delay, p)
+      if (this.airborne) this.fly(nav, delay)
       this.blind -= delay
-      if (this.blind > 0) return
-      seconds *= 1 - delay / elapsed
+      if (this.blind > 1e-9) return
+      this.blind = 0
+      seconds *= elapsed ? 1 - delay / elapsed : 0
       elapsed -= delay
     }
     if (this.id === 6 && threatened && nav.clear(this, p)) {
@@ -322,7 +273,7 @@ export class Monster implements Point {
       this.takeOff(nav, balls)
     }
     if (this.activity === 'leap') {
-      elapsed = this.fly(nav, elapsed, p)
+      elapsed = this.fly(nav, elapsed)
       if (elapsed <= 0) return
       seconds = Math.min(seconds, elapsed)
     }
@@ -333,7 +284,6 @@ export class Monster implements Point {
       this.wait -= rest
       seconds -= rest
       if (seconds <= 0) return
-      if (this.activity === 'away') this.activity = 'guard'
       const goal = this.route[this.next]
       const length = distance(this, goal)
       const speed = this.profile.speed
@@ -353,7 +303,6 @@ export class Monster implements Point {
       this.x = goal.x
       this.z = goal.z
       seconds -= step / speed
-      if (goal.breakFromGuard) this.activity = 'away'
       this.wait = goal.pause ?? 0
       if (++this.next === this.route.length) this.next = 0
     }
@@ -361,6 +310,7 @@ export class Monster implements Point {
   hit(player: Point, seconds: number) {
     const blinded = Math.min(this.blind, seconds)
     this.blind -= blinded
+    if (this.blind < 1e-9) this.blind = 0
     if (this.id === 6) {
       this.activity = this.blind ? 'patrol' : 'counter'
       const before = this.tuskTime
@@ -376,6 +326,7 @@ export class Monster implements Point {
     if (this.hp > 1e-6) return
     this.blind = 0
     this.activity = 'defeated'
+    this.attackLeft = 0
     this.tuskTime = 0
     this.hp = 0
     if (this.carrying) this.carrying.state = 'ground'

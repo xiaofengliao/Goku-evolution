@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance, guardRadius } from '../src/island/encounters.ts'
+import { distance, informant } from '../src/island/encounters.ts'
 import { Expedition, pickupRadius } from '../src/island/exploration.ts'
-import { trail, zone } from '../src/island/map.ts'
+import { zone } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
 import { bridges, screen, spawn, tunnels, wildlife, type Point } from '../src/island/plan.ts'
@@ -66,12 +66,14 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      Array.from({ length: 5 }, () => wildlife.map((m) => m.id)).flat(),
+      Array.from({ length: 5 }, () => wildlife.map((m) => m.id))
+        .flat()
+        .concat(Array(15).fill(informant)),
     )
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
     assert.ok(run.sense()!.found <= 1)
     assert.ok(monsters.every((m) => (m.activity === 'sleep') === (m.id === 0) && !m.alerts(spawn)))
-    assert.ok(monsters.filter((m) => m.id >= 5 && m.seen).length >= 2)
+    assert.ok(monsters.filter((m) => m.id >= 5 && m.profile.water && m.seen).length >= 2)
     const regions = new Set(balls.map((p) => zone(p.x, p.z)))
     assert.ok(regions.size >= 4)
     for (const axis of ['x', 'z'] as const) {
@@ -114,61 +116,19 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     }
     assert.ok(prizes.size >= 3 && prizes.size <= 6)
     assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
-    assert.equal(layout.wildlife.filter((m) => m.road).length, 8)
-    for (const [i, m] of layout.wildlife.entries()) {
-      if (!m.road) continue
-      assert.equal(m.id, 2)
-      assert.ok(trail(m.x, m.z) <= 0)
-      assert.ok(trail(m.road.away.x, m.road.away.z) > 1)
-      const actor = monsters[i]
-      actor.advance(m, nav, balls, 0)
-      assert.ok(actor.sealing)
-      actor.advance(m, nav, balls, actor.untilOpening + 0.1)
-      assert.ok(actor.opening > 4)
-      assert.ok(distance(actor, actor.post!.gate) > guardRadius)
+    assert.ok(monsters.some((m) => m.id === informant && m.seen))
+    const rhinos = monsters.filter((m) => m.id === 2)
+    assert.equal(rhinos.length, 10)
+    for (const m of rhinos) {
+      assert.ok([...bridges, ...tunnels].every((p) => distance(p, m) > 15))
+      assert.equal(run.blocker(spawn, m), undefined)
+      m.advance(m.home, nav, balls, 2)
+      assert.ok(m.walked > 0)
     }
   }
   assert.equal(zones.size, 10)
   assert.deepEqual(scans, new Set([2, 3, 4]))
   assert.deepEqual(unguarded, new Set([0, 1]))
-})
-
-test('all bridge and tunnel posts block both approaches and can be crossed by waiting', () => {
-  const gates = new Set<string>()
-  for (let seed = 0; seed < 80; seed++) {
-    const layout = scatter(nav, seed)
-    for (const [i, m] of layout.wildlife.entries()) {
-      if (m.id !== 2 || m.road) continue
-      const gate = new Expedition(nav, layout).monsters[i].post!.gate
-      const key = JSON.stringify(gate)
-      if (gates.has(key)) continue
-      gates.add(key)
-      const d = distance(m, gate)
-      const at = (n: number) => ({
-        x: gate.x + ((m.x - gate.x) * n) / d,
-        z: gate.z + ((m.z - gate.z) * n) / d,
-      })
-      for (const dir of [-1, 1]) {
-        const run = new Expedition(nav, layout)
-        const pos = at(-4 * dir),
-          end = at(4 * dir)
-        assert.ok(nav.clear(pos, end), key)
-        const pace = new Pace()
-        const path = [end]
-        for (let tick = 0; tick < 30 * 30 && path.length; tick++) {
-          run.advance(pos, 1 / 30)
-          pace.advance(pos, 0, 0, path, nav, 1 / 30, (from, to) => !run.blocker(from, to))
-          if (tick === 90) {
-            assert.ok(run.monsters[i].sealing)
-            assert.ok(Math.abs(distance(pos, gate) - guardRadius) < 0.2)
-          }
-        }
-        assert.equal(path.length, 0, key)
-        assert.ok(run.monsters[i].opening > 0)
-      }
-    }
-  }
-  assert.equal(gates.size, bridges.length + 2 * tunnels.length)
 })
 
 test('a toad winning a close race stops the player stepping through it but allows retreat', () => {
@@ -180,20 +140,40 @@ test('a toad winning a close race stops the player stepping through it but allow
   assert.equal(run.blocker(p, { ...p, x: p.x + 0.04 }), undefined)
 })
 
-test('known routes allow a full hunt on foot, waiting for guards and fighting holders', () => {
+test('known routes allow a full hunt on foot, blinding nearby rhinos and fighting holders', () => {
   for (const seed of [0, 42, 12345678, 52576917, 99999999]) {
     const run = new Expedition(nav, scatter(nav, seed))
     const pos = { ...spawn },
       pace = new Pace()
     for (const ball of run.balls) {
       if (ball.state === 'collected') continue
-      const path = nav.route(pos, ball)
-      while ((path.length || run.fighting) && !run.outcome) {
+      let path = nav.route(pos, ball)
+      let target: (typeof run.monsters)[number] | undefined
+      while (ball.state !== 'collected' && !run.outcome) {
+        const danger = run.monsters.find((m) => m.activity === 'attack' && m.attackLeft < 0.4)
+        const race = run.monsters.some(
+          (m) =>
+            m.seen?.live && m.activity === 'charge' && !m.blind && distance(m, ball) < 24 && m.chargeLeft < 1,
+        )
+        // Leave a long combo to deal with a nearby rhino first.
+        if (danger || race) {
+          const holding = run.fighting?.carrying
+          if (run.cast({ skill: 'flare' }) && danger && holding) {
+            target = danger
+            path = run.pursuitRoute(target)
+          }
+        }
+        assert.equal(run.deaths, 0, 'seed ' + seed)
+        if (target && !target.hp) {
+          target = undefined
+          path = nav.route(pos, ball)
+        }
         if (!run.fighting) {
           pace.advance(pos, 0, 0, path, nav, 1 / 30, (from, to) => !run.blocker(from, to))
         }
         run.advance(pos, 1 / 30)
-        if (!run.fighting && run.nearby()?.carrying) assert.ok(run.engage())
+        if (!run.fighting && target) run.engage(target)
+        if (!target && !run.fighting && run.nearby()?.carrying) assert.ok(run.engage())
       }
       assert.equal(ball.state, 'collected', 'seed ' + seed)
     }
