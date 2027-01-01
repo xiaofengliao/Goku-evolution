@@ -50,6 +50,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
     return label
   })
   const rings = new Map<number, ReturnType<typeof boundary>>()
+  let current: Expedition | undefined
   const project = new T.Vector3()
   const beam = new T.Group()
   const spark = new T.Mesh(new T.IcosahedronGeometry(0.17, 1), new T.MeshBasicMaterial({ color: 0xf4ffff }))
@@ -67,6 +68,16 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
   const a = new T.Vector3(),
     b = new T.Vector3()
   return (camera: T.Camera, time: number, run?: Expedition, warning?: Monster) => {
+    if (current !== run) {
+      // The next hunt reuses the actors but not their terrain-projected boundaries.
+      for (const ring of rings.values()) {
+        scene.remove(ring)
+        ring.geometry.dispose()
+        ring.material.dispose()
+      }
+      rings.clear()
+      current = run
+    }
     const fighting = run?.fighting
     const target = run?.channeling ? undefined : (warning ?? fighting ?? run?.nearby())
     const hidden = signs.parentElement!.classList.contains('hidden')

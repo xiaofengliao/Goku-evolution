@@ -29,7 +29,7 @@ export function islandOrbs(scene: T.Scene) {
     glow.scale.setScalar(2.45)
     mesh.add(glow)
     scene.add(mesh)
-    return { mesh, glow, rest: mesh.position.y }
+    return { mesh, glow }
   })
   const ring = new T.Mesh(
     new T.RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2),
@@ -38,10 +38,13 @@ export function islandOrbs(scene: T.Scene) {
   scene.add(ring)
   return (time: number, run?: Expedition) => {
     ring.visible = false
-    for (const [i, { mesh, glow, rest }] of balls.entries()) {
+    for (const [i, { mesh, glow }] of balls.entries()) {
       const ball = run?.balls[i]
       const since = ball?.taken === undefined ? Infinity : run!.elapsed - ball.taken
       mesh.visible = !ball || (!!ball.seen?.live && ball.state === 'ground')
+      if (!mesh.visible && since >= 0.48) continue
+      const { x, z } = ball ?? orbs[i]
+      const rest = floor(x, z) + 0.9
       if (ball && run && since < 0.48) {
         const t = since / 0.48
         ring.visible = true
@@ -57,10 +60,9 @@ export function islandOrbs(scene: T.Scene) {
         mesh.scale.setScalar(0.87 * (1 - t * t))
         continue
       }
-      if (!mesh.visible) continue
       mesh.scale.setScalar(0.87)
-      mesh.position.x = ball?.x ?? orbs[i].x
-      mesh.position.z = ball?.z ?? orbs[i].z
+      mesh.position.x = x
+      mesh.position.z = z
       mesh.position.y = rest + 0.09 * Math.sin(time * 2 + i)
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }

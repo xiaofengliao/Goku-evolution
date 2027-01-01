@@ -3,7 +3,7 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
-import { profiles } from './encounters'
+import { profiles, idleYaw } from './encounters'
 import { wildlife } from './plan'
 
 // Keep legacy models in the gallery. Only these six species inhabit the island.
@@ -11,7 +11,7 @@ export const encounters: [number, number, number, number][] = wildlife.map(({ id
   id,
   x,
   z,
-  i % 2 ? 0.52 : -0.47,
+  idleYaw(i),
 ])
 
 export function inhabitants(scene: T.Scene, onOpen: () => void) {

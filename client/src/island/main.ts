@@ -2,6 +2,7 @@ import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
 import type { Monster } from './encounters'
+import { scatter, parseSeed, randomSeed } from './placements'
 import { Expedition } from './exploration'
 import { journal } from './journal'
 import { veil } from './fog'
@@ -182,10 +183,10 @@ function start() {
     angle.close()
     releaseInputs()
   })
-  function reset(mode: 'title' | 'hunt' | 'roam') {
+  function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
     home()
     camera.zoom = 1
-    run = mode === 'hunt' ? new Expedition(nav) : undefined
+    run = mode === 'hunt' ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed))) : undefined
     map.setRun(run)
     log.setMode(mode, run)
     notify(run ? '虚线内会惊醒怪物　·　靠近后可交战' : '自由漫游　·　打开全岛地图看景')
@@ -399,8 +400,9 @@ function start() {
     if (run?.outcome) log.open()
     requestAnimationFrame(frame)
   }
-  const mode = new URLSearchParams(location.search).get('mode')
-  reset(mode === 'roam' || mode === 'hunt' ? mode : 'title')
+  const params = new URLSearchParams(location.search)
+  const mode = params.get('mode')
+  reset(mode === 'roam' || mode === 'hunt' ? mode : 'title', parseSeed(params.get('seed')))
   frame(then)
   byId('loading').remove()
 }

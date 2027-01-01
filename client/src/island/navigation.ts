@@ -1,6 +1,7 @@
 import { relief } from './ridges.ts'
 import { heroScale, landmarkScale } from './scale.ts'
 import {
+  spawn,
   buildings,
   crossing,
   dry,
@@ -109,18 +110,20 @@ export class Navigation {
     }
     return true
   }
-  // Search the navigation grid only on a click. A blocked destination still
-  // resolves to the closest reachable bank, doorway or stretch of sand.
+  // Reuse the search buffers for both click routes and initial island connectivity.
   private parent = new Int32Array(cols * rows)
   private queue = new Int32Array(cols * rows)
-  route(from: Point, target: Point, seen?: Knowledge) {
-    const to = {
-      x: clamp(target.x, midX - limits.x, midX + limits.x),
-      z: clamp(target.z, midZ - limits.z, midZ + limits.z),
+  private connected?: Uint8Array
+  reachable(x: number, z: number) {
+    if (!this.valid(x, z)) return false
+    if (!this.connected) {
+      const n = this.search(index(spawn.x, spawn.z), -1)
+      this.connected = new Uint8Array(this.blocked.length)
+      for (let i = 0; i < n; i++) this.connected[this.queue[i]] = 1
     }
-    if (this.clear(from, to, seen)) return [to]
-    const start = index(from.x, from.z),
-      end = index(to.x, to.z)
+    return this.connected[index(x, z)] === 1
+  }
+  private search(start: number, end: number, seen?: Knowledge) {
     // 0 = unseen, 1 = solid. The outermost row and column are solid
     // ocean, so all four neighbours of an open cell exist.
     const parent = this.parent
@@ -143,6 +146,18 @@ export class Navigation {
         queue[count++] = q
       }
     }
+    return count
+  }
+  route(from: Point, target: Point, seen?: Knowledge) {
+    const to = {
+      x: clamp(target.x, midX - limits.x, midX + limits.x),
+      z: clamp(target.z, midZ - limits.z, midZ + limits.z),
+    }
+    if (this.clear(from, to, seen)) return [to]
+    const start = index(from.x, from.z),
+      end = index(to.x, to.z)
+    const count = this.search(start, end, seen)
+    const { parent, queue } = this
     let best = end
     if (parent[end] <= 1) {
       const tx = end % cols,

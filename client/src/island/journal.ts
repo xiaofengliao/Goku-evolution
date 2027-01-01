@@ -1,6 +1,7 @@
 import { orbImages } from '../relics'
 import { clock, cost, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
+import { formatSeed, parseSeed } from './placements'
 import { orbs } from './plan'
 
 const el = (id: string) => document.getElementById(id)!
@@ -50,7 +51,7 @@ function report(run: Expedition) {
 
 export function journal(
   openMap: (sense: boolean, slot?: number) => void,
-  reset: (mode: 'hunt' | 'roam' | 'title') => void,
+  reset: (mode: 'hunt' | 'roam' | 'title', code?: number) => void,
   pause: () => void,
 ) {
   const dialog = el('journal') as HTMLDialogElement
@@ -62,6 +63,7 @@ export function journal(
   let run: Expedition | undefined
   let until = 0
   let pending: 'hunt' | 'title' = 'title'
+  let pendingSeed: number | undefined
   let lastSecond = -1,
     water = -1,
     earned = 0
@@ -177,7 +179,9 @@ export function journal(
   function open() {
     if (dialog.open || launch.open) return
     pause()
-    el('journalMode').textContent = run ? '龟仙岛 · 寻珠挑战' : '龟仙岛 · 自由漫游'
+    el('journalMode').textContent =
+      run?.seed !== undefined ? '寻珠挑战 · 局号 ' + formatSeed(run.seed) : '龟仙岛 · 自由漫游'
+    el('retrySeed').hidden = run?.seed === undefined
     el('journalTitle').textContent =
       run?.outcome === 'complete'
         ? '七星集齐！'
@@ -186,16 +190,23 @@ export function journal(
           : '已暂停'
     el('resume').hidden = !!run?.outcome
     el('report').hidden = !run
-    el('restart').textContent = run ? (run.outcome ? '再来一局' : '重新寻珠') : '开始寻珠'
+    el('restart').textContent = run ? '随机新局' : '开始寻珠'
     el('confirmExit').hidden = true
     dialog.querySelector('footer')!.hidden = false
     if (run) report(run)
     dialog.showModal()
     dialog.scrollTop = 0
   }
-  function change(mode: 'hunt' | 'title') {
-    if (!run || run.outcome) return reset(mode)
+  function change(mode: 'hunt' | 'title', code?: number) {
+    if (!run || run.outcome) return reset(mode, code)
     pending = mode
+    pendingSeed = code
+    el('confirmExit').querySelector('p')!.textContent =
+      mode === 'title'
+        ? '离开后将清空本局进度。'
+        : code === undefined
+          ? '清空当前进度，开始随机新局？'
+          : '保留布点，清空进度重新挑战？'
     dialog.querySelector('footer')!.hidden = true
     el('confirmExit').hidden = false
     el('keep').focus()
@@ -208,11 +219,18 @@ export function journal(
     el('confirmExit').hidden = true
     dialog.querySelector('footer')!.hidden = false
   }
-  el('leave').onclick = () => reset(pending)
+  el('leave').onclick = () => reset(pending, pendingSeed)
+  el('retrySeed').onclick = () => change('hunt', run?.seed)
   el('resume').onclick = () => dialog.close()
   el('restart').onclick = () => change('hunt')
   el('quit').onclick = () => change('title')
-  el('begin').onclick = () => reset('hunt')
+  el('huntStart').onsubmit = (e) => {
+    e.preventDefault()
+    const input = el('seedInput') as HTMLInputElement
+    const code = parseSeed(input.value)
+    input.value = ''
+    reset('hunt', code)
+  }
   el('roam').onclick = () => reset('roam')
   sense.onclick = () => openMap(true)
   el('time').onclick = open

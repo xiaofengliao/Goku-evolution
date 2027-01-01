@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { displayLayout } from '../src/island/plan.ts'
 import { Expedition, cost, duration } from '../src/island/exploration.ts'
 import { distance, trainingSeconds } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
@@ -19,7 +20,7 @@ const nav = new Navigation()
 const bridge = (along: number) => onBridge(bridges[1], along)
 
 test('preview and invalid casts cannot spend energy, reveal terrain, cancel an encounter or pass time', () => {
-  const run = new Expedition(nav)
+  const run = new Expedition(nav, displayLayout)
   const m = run.monsters[4]
   run.advance(bridge(3), 0.1)
   assert.ok(run.engage())
@@ -40,7 +41,7 @@ test('preview and invalid casts cannot spend energy, reveal terrain, cancel an e
   assert.equal(m.hp, m.maxHp)
 })
 test('a warp crosses an active gate without unlocking it, faking walking distance or paying itself back', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[4]
   run.advance(bridge(4), 0.1)
   const walked = run.distance
@@ -58,7 +59,7 @@ test('a warp crosses an active gate without unlocking it, faking walking distanc
   assert.equal(run.ki, 10)
 })
 test('a landing can surprise a sleeper and take a loose orb, even the last one', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   const p = { x: m.x - 17, z: m.z - 8 }
@@ -81,7 +82,7 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
   assert.ok(!run.cast({ skill: 'flare' }))
 })
 test('spending energy requires new footsteps to recharge, waiting and retracing cannot refill it', () => {
-  const run = new Expedition(nav)
+  const run = new Expedition(nav, displayLayout)
   run.ki = maxKi - 2
   const path = Array.from({ length: cellsPerKi }, (_, i) => ({ x: spawn.x + i + 1, z: spawn.z }))
   for (const p of path) run.advance(p, 0.25)
@@ -95,8 +96,8 @@ test('spending energy requires new footsteps to recharge, waiting and retracing 
   assert.equal(run.ki, maxKi)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
-  const run = new Expedition(nav),
-    other = new Expedition(nav)
+  const run = new Expedition(nav, displayLayout),
+    other = new Expedition(nav, displayLayout)
   const m = run.monsters[0]
   const p = { x: m.x + 32, z: m.z }
   run.advance(p, 1)
@@ -109,7 +110,7 @@ test('beam targets must be live and belong to this run, never a remote sensing r
   assert.equal(run.ki, maxKi)
 })
 test('charging wakes the target, commits movement and releases damage exactly once across frame boundaries', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
   const p = { x: m.x, z: m.z + 16 }
   run.advance(p, 0.1)
@@ -136,7 +137,7 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.equal(run.ki, maxKi - techniques.beam.cost)
 })
 test('a remote finishing blow drops a stolen orb, pickup and water are not duplicated', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   run.advance(m.home, 6)
@@ -152,7 +153,7 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(run.earned, m.profile.water)
 })
 test('an already trained toad survives a beam and still holds its orb until defeated', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   run.advance(m.home, trainingSeconds + 6)
@@ -169,7 +170,7 @@ test('an already trained toad survives a beam and still holds its orb until defe
   assert.equal(run.earned, m.profile.water)
 })
 test('solar flare opens the road temporarily without changing patrol phase, water or health', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[4],
     p = bridge(4)
   run.advance(p, 2)
@@ -192,7 +193,7 @@ test('solar flare opens the road temporarily without changing patrol phase, wate
   assert.equal(run.uses.flare, 1)
 })
 test('solar flare affects only awake live threats and buys enough time to beat a racing toad', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   const sleeper = run.monsters[5]
@@ -212,7 +213,7 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   assert.equal(run.collected, 1)
 })
 test('an attack cannot settle after timeout and new hunts reset all skill state', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[4]
   run.advance(spawn, duration - 0.5)
   run.advance(bridge(4), 0)
@@ -221,7 +222,7 @@ test('an attack cannot settle after timeout and new hunts reset all skill state'
   assert.equal(run.outcome, 'timeout')
   assert.equal(m.hp, m.maxHp)
   assert.ok(!run.cast({ skill: 'flare' }))
-  const fresh = new Expedition(nav)
+  const fresh = new Expedition(nav, displayLayout)
   assert.equal(fresh.ki, maxKi)
   assert.equal(fresh.lastCast, undefined)
   assert.equal(fresh.monsters[4].blind, 0)
@@ -229,7 +230,7 @@ test('an attack cannot settle after timeout and new hunts reset all skill state'
 })
 
 test('a visible monster on the other side of a mountain cannot be shot or woken through it', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
   const p = { x: m.x + 17, z: m.z - 12 }
   assert.ok(nav.valid(p.x, p.z))
@@ -243,7 +244,7 @@ test('a visible monster on the other side of a mountain cannot be shot or woken 
 })
 
 test('time spent charging counts toward a toad’s training', () => {
-  const run = new Expedition(nav),
+  const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
   run.advance(m.home, 6)
   assert.equal(m.activity, 'train')
@@ -259,7 +260,7 @@ test('time spent charging counts toward a toad’s training', () => {
 
 test('the very same running route loses the race without a flare and wins with it', () => {
   for (const use of [false, true]) {
-    const run = new Expedition(nav),
+    const run = new Expedition(nav, displayLayout),
       m = run.monsters[0],
       b = run.balls[1]
     const pos = { x: m.x, z: m.z + 16 },

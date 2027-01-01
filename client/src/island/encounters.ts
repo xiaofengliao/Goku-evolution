@@ -1,5 +1,5 @@
 import { bridges, onBridge, type Point } from './map.ts'
-import { screen, wildlife } from './plan.ts'
+import { screen, tunnels } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 import type { Orb } from './exploration.ts'
 
@@ -33,11 +33,23 @@ type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: num
 type Stop = Point & { pause?: number; breakFromGuard?: boolean }
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
+export const idleYaw = (slot: number) => (slot % 2 ? 0.52 : -0.47)
+
+// Terrain checks during placement and actual patrol planning must agree.
+export function* patrolSpokes(nav: Navigation, p: Point, yaw: number, radius: number) {
+  for (let i = 0; i < 12; i++) {
+    const a = yaw + i * 2.4
+    const end = { x: p.x + radius * Math.sin(a), z: p.z + radius * Math.cos(a) }
+    if (nav.clear(p, end)) yield end
+  }
+}
+
 // The seal stays on the narrowest part of the crossing. The guard walks along
 // the road, then steps off it, leaving time to get through from either side.
 function post(home: Point) {
-  if (distance(bridges[1], home) < 5) {
-    const at = (along: number, across = 0) => onBridge(bridges[1], along, across)
+  const bridge = bridges.find((b) => distance(b, home) < 5)
+  if (bridge) {
+    const at = (along: number, across = 0) => onBridge(bridge, along, across)
     return {
       gate: at(0),
       stops: [
@@ -50,7 +62,12 @@ function post(home: Point) {
       ],
     }
   }
-  const at = (along: number, across = 0) => ({ x: home.x + across, z: home.z + along })
+  const tunnel = tunnels.find((t) => distance(t, home) <= t.length)!
+  const sign = Math.sign(tunnel.eastWest ? home.x - tunnel.x : home.z - tunnel.z)
+  const at = (along: number, across = 0) =>
+    tunnel.eastWest
+      ? { x: home.x + sign * along, z: home.z - across }
+      : { x: home.x + across, z: home.z + sign * along }
   return {
     gate: at(-4),
     stops: [
@@ -86,13 +103,12 @@ export class Monster implements Point {
   blind = 0
   walked = 0
   moving = false
-  constructor(index: number) {
-    const { x, z, id } = wildlife[index]
+  constructor({ x, z, id }: Point & { id: number }, index: number) {
     this.id = id
     this.home = { x, z }
     this.x = x
     this.z = z
-    this.yaw = index % 2 ? 0.52 : -0.47
+    this.yaw = idleYaw(index)
     this.profile = profiles[id]
     this.hp = this.maxHp = this.profile.hp
     if (id === 2) this.post = post(this.home)
@@ -137,13 +153,9 @@ export class Monster implements Point {
     // Out-and-back spokes keep every leg on navigable ground, even in
     // cluttered forests. Choose the trail once, never re-plan each frame.
     const origin = { x: this.x, z: this.z }
-    for (let i = 0; i < 12 && this.route.length < 6; i++) {
-      const a = this.yaw + i * 2.4
-      const p = {
-        x: this.x + this.profile.radius * Math.sin(a),
-        z: this.z + this.profile.radius * Math.cos(a),
-      }
-      if (nav.clear(this, p)) this.route.push({ ...p, pause: 0.8 }, origin)
+    for (const p of patrolSpokes(nav, this, this.yaw, this.profile.radius)) {
+      this.route.push({ ...p, pause: 0.8 }, origin)
+      if (this.route.length === 6) break
     }
   }
   wake(nav: Navigation, balls: Orb[]) {

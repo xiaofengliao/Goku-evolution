@@ -120,7 +120,7 @@ export const lookouts = tunnels.map((t) => ({
 }))
 export const destinations = [...sites, ...lookouts, ...bridges]
 
-// Shared fixed placements. Each expedition owns its own moving objects and memory.
+// Authored display positions for free roam. The order also fixes the roster and star numbers.
 export const orbs = [
   [215, 864],
   [210, 349],
@@ -156,6 +156,8 @@ export const wildlife = [
   [8, 1451, 748],
   [5, 732, 675],
 ].map(([id, u, v]) => ({ id, ...point(u, v) }))
+
+export const displayLayout = { orbs, wildlife }
 
 // Stand clear of the display models when inspecting the bridge or an orb.
 export function viewpoint(p: Point): Point {

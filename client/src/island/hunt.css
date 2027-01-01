@@ -734,3 +734,65 @@ button {
     bottom: calc(260px + env(safe-area-inset-bottom, 0px));
   }
 }
+#launch #huntStart label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85em;
+  background: #0a2628bf;
+  border: 1px solid #b0e4cc80;
+  border-radius: 12px;
+  padding: 0.45em 0.9em;
+  margin: 0 0 1.2em;
+  font-weight: 700;
+  color: #ffdf89;
+}
+#seedInput {
+  width: 7.5em;
+  font: 600 max(16px, 0.95em) system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: #fff7d2;
+  border: none;
+  border-left: 1px solid #b0e4cc80;
+  padding: 0 0 0 0.85em;
+  border-radius: 0;
+  background: transparent;
+  user-select: text;
+}
+#seedInput::placeholder {
+  color: #bfdbd1;
+  font-weight: 450;
+  font-size: 0.88em;
+}
+#seedInput:focus {
+  outline: none;
+}
+#huntStart label:focus-within {
+  box-shadow: 0 0 0 2px #ffdb7a;
+}
+#journalMode {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+#retrySeed {
+  color: #a6f5dc;
+}
+@media (max-width: 460px) {
+  #journal footer button,
+  #journal #resume {
+    font-size: 13px;
+    padding: 0.7em 0.9em;
+  }
+  #journalMode {
+    font-size: 11px;
+  }
+}
+@media (max-height: 370px) {
+  #launch p {
+    margin: 0.65em 0;
+  }
+  #launch #huntStart label {
+    margin-bottom: 0.8em;
+    padding: 0.3em 0.8em;
+  }
+}

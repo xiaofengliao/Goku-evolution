@@ -2,7 +2,7 @@ import { crossing, dry } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
 import { distance, reach, Monster } from './encounters.ts'
-import { screen, limits, midX, midZ, orbs, spawn, wildlife, type Point } from './plan.ts'
+import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
   beamDamage,
   beamDuration,
@@ -17,10 +17,9 @@ import {
   type Skill,
 } from './techniques.ts'
 import { travelHeight } from './pace.ts'
+import { inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
 
-export { screen }
-export const radarRange = 1
-export const senseRange = 2.5
+export { screen, inRange, radarRange, senseRange }
 export const cost = 10
 export const duration = 20 * 60
 export const pickupRadius = 1.25
@@ -36,10 +35,6 @@ const index = (x: number, z: number) => {
     j = Math.floor(z - grid.north)
   return i < 0 || j < 0 || i >= grid.width || j >= grid.height ? -1 : j * grid.width + i
 }
-export function inRange(a: Point, b: Point, range = radarRange) {
-  return Math.abs(a.x - b.x) <= screen.x * range && Math.abs(a.z - b.z) <= screen.z * range
-}
-
 // The map fog is persistent. Each cell represents one tile, sampled at the centre.
 // Object sightings use exact world coordinates, independent of the grid.
 function footprint(p: Point, r: number) {
@@ -85,8 +80,9 @@ export class Expedition {
   readonly fog = new Uint8Array(cells)
   private readonly terrain = (classification ??= classify())
   readonly position: Point = { ...spawn }
-  readonly balls: Orb[] = orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
-  readonly monsters = wildlife.map((_, i) => new Monster(i))
+  readonly seed?: number
+  readonly balls: Orb[]
+  readonly monsters: Monster[]
   private readonly nav: Navigation
   fighting?: Monster
   defeated = 0
@@ -109,7 +105,10 @@ export class Expedition {
   collected = 0
   outcome?: Outcome
 
-  constructor(nav: Navigation) {
+  constructor(nav: Navigation, layout: Layout = scatter(nav)) {
+    this.seed = layout.seed
+    this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
+    this.monsters = layout.wildlife.map((m, i) => new Monster(m, i))
     this.nav = nav
     this.visit(spawn)
     this.scan(false)
@@ -218,8 +217,12 @@ export class Expedition {
     return this.monsters.find(
       (m) =>
         m.blocks(from, to) ||
-        // A direct route to a stolen star stops in front of its holder.
-        (m.carrying && distance(to, m) < 1.65 && distance(from, m) >= 1.65 && this.nav.clear(from, m)),
+        // The toad can win while the player is already inside its radius.
+        // Block steps towards it but always allow backing out.
+        (m.carrying &&
+          distance(to, m) < 1.65 &&
+          distance(to, m) < distance(from, m) &&
+          this.nav.clear(from, m)),
     )
   }
   sense() {

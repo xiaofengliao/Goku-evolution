@@ -206,10 +206,25 @@
           踏入虚线会惊醒怪物，点击招式可暂停选点。<br />
           击败怪物可得神水，每 <b>10 瓶</b>可用一次神识。
         </p>
-        <div class="entry">
-          <button id="begin" class="gold">开始寻珠 <span>›</span></button>
-          <button id="roam">自由漫游</button>
-        </div>
+        <form id="huntStart" autocomplete="off">
+          <label for="seedInput"
+            >局号
+            <input
+              id="seedInput"
+              type="text"
+              inputmode="numeric"
+              enterkeyhint="go"
+              pattern="[0-9]{1,8}"
+              maxlength="8"
+              title="输入 1 至 8 位数字，留空则随机布点"
+              placeholder="留空随机"
+            />
+          </label>
+          <div class="entry">
+            <button type="submit" id="begin" class="gold" autofocus>开始寻珠 <span>›</span></button>
+            <button type="button" id="roam">自由漫游</button>
+          </div>
+        </form>
       </section>
     </dialog>
     <dialog id="journal" aria-labelledby="journalTitle">
@@ -228,7 +243,8 @@
       </section>
       <footer>
         <button id="quit">返回标题</button>
-        <button id="restart">重新寻珠</button>
+        <button id="retrySeed" hidden>同局重试</button>
+        <button id="restart">随机新局</button>
       </footer>
       <section id="confirmExit" hidden>
         <p>离开后将清空本局进度。</p>
