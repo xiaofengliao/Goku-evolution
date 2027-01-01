@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { charge } from './techniques'
 import { character } from '../goku/motion'
 import { clamp, floor, trees, type Point } from './map'
 import { horizontalScale } from './pace'
@@ -28,15 +29,24 @@ export class Walker {
     this.root.scale.setScalar(scale)
     this.gait = new Gait(scale)
   }
-  reset() {
+  reset(yaw?: number) {
     this.gait = new Gait(this.scale)
+    if (yaw !== undefined) this.gait.yaw = yaw
   }
-  update(p: Point, dx: number, dz: number, dt: number, time: number, remaining = Infinity, target?: Point) {
+  update(
+    p: Point,
+    dx: number,
+    dz: number,
+    dt: number,
+    time: number,
+    remaining = Infinity,
+    target?: Point,
+    charging?: number,
+  ) {
     if (target) {
       const face = atan2(p.x - target.x, p.z - target.z)
       if (this.gait.yaw !== face) {
-        this.reset()
-        this.gait.yaw = face
+        this.reset(face)
       }
     }
     const gait = this.gait
@@ -67,7 +77,14 @@ export class Walker {
         side * (0.17 + 0.052 * f + 0.023 * breath),
       )
       elbow.rotation.x = 0.105 + f * (0.32 + 0.55 * run) - 0.08 * step
-      if (target) {
+      if (charging !== undefined) {
+        const thrust = T.MathUtils.smoothstep(charging, charge - 0.16, charge + 0.04)
+        this.torso.rotation.y = 0.55 * (1 - thrust)
+        this.torso.rotation.x = -0.07 - 0.18 * thrust
+        this.head.rotation.y = -this.torso.rotation.y
+        arm.rotation.set(0.14 + 1.41 * thrust, side * 0.37, -side * 0.11)
+        elbow.rotation.x = 1.84 - 1.65 * thrust
+      } else if (target) {
         const thrust = 0.5 + 0.5 * cos(4 * Math.PI * time + 1.2)
         arm.rotation.set(0.88 + 0.53 * thrust, side * 0.23, side * 0.17)
         elbow.rotation.x = 1.12 - 0.87 * thrust

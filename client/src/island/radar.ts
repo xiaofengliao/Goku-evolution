@@ -285,9 +285,9 @@ export function radar(
     if (forecasting && !mini) rectangle(ctx, senseRange)
     for (const m of run.monsters) {
       if (!m.seen) continue
-      const { x, z, live, activity } = m.seen
+      const { x, z, live, activity, blind } = m.seen
       const asleep = activity === 'sleep'
-      const guarding = activity === 'guard'
+      const guarding = activity === 'guard' && !blind
       if (asleep || guarding) {
         const center = guarding ? m.post!.gate : m.seen
         const rx = guarding ? guardRadius : screen.x * m.profile.alert
@@ -307,7 +307,15 @@ export function radar(
       const r = mini ? 11 : m.id <= 2 ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
-      ctx.fillStyle = !live ? '#514664' : asleep ? '#346880' : activity === 'away' ? '#147556' : '#ad3651'
+      ctx.fillStyle = !live
+        ? '#514664'
+        : asleep
+          ? '#346880'
+          : blind
+            ? '#946114'
+            : activity === 'away'
+              ? '#147556'
+              : '#ad3651'
       ctx.fill()
       ctx.lineWidth = mini ? 2 : 3
       ctx.strokeStyle = live ? '#ffdfbf' : '#dbcce9'
@@ -566,5 +574,18 @@ export function radar(
     ctx.strokeText('N', 160, 30)
     ctx.fillText('N', 160, 30)
   }
-  return { dialog, draw, open, setRun }
+  function localMap(surface: HTMLCanvasElement) {
+    const g = surface.getContext('2d')!
+    g.save()
+    g.fillStyle = '#123446'
+    g.fillRect(0, 0, surface.width, surface.height)
+    g.translate(surface.width / 2, surface.height / 2)
+    g.scale(surface.width / (2 * screen.x * scale), surface.height / (2 * screen.z * scale))
+    g.translate(-px(pos.x), -py(pos.z))
+    paper(g, [])
+    arrow(g, px(pos.x), py(pos.z), heading, 0.42)
+    intelligence(g, true)
+    g.restore()
+  }
+  return { dialog, draw, open, setRun, localMap }
 }

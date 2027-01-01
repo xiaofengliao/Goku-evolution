@@ -68,7 +68,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
     b = new T.Vector3()
   return (camera: T.Camera, time: number, run?: Expedition, warning?: Monster) => {
     const fighting = run?.fighting
-    const target = warning ?? fighting ?? run?.nearby()
+    const target = run?.channeling ? undefined : (warning ?? fighting ?? run?.nearby())
     const hidden = signs.parentElement!.classList.contains('hidden')
     const guard = run?.monsters.find(
       (m) => m.post && m.seen?.live && m.activity !== 'sleep' && distance(m.post.gate, run.position) < 9,
@@ -122,7 +122,7 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
       tag.hidden = true
       if (!m?.seen?.live || hidden) continue
       const sleep = m.activity === 'sleep',
-        seal = m.activity === 'guard'
+        seal = m.sealing
       if (sleep || seal) {
         const key = seal ? i + tags.length : i
         let ring = rings.get(key)
@@ -150,13 +150,23 @@ export function encounterDisplay(scene: T.Scene, act: () => void) {
       const text =
         m === fighting
           ? '体力 ' + Math.ceil(m.hp) + ' / ' + m.maxHp
-          : sleep
-            ? 'Zz · ' + info.name
-            : m.opening
-              ? '放行 ' + Math.ceil(m.opening) + ' 秒'
-              : info.name + ' · ' + activities[m.activity]
+          : m.blind
+            ? '致盲 ' + Math.ceil(m.blind) + ' 秒'
+            : sleep
+              ? 'Zz · ' + info.name
+              : m.opening
+                ? '放行 ' + Math.ceil(m.opening) + ' 秒'
+                : info.name + ' · ' + activities[m.activity]
       if (tag.textContent !== text) tag.textContent = text
-      tag.className = sleep ? 'sleep' : m.carrying ? 'carried' : m.activity === 'away' ? 'away' : ''
+      tag.className = m.blind
+        ? 'blind'
+        : sleep
+          ? 'sleep'
+          : m.carrying
+            ? 'carried'
+            : m.activity === 'away'
+              ? 'away'
+              : ''
       tag.style.setProperty('--hp', (100 * m.hp) / m.maxHp + '%')
     }
   }

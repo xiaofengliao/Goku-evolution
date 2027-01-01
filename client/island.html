@@ -28,14 +28,43 @@
         <div id="slots" aria-label="龙珠收集进度"></div>
         <b id="count">0 / 7</b>
       </div>
-      <button id="sense" title="预览神识范围 (Q)">
-        <svg viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
-          <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
-          <circle cx="20" cy="20" r="5" fill="currentColor" />
-        </svg>
-        <span>神识<small id="water">神水 10/10</small></span>
-      </button>
+      <div id="deck">
+        <div id="kiLabel">
+          <b>气 <span id="ki">100</span></b
+          ><i></i>
+        </div>
+        <button data-skill="warp" aria-haspopup="dialog" title="瞬间移动 (1)">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M4 9h12M1 15h10M5 21h7M16 4l-6 23M21 4l-6 23M23 9l6 6-9 7" />
+          </svg>
+          <span>瞬移</span><kbd>1</kbd>
+        </button>
+        <button data-skill="beam" aria-haspopup="dialog" title="龟派气功 (2)">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="22" cy="10" r="6" />
+            <path d="M16 7 2 23M24 16 9 30M17 15 5 27M29 3l1-1M22 2V1M30 11h1" />
+          </svg>
+          <span>气功</span><kbd>2</kbd>
+        </button>
+        <button data-skill="flare" aria-haspopup="dialog" title="太阳拳 (3)">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="m16 2 2.6 9 7.7-5.3-5.3 7.7 9 2.6-9 2.6 5.3 7.7-7.7-5.3-2.6 9-2.6-9-7.7 5.3 5.3-7.7L2 16l9-2.6-5.3-7.7 7.7 5.3Z"
+              fill="currentColor"
+              stroke-width="1"
+            />
+          </svg>
+          <span>太阳拳</span><kbd>3</kbd>
+        </button>
+        <button id="sense" title="预览神识范围 (Q)">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
+            <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
+            <circle cx="20" cy="20" r="5" fill="currentColor" />
+          </svg>
+          <span>神识<small id="water">神水 10/10</small></span>
+        </button>
+      </div>
       <div id="signs" aria-hidden="true"></div>
       <div id="passage" hidden></div>
       <button id="interact" hidden><strong></strong><small></small></button>
@@ -103,6 +132,32 @@
       </nav>
       <div id="hint">点击地面或小地图寻路　·　WASD 快跑　·　滚轮缩放</div>
     </main>
+    <dialog id="technique" aria-labelledby="techName">
+      <div class="techLayout">
+        <div class="localMap">
+          <canvas
+            id="targetMap"
+            width="960"
+            height="760"
+            aria-label="招式范围与雷达实时目标，点击选择"
+          ></canvas>
+          <span>↑ 北</span>
+        </div>
+        <section>
+          <header><b>招式预览　·　已暂停</b><span id="reserve"></span></header>
+          <div id="techTabs">
+            <button data-skill="warp">瞬移</button>
+            <button data-skill="beam">气功</button>
+            <button data-skill="flare">太阳拳</button>
+          </div>
+          <h2 id="techName"></h2>
+          <p id="techRule"></p>
+          <div id="aimResult" role="status"><strong></strong><span></span></div>
+          <small>每走过 3 个新地格恢复 1 点气</small>
+          <footer><button id="dismissTech">取消</button><button id="castTech">释放</button></footer>
+        </section>
+      </div>
+    </dialog>
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
         <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
@@ -147,10 +202,9 @@
         <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
         <div id="prizes" aria-hidden="true"></div>
         <p>
-          在
-          <b>20 分钟</b
-          >内集齐七颗龙珠，靠近即可收集。<br />进入虚线会惊醒怪物，留意抢珠的宝袋蟾。<br />靠近交战可得神水，每
-          <b>10 瓶</b>可用一次神识。
+          在 <b>20 分钟</b>内集齐七颗龙珠，靠近即可收集。<br />
+          踏入虚线会惊醒怪物，点击招式可暂停选点。<br />
+          击败怪物可得神水，每 <b>10 瓶</b>可用一次神识。
         </p>
         <div class="entry">
           <button id="begin" class="gold">开始寻珠 <span>›</span></button>

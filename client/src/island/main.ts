@@ -1,3 +1,5 @@
+import { techniqueMenu, shortcut } from './tech-menu'
+import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
 import type { Monster } from './encounters'
 import { Expedition } from './exploration'
@@ -44,6 +46,7 @@ function start() {
   let run: Expedition | undefined
   let warning: Monster | undefined, accepted: Monster | undefined
   const encounters = encounterDisplay(scene, act)
+  const effects = techniqueEffects(scene)
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
   const sun = new T.DirectionalLight(0xffefcb, 2.12)
@@ -135,6 +138,27 @@ function start() {
     pace.stop()
     renderer.shadowMap.needsUpdate = true
   })
+  const menu = techniqueMenu(
+    () => run,
+    map.localMap,
+    () => {
+      angle.close()
+      releaseInputs()
+    },
+    (skill) => {
+      if (skill !== 'flare') {
+        route = []
+        warning = accepted = undefined
+        pace.stop()
+      }
+      if (skill === 'warp') {
+        const dest = run!.position
+        hero.reset(Math.atan2(pos.x - dest.x, pos.z - dest.z))
+        Object.assign(pos, dest)
+      }
+      renderer.shadowMap.needsUpdate = true
+    },
+  )
   function openMap(sense = false, slot?: number) {
     angle.close()
     releaseInputs()
@@ -180,7 +204,7 @@ function start() {
   }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open) return
+    if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open || menu.dialog.open) return
     if (log.dialog.open) {
       if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
       return
@@ -199,6 +223,11 @@ function start() {
     if (book.dialog.open) return
     if (e.code === 'KeyP' && !e.repeat) {
       log.open()
+      return
+    }
+    const skill = shortcut(e.code)
+    if (run && skill && !e.repeat) {
+      menu.open(skill)
       return
     }
     if (run && e.code === 'KeyF' && !e.repeat) act()
@@ -260,7 +289,7 @@ function start() {
     skipClock = true
     if (document.hidden) {
       releaseInputs()
-      if (run && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
+      if (run && !menu.dialog.open && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
     }
   })
   const axis = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || taps.has(a) || taps.has(b))
@@ -286,6 +315,12 @@ function start() {
     return true
   }
   function advance(dt: number, seconds: number) {
+    if (run?.channeling) {
+      const cast = run.lastCast!
+      run.advance(pos, seconds, dt)
+      hero.update(pos, 0, 0, dt, time, Infinity, cast.target ?? cast.to, run.elapsed - cast.at)
+      return
+    }
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     if (dx || dz || !route.length) warning = accepted = undefined
@@ -294,7 +329,7 @@ function start() {
     hero.update(pos, step.dx, step.dz, dt, time, step.remaining, run?.fighting)
   }
   let skipClock = true
-  for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -307,7 +342,7 @@ function start() {
     const elapsed = Math.max(0, (now - then) * 0.001)
     const dt = Math.min(elapsed, 0.09)
     then = now
-    if (map.dialog.open || book.dialog.open || log.dialog.open || document.hidden) {
+    if (menu.dialog.open || map.dialog.open || book.dialog.open || log.dialog.open || document.hidden) {
       skipClock = true
       if (book.dialog.open) book.draw(now * 0.001)
       requestAnimationFrame(frame)
@@ -334,7 +369,7 @@ function start() {
     landscape.update(pos, groundWindow(camera, pitch, y))
     locate(camera, hero.root.position, !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
-    if (time <= settle) renderer.shadowMap.needsUpdate = true
+    if (time <= settle || run?.channeling) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
       sz = Math.round(pos.z)
     sun.position.set(sx - 15, 24, sz + 6)
@@ -351,6 +386,8 @@ function start() {
     if (book.animate(time, pos, run)) renderer.shadowMap.needsUpdate = true
     camera.updateMatrixWorld()
     encounters(camera, time, run, warning)
+    effects(run, hero.root, time)
+    menu.update()
     flutter(time)
     glimmer(time, run)
     mist(run)

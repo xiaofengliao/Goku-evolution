@@ -1,5 +1,6 @@
 import { orbImages } from '../relics'
 import { clock, cost, type Expedition } from './exploration'
+import { charge, blindDuration } from './techniques'
 import { orbs } from './plan'
 
 const el = (id: string) => document.getElementById(id)!
@@ -36,7 +37,10 @@ function report(run: Expedition) {
       )
       .join('') +
     '</tbody></table>'
-  el('history').innerHTML = run.pulses.length
+  const { warp, beam, flare } = run.uses
+  el('history').innerHTML =
+    '<b>招式使用</b><div>瞬移 ' + warp + ' 次　气功 ' + beam + ' 次　太阳拳 ' + flare + ' 次</div>'
+  el('history').innerHTML += run.pulses.length
     ? '<b>神识记录</b>' +
       run.pulses
         .map((p) => '<div>' + clock(p.time) + '　新探 ' + p.land + ' 格　发现 ' + p.found + ' 颗</div>')
@@ -61,7 +65,8 @@ export function journal(
   let lastSecond = -1,
     water = -1,
     earned = 0
-  let chasing = false
+  let chasing = false,
+    lastCast: Expedition['lastCast']
   const slots = orbImages.map((src, i) => {
     const btn = document.createElement('button')
     const icon = new Image()
@@ -86,6 +91,17 @@ export function journal(
       water = run.water
       sense.classList.toggle('empty', water < cost)
       el('water').textContent = '神水 ' + water + '/' + cost
+    }
+    if (run.lastCast && run.lastCast !== lastCast) {
+      lastCast = run.lastCast
+      news.textContent =
+        lastCast.skill === 'warp'
+          ? '瞬间移动 · 已抵达'
+          : lastCast.skill === 'beam'
+            ? '龟派气功 · 蓄力中'
+            : '太阳拳 · 致盲 ' + blindDuration + ' 秒'
+      until = run.elapsed + (lastCast.skill === 'beam' ? charge : 1.8)
+      news.classList.add('show')
     }
     const gain = run.earned - earned
     if (gain) {
@@ -133,7 +149,7 @@ export function journal(
         news.classList.add('show')
       }
     }
-    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'chase')
+    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'chase' && !m.seen.blind)
     if (race && !chasing) {
       news.textContent = '宝袋蟾惊醒了 · 正在抢珠'
       until = run.elapsed + 2.3
@@ -153,6 +169,7 @@ export function journal(
     lastSecond = water = -1
     until = earned = 0
     chasing = false
+    lastCast = undefined
     news.classList.remove('show')
     for (const btn of slots) btn.className = ''
     update()

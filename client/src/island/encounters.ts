@@ -29,7 +29,7 @@ export const activities: Record<Activity, string> = {
   trained: '已强化',
   defeated: '已击败',
 }
-type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number }
+type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number; blind: number }
 type Stop = Point & { pause?: number; breakFromGuard?: boolean }
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -83,6 +83,7 @@ export class Monster implements Point {
   private next = 0
   private chaseLength = 0
   private trainedFor = 0
+  blind = 0
   walked = 0
   moving = false
   constructor(index: number) {
@@ -102,16 +103,22 @@ export class Monster implements Point {
       Math.hypot((p.x - this.x) / screen.x, (p.z - this.z) / screen.z) <= this.profile.alert
     )
   }
+  get trainingLeft() {
+    return this.activity === 'train' ? this.blind + trainingSeconds - this.trainedFor : Infinity
+  }
+  get sealing() {
+    return this.activity === 'guard' && !this.blind
+  }
   blocks(from: Point, to: Point) {
-    if (!this.post || this.activity !== 'guard') return false
+    if (!this.post || !this.sealing) return false
     const gate = this.post.gate
     return distance(to, gate) < guardRadius && distance(from, gate) >= guardRadius
   }
   get opening() {
-    return this.activity === 'away' ? this.wait : 0
+    return this.blind + (this.activity === 'away' ? this.wait : 0)
   }
   get untilOpening() {
-    if (this.activity !== 'guard') return 0
+    if (!this.sealing) return 0
     let seconds = this.wait,
       from: Point = this
     for (let i = 0; i < this.route.length; i++) {
@@ -139,7 +146,8 @@ export class Monster implements Point {
       if (nav.clear(this, p)) this.route.push({ ...p, pause: 0.8 }, origin)
     }
   }
-  private wake(nav: Navigation, balls: Orb[]) {
+  wake(nav: Navigation, balls: Orb[]) {
+    if (this.activity !== 'sleep') return
     this.wait = 0.65
     if (this.post) {
       this.activity = 'guard'
@@ -185,6 +193,12 @@ export class Monster implements Point {
     if (this.activity === 'sleep') {
       if (!this.alerts(p)) return
       this.wake(nav, balls)
+    }
+    if (this.blind > 0) {
+      const delay = Math.min(this.blind, seconds)
+      this.blind -= delay
+      seconds -= delay
+      if (seconds <= 0) return
     }
     if (this.target && this.target.state !== 'ground') {
       this.target = undefined
@@ -236,10 +250,15 @@ export class Monster implements Point {
     }
   }
   hit(player: Point, seconds: number) {
+    this.blind = Math.max(0, this.blind - seconds)
+    this.damage(player, damagePerSecond * seconds)
+  }
+  damage(player: Point, amount: number) {
     this.moving = false
     this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
-    this.hp = Math.max(0, this.hp - damagePerSecond * seconds)
+    this.hp = Math.max(0, this.hp - amount)
     if (this.hp > 1e-6) return
+    this.blind = 0
     this.activity = 'defeated'
     this.hp = 0
     if (this.carrying) this.carrying.state = 'ground'
