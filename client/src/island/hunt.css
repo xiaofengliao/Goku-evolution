@@ -620,6 +620,9 @@ button {
   width: 0.74em;
   height: 1em;
 }
+#signs .tag .kiDrop svg {
+  fill: #86fff6;
+}
 #signs .tag small {
   font-size: 0.8em;
   color: #ffe6ac;

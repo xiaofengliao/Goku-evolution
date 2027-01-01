@@ -1,6 +1,6 @@
 import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
-import { activities, meleeSeconds, alertOpacity, guardRadius } from './encounters'
+import { activities, lootText, meleeSeconds, alertOpacity, guardRadius } from './encounters'
 import { mist } from './fog'
 import { species } from './creatures'
 import { relief } from './ridges'
@@ -370,7 +370,7 @@ export function radar(
         ctx.stroke()
         ctx.restore()
       }
-      if (activity === 'train' || activity === 'trained') continue
+      if (activity === 'holding') continue
       const r = mini ? 11 : m.id <= 2 ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
@@ -672,8 +672,8 @@ export function radar(
           activities[activity] +
             ' · ' +
             meleeSeconds(m.id, hp, blind) +
-            ' 秒 / 神水 +' +
-            m.profile.water +
+            ' 秒 / ' +
+            lootText(m.profile) +
             (live ? '' : ' · ' + clock(at) + ' 记录'),
         )
       }

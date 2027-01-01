@@ -1,5 +1,6 @@
 import { orbImages } from '../relics'
-import { clock, cost, type Expedition } from './exploration'
+import { lootText } from './encounters'
+import { clock, cost, maxWater, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed, parseSeed } from './placements'
 import { orbs } from './plan'
@@ -65,8 +66,8 @@ export function journal(
   let pending: 'hunt' | 'title' = 'title'
   let pendingSeed: number | undefined
   let lastSecond = -1,
-    water = -1,
-    earned = 0
+    water = -1
+  let lastReward: Expedition['lastReward']
   let charging = false,
     lastCast: Expedition['lastCast']
   const slots = orbImages.map((src, i) => {
@@ -90,7 +91,7 @@ export function journal(
     if (water !== run.water) {
       water = run.water
       sense.classList.toggle('empty', water < cost)
-      el('water').textContent = '神水 ' + water + '/' + cost
+      el('water').textContent = '神水 ' + water + '/' + maxWater
     }
     if (run.lastCast && run.lastCast !== lastCast) {
       lastCast = run.lastCast
@@ -103,12 +104,12 @@ export function journal(
       until = run.elapsed + (lastCast.skill === 'beam' ? charge : 1.8)
       news.classList.add('show')
     }
-    const gain = run.earned - earned
+    const gain = run.lastReward !== lastReward ? run.lastReward : undefined
     if (gain) {
-      news.textContent = '击败怪物 · 神水 +' + gain
+      news.textContent = '击败怪物 · ' + lootText(gain)
       until = run.elapsed + 2.6
       news.classList.add('show')
-      earned = run.earned
+      lastReward = gain
     }
     if (run.elapsed >= until) news.classList.remove('show')
     for (const [i, b] of run.balls.entries()) {
@@ -134,7 +135,7 @@ export function journal(
               : dropped
                 ? orbs[i].name + '已掉落 · 靠近收集'
                 : '发现新信号 · 点击小地图查看'
-        if (gain) news.textContent += ' · 神水 +' + gain
+        if (gain) news.textContent += ' · ' + lootText(gain)
         until = run.elapsed + 3.5
         news.classList.add('show')
       }
@@ -157,7 +158,8 @@ export function journal(
     el('menu').querySelector('span')!.textContent = run ? '记录' : '菜单'
     if (mode === 'title') launch.showModal()
     lastSecond = water = -1
-    until = earned = 0
+    until = 0
+    lastReward = undefined
     charging = false
     lastCast = undefined
     news.classList.remove('show')

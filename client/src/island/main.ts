@@ -1,7 +1,7 @@
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
-import { distance } from './encounters'
+import { distance, shownHp } from './encounters'
 import { species } from './creatures'
 import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
@@ -297,7 +297,7 @@ function start() {
       const status =
         species[focus.id].name +
         ' · ' +
-        Math.ceil(focus.hp) +
+        shownHp(focus.hp) +
         ' / ' +
         focus.maxHp +
         ' · ' +

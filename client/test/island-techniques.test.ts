@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayLayout } from '../src/island/plan.ts'
 import { Expedition, cost, duration } from '../src/island/exploration.ts'
-import { distance, trainingSeconds } from '../src/island/encounters.ts'
+import { distance } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
@@ -83,25 +83,42 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
   assert.equal(distance(run.position, b), 0)
   assert.ok(!run.cast({ skill: 'flare' }))
 })
-test('ki recovers by game time at 2/s still or 1/s travelling, including backtracking', () => {
+test('only stationary game time restores ki at 1/s, including partial seconds across stops', () => {
   const run = new Expedition(nav, displayLayout)
   run.ki = 50
   for (let i = 0; i < 60; i++) run.advance(spawn, 1 / 60)
-  assert.equal(run.ki, 52)
-  run.advance({ ...spawn, x: spawn.x + 2 }, 1, 0.09)
-  assert.equal(run.ki, 53)
-  run.advance(spawn, 1, 0.09)
-  assert.equal(run.ki, 54)
+  assert.equal(run.ki, 51)
   run.advance(spawn, 0.25)
-  run.advance({ ...spawn, x: spawn.x + 1 }, 0.5)
-  assert.equal(run.ki, 55)
+  run.advance({ ...spawn, x: spawn.x + 2 }, 2, 0.09)
+  run.advance(spawn, 2, 0.09)
+  assert.equal(run.ki, 51)
+  run.advance(spawn, 0.75)
+  assert.equal(run.ki, 52)
   run.advance(run.position, 0)
-  assert.equal(run.ki, 55)
-  run.advance(run.position, 60.4)
+  assert.equal(run.ki, 52)
+  run.advance(run.position, 60.9)
   assert.equal(run.ki, maxKi)
   run.ki -= 1
   run.advance(run.position, 0.15)
   assert.equal(run.ki, maxKi - 1)
+})
+test('beam costs exactly 60 ki and a ranged kill returns the same drops as melee', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters.find((m) => m.id === 8)!
+  assert.ok(run.sense())
+  run.advance(m.home, 0)
+  run.ki = 59
+  assert.ok(!run.cast({ skill: 'beam', target: m }))
+  assert.equal(run.ki, 59)
+  run.ki = 60
+  assert.ok(run.cast({ skill: 'beam', target: m }))
+  assert.equal(run.ki, 0)
+  run.advance(m.home, charge)
+  assert.equal(run.ki, 20)
+  assert.equal(run.water, 5)
+  run.advance(m.home, 1)
+  assert.equal(run.ki, 21)
+  assert.equal(run.water, 5)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
   const run = new Expedition(nav, displayLayout),
@@ -136,19 +153,21 @@ test('charging wakes the target, commits movement and releases damage exactly on
   run.advance(p, 0.02)
   assert.equal(m.activity, 'defeated')
   assert.equal(run.defeated, 1)
-  assert.equal(run.earned, m.profile.water)
+  assert.equal(run.earned, 0)
   assert.ok(run.channeling)
   run.advance(p, beamDuration + 1)
   assert.ok(!run.channeling)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
-  assert.equal(run.water, cost + m.profile.water)
-  assert.equal(run.ki, maxKi - techniques.beam.cost + 6)
+  assert.equal(run.water, cost)
+  assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
 })
 test('a remote finishing blow drops a stolen orb, pickup and water are not duplicated', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
+  assert.ok(run.sense())
   run.advance(m.home, 6)
+  m.damage(run.position, m.hp - beamDamage)
   assert.equal(b.state, 'carried')
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 3)
@@ -160,12 +179,13 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(run.collected, 1)
   assert.equal(run.earned, m.profile.water)
 })
-test('an already trained toad survives a beam and still holds its orb until defeated', () => {
+test('a newly strengthened toad survives a beam and still holds its orb until defeated', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
-  run.advance(m.home, trainingSeconds + 6)
-  assert.equal(m.activity, 'trained')
+  assert.ok(run.sense())
+  run.advance(m.home, 3.6)
+  assert.equal(m.activity, 'holding')
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 2)
   assert.equal(m.hp, m.maxHp - beamDamage)
@@ -173,7 +193,7 @@ test('an already trained toad survives a beam and still holds its orb until defe
   assert.equal(run.earned, 0)
   run.advance({ x: b.x + 2, z: b.z + 2 }, 0.01)
   assert.ok(run.engage())
-  run.advance(run.position, 5)
+  run.advance(run.position, 24)
   assert.equal(b.state, 'ground')
   assert.equal(run.earned, m.profile.water)
 })
@@ -256,17 +276,15 @@ test('a visible monster on the other side of a mountain cannot be shot or woken 
   assert.equal(run.ki, maxKi)
 })
 
-test('time spent charging counts toward a toad’s training', () => {
+test('a toad that lands during beam windup multiplies health before taking damage', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
-  run.advance(m.home, 6)
-  assert.equal(m.activity, 'train')
-  run.advance(m.home, m.trainingLeft - 0.4)
-  assert.ok(m.trainingLeft < charge)
+  run.advance(m.home, 2.9)
+  assert.ok(m.pickupDelay < charge)
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 1.3)
-  assert.equal(m.activity, 'trained')
-  assert.equal(m.hp, 40)
+  assert.equal(m.activity, 'holding')
+  assert.equal(m.hp, 300 - beamDamage)
   assert.equal(run.balls[1].state, 'carried')
   assert.equal(run.earned, 0)
 })

@@ -5,6 +5,8 @@ import {
   alertOpacity,
   guardRadius,
   profiles,
+  shownHp,
+  lootText,
   type Monster,
   type Spawn,
 } from './encounters'
@@ -84,6 +86,13 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     const hp = document.createTextNode('')
     tag.querySelector('b')!.append(hp)
     tag.querySelector('.drops')!.append(String(profiles[id].water))
+    if (profiles[id].ki) {
+      const ki = document.createElement('b')
+      ki.className = 'kiDrop'
+      ki.innerHTML = '<svg viewBox="0 0 40 44"><use href="#kiFlame"/></svg>'
+      ki.append(String(profiles[id].ki))
+      tag.append(ki)
+    }
     signs.append(tag)
     return { tag, hp, status: tag.querySelector('small')! }
   })
@@ -198,7 +207,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       if (tag.hidden) tag.hidden = false
       tag.style.left = 50 + project.x * 50 + '%'
       tag.style.top = 50 - project.y * 50 + '%'
-      const life = Math.ceil(m?.hp ?? profiles[id].hp)
+      const life = shownHp(m?.hp ?? profiles[id].hp)
       const action = statusText(m)
       if (status.textContent !== action) status.textContent = action
       const state = m?.blind ? 'blind' : m?.carrying ? 'carried' : (m?.activity ?? '')
@@ -211,8 +220,8 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
           (m ? ' · ' + activities[m.activity] : '') +
           ' · 体力 ' +
           life +
-          ' · 神水 +' +
-          profiles[id].water
+          ' · ' +
+          lootText(profiles[id])
         tag.style.setProperty('--hp', (100 * life) / (m?.maxHp ?? profiles[id].hp) + '%')
       }
     }

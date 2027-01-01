@@ -3,7 +3,16 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
-import { activities, profiles, idleYaw, distance, type Monster, type Spawn } from './encounters'
+import {
+  activities,
+  profiles,
+  idleYaw,
+  distance,
+  shownHp,
+  lootText,
+  type Monster,
+  type Spawn,
+} from './encounters'
 
 // Only nearby actors need animated rigs. Geometry is shared by species,
 // but each active monster keeps its own pose until it leaves the view.
@@ -42,8 +51,8 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
         ? (profile.alert ? ' 警戒 ' + profile.alert + ' 屏' : ' 始终清醒') +
           ' · 体力 ' +
           profile.hp +
-          ' · 神水 +' +
-          profile.water
+          ' · ' +
+          lootText(profile)
         : '')
     canvas.setAttribute('aria-label', info.name + '三维模型，拖动旋转')
     model.animate(0)
@@ -67,12 +76,12 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
         byId('beastText').textContent =
           activities[m.activity] +
           ' · 体力 ' +
-          Math.ceil(m.hp) +
+          shownHp(m.hp) +
           ' / ' +
           m.maxHp +
-          ' · 击败获得 ' +
-          m.profile.water +
-          ' 瓶神水。' +
+          ' · ' +
+          lootText(m.profile) +
+          '。' +
           species[id].text +
           (m.profile.alert ? ' 警戒 ' + m.profile.alert + ' 屏。' : '')
     }

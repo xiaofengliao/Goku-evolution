@@ -119,9 +119,9 @@ test('discovery and pickup occur separately and each star counts exactly once', 
   assert.ok(run.retrace > 0)
 })
 
-test('time expires at twenty minutes and closing the run freezes all results', () => {
+test('time expires at eight minutes and closing the run freezes all results', () => {
   const run = new Expedition(nav, displayLayout)
-  assert.equal(clock(run.remaining), '20:00')
+  assert.equal(clock(run.remaining), '08:00')
   run.advance(orbs[0], duration - 1)
   assert.equal(clock(run.remaining), '00:01')
   run.advance(orbs[1], 1)

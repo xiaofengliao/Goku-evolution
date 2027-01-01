@@ -24,7 +24,7 @@
             <circle cx="12" cy="13" r="8" />
             <path d="M12 13V8M12 13l3 2M10 2h4" />
           </svg>
-          <span id="remaining">20:00</span>
+          <span id="remaining">08:00</span>
         </button>
         <div id="slots" aria-label="龙珠收集进度"></div>
         <b id="count">0 / 7</b>
@@ -37,7 +37,7 @@
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow="100"
-          title="气 · 静止每秒恢复 2 点，移动每秒恢复 1 点"
+          title="气 · 静止每秒恢复 1 点，移动时不恢复"
         >
           <svg viewBox="0 0 40 44" aria-hidden="true">
             <defs>
@@ -83,7 +83,7 @@
           </svg>
           <span>瞬移</span><kbd>W</kbd>
         </button>
-        <button data-skill="beam" aria-keyshortcuts="E" title="龟派气功 (E) · 向选中的怪物释放，消耗 70 气">
+        <button data-skill="beam" aria-keyshortcuts="E" title="龟派气功 (E) · 向选中的怪物释放，消耗 60 气">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="22" cy="10" r="6" />
             <path d="M16 7 2 23M24 16 9 30M17 15 5 27M29 3l1-1M22 2V1M30 11h1" />
@@ -104,13 +104,13 @@
           </svg>
           <span>太阳拳</span><kbd>R</kbd>
         </button>
-        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 在全岛地图选点">
+        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 在全岛地图选点，消耗 20 瓶神水">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
             <circle cx="20" cy="20" r="5" fill="currentColor" />
           </svg>
-          <span>神识<small id="water">神水 10/10</small></span
+          <span>神识<small id="water">神水 20/20</small></span
           ><kbd>F</kbd>
         </button>
       </div>
@@ -197,7 +197,7 @@
           <h2 id="techName"></h2>
           <p id="techRule"></p>
           <div id="aimResult" role="status"><strong></strong><span></span></div>
-          <small>静止每秒恢复 2 点气，移动每秒恢复 1 点气</small>
+          <small>静止每秒恢复 1 点气，移动时不恢复</small>
           <footer><button id="dismissTech">取消</button><button id="castTech">释放</button></footer>
         </section>
       </div>
@@ -249,7 +249,7 @@
         <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
         <div id="prizes" aria-hidden="true"></div>
         <p>
-          在 <b>20 分钟</b>内集齐七颗龙珠，靠近即可收集。<br />
+          在 <b>8 分钟</b>内集齐七颗龙珠，靠近即可收集。<br />
           <span id="controlsHelp">右键移动，左键选怪，按 Y 查看详情。</span><br />
           <span id="skillHelp">A 连拳，W 瞬移，E 气功，R 太阳拳，F 神识。</span>
         </p>

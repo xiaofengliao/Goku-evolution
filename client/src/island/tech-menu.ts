@@ -1,4 +1,4 @@
-import { activities, distance, type Monster } from './encounters'
+import { activities, distance, lootText, shownHp, orbHpMultiplier, type Monster } from './encounters'
 import { pickupRadius, type Expedition } from './exploration'
 import { orbs, type Point } from './plan'
 import { localScale } from './radar'
@@ -19,7 +19,7 @@ import './techniques.css'
 const rules = {
   warp: '点地图选落点，可越过山河。落在警戒线内会惊醒宝袋蟾。',
   beam: '点怪物锁定。蓄力 ' + charge + ' 秒后造成 ' + beamDamage + ' 点伤害。山脊可阻挡。',
-  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击、修炼与封路，不造成伤害。',
+  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击与封路，不造成伤害。',
 }
 const el = (id: string) => document.getElementById(id)!
 const byDistance = (p: Point) => (a: Point, b: Point) => distance(p, a) - distance(p, b)
@@ -134,13 +134,13 @@ export function techniqueMenu(
     } else if (aim.skill === 'beam' && aim.target) {
       const m = aim.target
       points.push(m)
-      title = name(m) + ' · ' + (m.blind ? '致盲' : activities[m.activity]) + ' · 体力 ' + Math.ceil(m.hp)
+      title = name(m) + ' · ' + (m.blind ? '致盲' : activities[m.activity]) + ' · 体力 ' + shownHp(m.hp)
       hint =
         m.hp <= beamDamage
-          ? '可击败 · 神水 +' + m.profile.water
-          : '命中后约剩 ' + Math.ceil(m.hp - beamDamage) + ' 点体力'
+          ? '可击败 · ' + lootText(m.profile)
+          : '命中后约剩 ' + shownHp(m.hp - beamDamage) + ' 点体力'
       if (m.carrying && m.hp <= beamDamage) hint += ' · 龙珠掉落'
-      if (m.trainingLeft <= charge) hint = '蓄力期间可能强化 · 体力将增加 40'
+      if (m.pickupDelay <= charge) hint = '若命中前捡到龙珠，体力将变为 ' + shownHp(m.hp * orbHpMultiplier)
     } else if (aim.skill === 'flare' && targets.length) {
       points.push(...targets)
       title = '致盲 ' + targets.length + ' 只 · ' + targets.map(name).join('、')

@@ -11,7 +11,7 @@ export const beamDuration = charge + 0.4
 export const blindDuration = 7.5
 export const techniques = {
   warp: { name: '瞬间移动', cost: 60, range: 18 },
-  beam: { name: '龟派气功', cost: 70, range: 21 },
+  beam: { name: '龟派气功', cost: 60, range: 21 },
   flare: { name: '太阳拳', cost: 30, range: 20 },
 }
 export type Skill = keyof typeof techniques

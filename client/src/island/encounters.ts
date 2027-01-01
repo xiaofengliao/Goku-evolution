@@ -27,22 +27,26 @@ export function alertOpacity(time?: number) {
 }
 
 export const guardRadius = 2.45
-export const trainingSeconds = 15
+export const orbHpMultiplier = 5
 export const windupSeconds = 3
 export const leapSeconds = 0.6
 export const profiles: Record<
   number,
-  { alert: number; radius: number; speed: number; hp: number; water: number }
+  { alert: number; radius: number; speed: number; hp: number; water: number; ki: number }
 > = {
-  0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6 },
-  2: { alert: 0, radius: 8, speed: 2.1, hp: 80, water: 8 },
-  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
-  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
-  7: { alert: 0, radius: 7, speed: 3.6, hp: 25, water: 3 },
-  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
+  0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6, ki: 0 },
+  2: { alert: 0, radius: 8, speed: 2.1, hp: 80, water: 8, ki: 0 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 1, ki: 0 },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 2, ki: 10 },
+  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5, water: 3, ki: 0 },
+  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25, water: 5, ki: 20 },
 }
-type Activity =
-  'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
+// Show half-point health exactly without displaying floating-point noise during a combo.
+export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
+export function lootText({ water, ki }: { water: number; ki: number }) {
+  return (water ? '神水 +' + water : '神水已满') + (ki ? ' · 气 +' + ki : '')
+}
+type Activity = 'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'guard' | 'away' | 'holding' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
@@ -51,8 +55,7 @@ export const activities: Record<Activity, string> = {
   patrol: '巡逻',
   guard: '封路',
   away: '让路',
-  train: '修炼',
-  trained: '已强化',
+  holding: '持珠强化',
   defeated: '已击败',
 }
 type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number; blind: number }
@@ -152,7 +155,6 @@ export class Monster implements Point {
     const t = this.leapProgress
     return 4 * t * (1 - t) * 3.6
   }
-  private trainedFor = 0
   private tuskTime = 0
   // Time relative to the impact. A negative value means the boar is winding up.
   get counter() {
@@ -196,8 +198,11 @@ export class Monster implements Point {
       Math.hypot((p.x - this.x) / screen.x, (p.z - this.z) / screen.z) <= this.profile.alert
     )
   }
-  get trainingLeft() {
-    return this.activity === 'train' ? this.blind + trainingSeconds - this.trainedFor : Infinity
+  // A beam preview must account for a possible pickup before impact.
+  get pickupDelay() {
+    if (this.activity === 'charge') return this.blind + this.wait + leapSeconds
+    if (this.activity === 'leap') return Math.max(this.blind, leapSeconds - this.flight)
+    return Infinity
   }
   get sealing() {
     return this.activity === 'guard' && !this.blind
@@ -272,7 +277,10 @@ export class Monster implements Point {
     // Player pickup is recorded by scan() at the end of the frame. Give it priority on a tie.
     if (to.state !== 'ground' || distance(player, to) <= pickupRadius) this.patrol(nav)
     else {
-      this.activity = 'train'
+      this.activity = 'holding'
+      // Scale both values once on pickup, preserving any damage taken during windup.
+      this.hp *= orbHpMultiplier
+      this.maxHp *= orbHpMultiplier
       this.carrying = to
       to.state = 'carried'
       this.yaw = 0
@@ -318,15 +326,7 @@ export class Monster implements Point {
       if (elapsed <= 0) return
       seconds = Math.min(seconds, elapsed)
     }
-    if (this.carrying) {
-      this.trainedFor += elapsed
-      if (this.activity === 'train' && this.trainedFor >= trainingSeconds) {
-        this.activity = 'trained'
-        this.hp += 40
-        this.maxHp += 40
-      }
-      return
-    }
+    if (this.carrying) return
     while (seconds > 0) {
       if (!this.route.length) return
       const rest = Math.min(seconds, this.wait)

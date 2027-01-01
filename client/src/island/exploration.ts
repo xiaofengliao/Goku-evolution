@@ -19,8 +19,9 @@ import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
 
 export { screen, inRange, radarRange, senseRange, pickupRadius }
-export const cost = 10
-export const duration = 20 * 60
+export const maxWater = 20
+export const cost = maxWater
+export const duration = 8 * 60
 export const grid = {
   west: midX - limits.x,
   north: midZ - limits.z,
@@ -84,6 +85,7 @@ export class Expedition {
   fighting?: Monster
   defeated = 0
   earned = 0
+  lastReward?: { water: number; ki: number }
   readonly pulses: Pulse[] = []
   private visited = new Uint8Array(cells)
   private previousCell = -1
@@ -98,7 +100,7 @@ export class Expedition {
   private partialKi = 0
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0 }
   lastCast?: Cast
-  water = cost
+  water = maxWater
   collected = 0
   outcome?: Outcome
 
@@ -337,12 +339,19 @@ export class Expedition {
       this.previousCell = cell
     }
   }
-  private restoreKi(seconds: number, moving: boolean) {
+  private gainKi(points: number) {
+    const gain = Math.min(points, maxKi - this.ki)
+    this.ki += gain
+    if (this.ki === maxKi) this.partialKi = 0
+    return gain
+  }
+  private recoverKi(seconds: number) {
     if (this.ki >= maxKi) return
-    this.partialKi += seconds * (moving ? 1 : 2)
+    this.partialKi += seconds
     const whole = Math.floor(this.partialKi + 1e-9)
-    this.ki = Math.min(maxKi, this.ki + whole)
-    this.partialKi = this.ki === maxKi ? 0 : Math.max(0, this.partialKi - whole)
+    if (!whole) return
+    this.partialKi = Math.max(0, this.partialKi - whole)
+    this.gainKi(whole)
   }
   advance(p: Point, seconds: number, movementSeconds = seconds) {
     if (this.outcome) return
@@ -355,8 +364,8 @@ export class Expedition {
     }
     const { x, z } = this.position
     const moving = x !== p.x || z !== p.z
-    this.restoreKi(seconds, moving)
-    if (moving) {
+    if (!moving) this.recoverKi(seconds)
+    else {
       this.fighting = undefined
       const length = Math.hypot(x - p.x, z - p.z, travelHeight(x, z) - travelHeight(p.x, p.z))
       this.distance += length
@@ -386,8 +395,10 @@ export class Expedition {
   }
   private reward(m: Monster) {
     this.defeated++
-    this.water += m.profile.water
-    this.earned += m.profile.water
+    const water = Math.min(maxWater - this.water, m.profile.water)
+    this.water += water
+    this.earned += water
+    this.lastReward = { water, ki: this.gainKi(m.profile.ki) }
     this.fighting = undefined
   }
   private advanceMonsters(seconds: number, movementSeconds: number) {
