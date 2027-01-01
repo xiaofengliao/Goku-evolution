@@ -4,7 +4,8 @@ import type { Navigation } from './navigation.ts'
 import type { Orb } from './exploration.ts'
 
 export const damagePerSecond = 10
-export const reach = 4
+export const reach = 2
+const retaliationRange = 4
 export const pickupRadius = 1.25
 const tuskDelay = 1.15
 const stagger = 0.35
@@ -195,7 +196,7 @@ export class Monster implements Point {
     if (
       !ready ||
       !(attack || engaged) ||
-      distance(this, player) > (attack?.range ?? reach) ||
+      distance(this, player) > (attack?.range ?? retaliationRange) ||
       !nav.clear(this, player)
     ) {
       this.attackLeft = 0

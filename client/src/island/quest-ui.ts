@@ -32,7 +32,9 @@ export function questUi(
     el('intelTitle').textContent = run.offer ? '选一条寻珠线索' : '龙珠线索'
     el('intelHelp').textContent = run.offer
       ? '两条线索指向同一颗龙珠，只能选一条。'
-      : '预览可调整圆心，确认释放才消耗 ' + cost + ' 瓶神水。'
+      : run.canSense
+        ? '预览可调整圆心，确认释放才消耗 ' + cost + ' 瓶神水。'
+        : '再收集 ' + (cost - run.water) + ' 瓶神水即可预览。'
     list.replaceChildren()
     if (!run.offer) {
       for (const clue of run.clues.slice().reverse()) {
@@ -43,7 +45,7 @@ export function questUi(
         star.textContent = orbs[clue.star].name
         const action = document.createElement('button')
         action.textContent = found ? '已发现' : '神识预览'
-        action.disabled = !!found
+        action.disabled = !!found || !run.canSense
         action.onclick = () => {
           dialog.close()
           focus(clue)

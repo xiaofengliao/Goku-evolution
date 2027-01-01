@@ -41,7 +41,7 @@ export const species = [
     name: '裂岩钻兽',
     role: '钻击',
     height: 2.07,
-    text: `巡逻速度是铁拳犀的两倍，进入 ${drillRange} 格的红圈就会遭到钻击，每击 ${drillDamage} 点。站在圈外用连拳反击。`,
+    text: `巡逻速度是铁拳犀的两倍，进入 ${drillRange} 格的红圈就会遭到钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
   },
   {
     name: '豆芽怪',

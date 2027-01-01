@@ -72,3 +72,13 @@ export const radarSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" hei
 
 export const imageSource = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 export const orbImages = starCounts.map((n) => imageSource(orbSVG(n)))
+
+// The atlas and the 3D billboard use the same four inward-pointing marks.
+export const orbReticle = imageSource(`<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 100 100">
+  <g transform="rotate(12 50 50)" fill="none" stroke-linecap="round" stroke-dasharray="37 13.265">
+    <circle cx="50" cy="50" r="32" stroke="#063646" stroke-width="5"/>
+    <circle cx="50" cy="50" r="32" stroke="#83fff0" stroke-width="2.6"/>
+  </g>
+  <path fill="#fff8cc" stroke="#063646" stroke-width="2" stroke-linejoin="round"
+    d="M44 5H56L50 18Z M95 44V56L82 50Z M56 95H44L50 82Z M5 56V44L18 50Z"/>
+</svg>`)

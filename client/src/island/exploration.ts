@@ -311,16 +311,11 @@ export class Expedition {
         this.nav.clear(from, m),
     )
   }
+  get canSense() {
+    return !this.outcome && !this.respawning && !this.offer && this.water >= cost
+  }
   sense(center: Point = this.position) {
-    if (
-      this.outcome ||
-      this.respawning > 0 ||
-      this.offer ||
-      this.water < cost ||
-      !Number.isFinite(center.x + center.z) ||
-      index(center.x, center.z) < 0
-    )
-      return
+    if (!this.canSense || !Number.isFinite(center.x + center.z) || index(center.x, center.z) < 0) return
     this.water -= cost
     const area = this.survey(center, senseRange, true)
     const found = this.scan(center)

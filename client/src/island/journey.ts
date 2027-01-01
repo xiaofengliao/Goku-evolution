@@ -3,6 +3,7 @@ import { orbImages } from '../relics'
 import { cost as senseCost, senseRange, type Expedition } from './exploration'
 import {
   profiles,
+  reach,
   informant,
   windupSeconds,
   orbHpMultiplier,
@@ -25,7 +26,7 @@ const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src =
 const enemies: [number, string][] = [
   [0, `金圈内惊醒。附近有珠才蓄力 ${windupSeconds} 秒抢珠，持珠后体力变 ${orbHpMultiplier} 倍。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
-  [driller, `高速巡逻，钻击范围 ${drillRange} 格，一击 ${drillDamage} 点。站在红圈外打。`],
+  [driller, `高速巡逻，钻击范围 ${drillRange} 格，一击 ${drillDamage} 点。用气功或太阳拳。`],
   [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
   [5, '血少，适合快速补神水。'],
   [6, '会顶撞，短暂打断连拳。'],
@@ -33,7 +34,7 @@ const enemies: [number, string][] = [
   [8, '更耐打，掉落大药水。'],
 ]
 const skills = [
-  ['[data-basic]', '连拳', '追到近处持续出拳。再次按下停手，注意怪物还击。', 0],
+  ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。再次按下停手，注意怪物还击。`, 0],
   [
     '[data-skill="warp"]',
     '瞬间移动',
@@ -55,7 +56,7 @@ const skills = [
   [
     '#sense',
     '神识',
-    `在全岛地图任意选点，永久探明半径 ${senseRange} 屏。预览免费，确认才扣神水。`,
+    `在全岛地图任意选点，永久探明半径 ${senseRange} 屏。神水集满后可预览，确认才扣除。`,
     senseCost,
   ],
 ] as const

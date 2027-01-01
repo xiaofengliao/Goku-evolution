@@ -3,7 +3,7 @@ import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
 import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles, informant } from './encounters'
 import { mist, fogOpacity } from './fog'
-import { orbImages } from '../relics'
+import { orbImages, orbReticle } from '../relics'
 import { species } from './creatures'
 import { relief } from './ridges'
 import { destinations, sites, tunnels, orbs, viewpoint } from './plan'
@@ -254,9 +254,8 @@ export function radar(
   const base = chart()
   const orbIcon = new Image()
   orbIcon.src = orbImages[0]
-  // The compass covers 128 × 128 tiles, independently of both detector radii
-  // and the scale used to aim skills. Its screen footprint stays the same.
-  const compassRange = 64
+  // Increase the displayed area by 50% without changing detection or skill ranges.
+  const compassRange = 64 * Math.sqrt(1.5)
   const radius = canvas.width / 2
   const zoom = radius / (compassRange * scale)
   const ctx = canvas.getContext('2d')!
@@ -279,7 +278,7 @@ export function radar(
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
-  const preview = element('preview'),
+  const preview = element('preview') as HTMLButtonElement,
     forecast = element('forecast'),
     inspect = element('inspect')
   const cast = element('castSense') as HTMLButtonElement
@@ -366,13 +365,22 @@ export function radar(
   // The atlas is paused. Composite only the pulses, without repainting
   // terrain or letting the new sightings leak ahead of a sense sweep.
   const signals = element('atlasSignals')
+  signals.style.setProperty('--orb-reticle', 'url("' + orbReticle + '")')
+  // The route can stop at a fog boundary. Highlight the actual sighting,
+  // independently of the last reachable waypoint.
+  const rings = new Map<Point, HTMLElement>()
+  function highlight(point?: Point) {
+    for (const [site, ring] of rings) ring.classList.toggle('selected', site === point)
+  }
   function syncSignals() {
+    rings.clear()
     signals.replaceChildren()
     function add(p: Point, carried = false) {
       const ring = document.createElement('i')
       ring.style.left = (px(p.x) / w) * 100 + '%'
       ring.style.top = (py(p.z) / h) * 100 + '%'
       if (carried) ring.classList.add('carried')
+      rings.set(p, ring)
       signals.append(ring)
     }
     if (run) {
@@ -578,6 +586,7 @@ export function radar(
   }
   function resetSelection(message?: string) {
     target = undefined
+    highlight()
     trip.textContent =
       message ??
       (run
@@ -606,9 +615,10 @@ export function radar(
     forecast.hidden = !active
     trip.hidden = active
     preview.hidden = !run || active
+    preview.disabled = !run?.canSense
     element('mapTitle').textContent = active ? '神识 · 选点' : '全岛地图'
     if (!run || !active) return
-    cast.disabled = !center || run.water < cost
+    cast.disabled = !center || !run.canSense
     cast.textContent = run.water < cost ? '打怪再得 ' + (cost - run.water) + ' 瓶' : '释放 · ' + cost + ' 瓶'
     if (!center) {
       element('yield').innerHTML = '<b>点击地图选择圆心</b><span>可选迷雾区 · 确认后消耗神水</span>'
@@ -716,6 +726,7 @@ export function radar(
       end = path[path.length - 1]
     const clipped = Math.hypot(p.x - end.x, p.z - end.z) > 0.75
     target = run ? end : name ? p : end
+    highlight(p)
     const title = run && clipped ? '探明边界' : (name ?? region(end.x, end.z))
     trip.textContent =
       title + ' · ' + Math.round(routeDistance(pos, path)) + ' 格' + (details ? ' · ' + details : '')

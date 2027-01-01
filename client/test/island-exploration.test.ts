@@ -69,8 +69,14 @@ test('a preview is repeatable, hides targets and does not consume water or lift 
   assert.equal(run.pulses.length, 1)
   assert.equal(run.preview().land, 0)
   assert.equal(run.water, 0)
+  run.water = cost - 1
+  assert.equal(run.canSense, false)
+  assert.equal(run.sense(), undefined)
+  assert.equal(run.water, cost - 1)
   run.water = cost
+  assert.equal(run.canSense, true)
   assert.equal(run.sense()?.found, 0)
+  assert.equal(run.canSense, false)
   assert.equal(run.pulses.length, 2)
 })
 

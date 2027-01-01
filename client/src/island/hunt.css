@@ -214,7 +214,8 @@ button {
   font-variant-numeric: tabular-nums;
   margin-top: 3px;
 }
-#sense.empty {
+#sense:disabled {
+  cursor: not-allowed;
   border-color: #ab9047;
   background: linear-gradient(145deg, #504530, #252222);
   box-shadow: none;
@@ -264,6 +265,7 @@ button {
   font-size: 14px;
   padding: 8px 13px;
 }
+#atlas #preview:disabled,
 #atlas #castSense:disabled {
   opacity: 0.48;
   cursor: default;

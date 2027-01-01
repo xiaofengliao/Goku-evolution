@@ -220,6 +220,7 @@ function start() {
     return roamSelection
   }
   function select(i?: number) {
+    prizes.select()
     if (run) {
       const m = i === undefined ? undefined : run.monsters[i]
       if (!run.select(m)) return
@@ -332,6 +333,7 @@ function start() {
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
   function openMap(sense = false, clue?: Clue) {
+    if (sense && !run?.canSense) return
     aimWarp(false)
     angle.close()
     releaseInputs()
@@ -344,6 +346,7 @@ function start() {
   function home(point: Point = spawn) {
     aimWarp(false)
     roamSelection = undefined
+    prizes.select()
     cancelAttack()
     route = []
     Object.assign(pos, point)
@@ -387,8 +390,8 @@ function start() {
       touch
         ? '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键移动 · 左键选怪 · Y 详情 · F 神识'
-          : '右键移动 · 左键选怪 · Y 详情',
+          ? '右键移动 · 左键选目标 · Y 详情 · F 神识'
+          : '右键移动 · 左键选目标 · Y 详情',
     )
     updateActions()
     expires = time + 5
@@ -446,6 +449,7 @@ function start() {
     if (run && ['KeyA', 'KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
       e.preventDefault()
       if (e.repeat) return
+      if (e.code === 'KeyF' && !run.canSense) return
       if (e.code !== 'KeyW') aimWarp(false)
       switch (e.code) {
         case 'KeyA':
@@ -551,9 +555,12 @@ function start() {
     if (e.button === 0) {
       const i = book.pick(ray, orb?.distance ?? hit?.distance ?? Infinity)
       if (i !== undefined) return select(i)
-      if (run) select()
+      select()
+      if (orb) prizes.select(orb.index)
+      // Taps keep their single-button movement. A mouse needs an explicit right click.
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
     }
-    if (orb) return go(orb.object.position)
+    if (orb) return go(orb.point)
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   window.addEventListener('blur', releaseInputs)

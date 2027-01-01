@@ -270,7 +270,7 @@ test('interrupting and resuming an encounter only awards water once, and recover
   assert.ok(run.sense())
   run.advance(m.home, 6)
   assert.equal(m.carrying, b)
-  const p = { x: b.x + 2, z: b.z + 2 }
+  const p = { x: b.x + 1.8, z: b.z }
   run.advance(p, 0.1)
   assert.ok(run.engage())
   run.advance(p, 1)
@@ -533,6 +533,19 @@ function boarEncounter() {
   return { run, m, p }
 }
 
+test('combo range ends at two tiles without shrinking the driller attack radius', () => {
+  const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
+  const m = run.monsters[0]
+  run.advance({ ...spawn, x: spawn.x + 2.01 }, rhinoWindup)
+  assert.equal(run.hp, fullHp - drillDamage)
+  assert.equal(run.nearby(), undefined)
+  assert.ok(run.select(m))
+  assert.ok(!run.engage())
+  run.advance({ ...spawn, x: spawn.x + 2 }, 0)
+  assert.equal(run.nearby(), m)
+  assert.ok(run.engage())
+})
+
 test('a boar leaves patrol to face its pursuer and resumes it after disengagement', () => {
   const { run, m, p } = boarEncounter()
   run.advance(p, 0.8)
@@ -544,6 +557,10 @@ test('a boar leaves patrol to face its pursuer and resumes it after disengagemen
   assert.equal(m.yaw, Math.atan2(p.x - m.x, p.z - m.z))
   assert.equal(m.walked, walked)
   assert.ok(!m.moving)
+  assert.ok(!run.engage())
+  p.x = (m.x + p.x) / 2
+  p.z = (m.z + p.z) / 2
+  run.advance(p, 0.1)
   assert.ok(run.engage())
   assert.equal(run.pursuing, undefined)
   run.advance(p, 1.18)

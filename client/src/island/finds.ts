@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { starCounts } from '../relics'
+import { orbReticle, starCounts } from '../relics'
 import { makeOrb } from '../treasure'
 import { canvasMap } from '../shapes'
 import { floor } from './map'
@@ -21,6 +21,19 @@ export function islandOrbs(scene: T.Scene) {
       ctx.fillRect(0, 0, 64, 64)
     }),
   })
+  // A camera-facing reticle stays round at any pitch. It is separate from
+  // the pickable mesh, so selection never enlarges the actual hit target.
+  const reticle = new T.TextureLoader().load(orbReticle)
+  reticle.colorSpace = T.SRGBColorSpace
+  const focus = new T.Sprite(new T.SpriteMaterial({ depthWrite: false, depthTest: false, map: reticle }))
+  focus.renderOrder = 7
+  focus.visible = false
+  scene.add(focus)
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  let selected: number | undefined
+  function select(index?: number) {
+    selected = index
+  }
   const balls = orbs.map(({ x, z }, i) => {
     const mesh = makeOrb(starCounts[i])
     mesh.position.set(x, floor(x, z) + hover, z)
@@ -41,13 +54,13 @@ export function islandOrbs(scene: T.Scene) {
   // Test the visible sphere itself, never its halo or the pickup animation.
   // On a shallow camera ray, the ground behind it can be several steps away.
   function pick(ray: T.Raycaster, limit: number) {
-    let nearest: T.Intersection | undefined
-    for (const { mesh, pickable } of balls) {
+    let nearest: { index: number; distance: number; point: T.Vector3 } | undefined
+    for (const [index, { mesh, pickable }] of balls.entries()) {
       if (!pickable) continue
       const hit = ray.intersectObject(mesh, false)[0]
       if (hit && hit.distance < limit) {
         limit = hit.distance
-        nearest = hit
+        nearest = { index, distance: hit.distance, point: mesh.position }
       }
     }
     return nearest
@@ -84,6 +97,12 @@ export function islandOrbs(scene: T.Scene) {
       mesh.position.y = rest + 0.045 * Math.sin(time * 2 + i)
       glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
     }
+    if (selected !== undefined && !balls[selected].pickable) selected = undefined
+    focus.visible = selected !== undefined
+    if (selected !== undefined) {
+      focus.position.copy(balls[selected].mesh.position)
+      focus.scale.setScalar(reducedMotion.matches ? 1.94 : 1.94 + 0.1 * Math.sin(time * 5))
+    }
   }
-  return { update, pick }
+  return { update, pick, select }
 }

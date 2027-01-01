@@ -197,7 +197,7 @@ test('a newly strengthened toad survives a beam and still holds its orb until de
   assert.equal(m.hp, m.maxHp - beamDamage)
   assert.equal(b.state, 'carried')
   assert.equal(run.earned, 0)
-  run.advance({ x: b.x + 2, z: b.z + 2 }, 0.01)
+  run.advance({ x: b.x + 1.8, z: b.z }, 0.01)
   assert.ok(run.engage())
   run.advance(run.position, 24)
   assert.equal(b.state, 'ground')

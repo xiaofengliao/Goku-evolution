@@ -1,6 +1,6 @@
 import { orbImages } from '../relics'
 import { profiles, informant } from './encounters'
-import { clock, cost, maxWater, type Expedition } from './exploration'
+import { clock, maxWater, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed } from './placements'
 import { orbs } from './plan'
@@ -72,7 +72,7 @@ export function journal(
   const overlay = el('overlay')
   const news = el('news')
   const remaining = el('remaining')
-  const sense = el('sense')
+  const sense = el('sense') as HTMLButtonElement
   let run: Expedition | undefined
   let until = 0
   let pending: 'hunt' | 'title' = 'title'
@@ -100,9 +100,10 @@ export function journal(
       remaining.textContent = clock(seconds)
       remaining.classList.toggle('urgent', seconds <= 60)
     }
+    const disabled = !run.canSense
+    if (sense.disabled !== disabled) sense.disabled = disabled
     if (water !== run.water) {
       water = run.water
-      sense.classList.toggle('empty', water < cost)
       el('water').textContent = '神水 ' + water + '/' + maxWater
     }
     if (run.lastCast && run.lastCast !== lastCast) {
