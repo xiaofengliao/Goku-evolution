@@ -256,6 +256,10 @@ function start() {
       route = []
       return
     }
+    if (chasing.airborne) {
+      route = []
+      return
+    }
     if (session.engage(chasing)) {
       route = []
       pace.stop()

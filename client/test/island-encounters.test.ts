@@ -8,6 +8,8 @@ import {
   meleeSeconds,
   alertOpacity,
   trainingSeconds,
+  windupSeconds,
+  leapSeconds,
   profiles,
 } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
@@ -17,10 +19,24 @@ import { onBridge, bridges } from '../src/island/map.ts'
 
 const nav = new Navigation()
 
-test('each creature is visible before the alert boundary, sensing cannot wake it and waking is permanent', () => {
-  assert.ok(profiles[2].alert < 0.72 && profiles[2].alert > profiles[0].alert)
-  for (const id of [5, 6, 7, 8]) assert.ok(profiles[id].alert < profiles[0].alert)
-  for (const i of wildlife.keys()) {
+test('all guards and small monsters are active outside radar from the start', () => {
+  const run = new Expedition(nav, displayLayout)
+  run.advance(spawn, 1)
+  for (const m of run.monsters) {
+    if (m.id === 0) {
+      assert.equal(m.activity, 'sleep')
+      continue
+    }
+    assert.equal(m.profile.alert, 0)
+    assert.equal(m.alerts(m.home), false)
+    assert.equal(m.activity, m.post ? 'guard' : 'patrol')
+    assert.ok(m.walked > 0)
+  }
+})
+test('only toads can wake, sensing cannot wake them and waking is permanent', () => {
+  assert.ok(profiles[0].alert > 0 && profiles[0].alert < 1)
+  for (const [i, home] of wildlife.entries()) {
+    if (home.id !== 0) continue
     const run = new Expedition(nav, displayLayout)
     const m = run.monsters[i]
     const edge = (r: number) => ({ x: m.home.x + screen.x * r, z: m.home.z })
@@ -38,10 +54,11 @@ test('each creature is visible before the alert boundary, sensing cannot wake it
     assert.equal(m.seen?.live, false)
   }
 })
-test('all six species travel on navigable ground with bounded, distinct small monster patrols', () => {
+test('patrol routes stay on navigable ground with bounded, distinct small monster patrols', () => {
   const run = new Expedition(nav, displayLayout)
   const small = new Set<number>()
   for (const m of run.monsters) {
+    if (m.id === 0) continue
     let far = 0
     for (let step = 0; step < 720; step++) {
       const from = { x: m.x, z: m.z }
@@ -55,7 +72,7 @@ test('all six species travel on navigable ground with bounded, distinct small mo
       assert.ok(Math.abs(m.profile.radius - far) < 1e-5)
     }
   }
-  for (const property of ['water', 'hp', 'alert', 'radius'] as const)
+  for (const property of ['water', 'hp', 'radius'] as const)
     assert.equal(new Set([...small].map((id) => profiles[id][property])).size, 4)
 })
 test('the player can win the race, permanently removing the toad’s target', () => {
@@ -63,7 +80,7 @@ test('the player can win the race, permanently removing the toad’s target', ()
     m = run.monsters[0],
     b = run.balls[1]
   run.advance({ x: b.x + 3, z: b.z + 3 }, 0.5)
-  assert.equal(m.activity, 'chase')
+  assert.equal(m.activity, 'charge')
   run.advance(b, 0.55)
   run.advance(spawn, 60)
   assert.equal(b.state, 'collected')
@@ -71,19 +88,23 @@ test('the player can win the race, permanently removing the toad’s target', ()
   assert.equal(m.activity, 'patrol')
   assert.equal(m.target, undefined)
 })
-test('toads accelerate, take just one orb and train where they caught it, outside radar memory', () => {
+test('toads charge in place for 3 seconds, leap once to the nearest orb and train outside radar', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   Object.assign(run.balls[4], { x: m.x + 18, z: m.z })
-  run.advance(m.home, 0.8)
-  const start = m.walked
-  run.advance(m.home, 0.2)
-  const early = m.walked - start
-  run.advance(m.home, 0.9)
-  const mid = m.walked
-  run.advance(m.home, 0.2)
-  assert.ok(m.walked - mid > early)
+  run.advance(m.home, 2.99, 0.09)
+  assert.equal(m.activity, 'charge')
+  assert.equal(distance(m.home, m), 0)
+  assert.equal(m.target, undefined)
+  assert.equal(b.state, 'ground')
+  run.advance(m.home, 0.01)
+  assert.equal(m.activity, 'leap')
+  assert.equal(m.target, b)
+  run.advance(m.home, leapSeconds / 2, 0.09)
+  assert.ok(m.lift > 3)
+  assert.ok(Math.abs(distance(m, b) - distance(m.home, b) / 2) < 1e-6)
+  assert.equal(b.state, 'ground')
   const last = { ...m.seen }
   run.advance(spawn, 7)
   assert.equal(b.state, 'carried')
@@ -105,6 +126,88 @@ test('toads accelerate, take just one orb and train where they caught it, outsid
   run.advance(b, 4)
   assert.equal(b.state, 'collected')
   assert.equal(run.collected, 1)
+})
+test('a player can collect mid-leap or on the landing frame, without a duplicate pickup', () => {
+  for (const t of [0.3, 0.6]) {
+    const run = new Expedition(nav, displayLayout)
+    const m = run.monsters[0],
+      b = run.balls[1]
+    run.advance(m.home, windupSeconds)
+    assert.equal(m.target, b)
+    run.advance(b, t)
+    run.advance(spawn, 1)
+    assert.equal(b.state, 'collected')
+    assert.equal(run.collected, 1)
+    assert.equal(m.activity, 'patrol')
+    assert.equal(m.carrying, undefined)
+  }
+})
+test('the launch checks for remaining ground stars, including the empty case', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0],
+    b = run.balls[1]
+  run.advance(m.home, 1)
+  run.advance(b, 1)
+  assert.equal(b.state, 'collected')
+  assert.equal(m.activity, 'charge')
+  run.advance(b, 1)
+  assert.equal(m.activity, 'patrol')
+  assert.equal(distance(m.home, m), 0)
+  run.advance(b, 1)
+  assert.ok(m.walked > 0)
+})
+test('punches during windup do not pin a toad or damage it in midair', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0],
+    b = run.balls[1]
+  run.advance(m.home, 0)
+  assert.ok(run.engage(m))
+  run.advance(m.home, windupSeconds + 0.1, 0.09)
+  assert.equal(run.fighting, undefined)
+  assert.equal(m.hp, m.maxHp - damagePerSecond * windupSeconds)
+  assert.equal(m.airborne, true)
+  assert.ok(!run.engage(m))
+  run.advance(m.home, 0.5)
+  assert.equal(m.lift, 0)
+  assert.equal(m.carrying, b)
+  assert.equal(m.trainingLeft, trainingSeconds)
+})
+test('a toad without a prize stays in melee when the windup ends', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0]
+  run.advance(run.balls[1], 0)
+  run.advance(m.home, 0)
+  assert.ok(run.engage(m))
+  run.advance(m.home, 4)
+  assert.equal(m.activity, 'patrol')
+  assert.equal(m.walked, 0)
+  assert.equal(m.hp, 20)
+  assert.equal(run.fighting, m)
+})
+test('a beam can stop a toad mid-leap and leaves the orb on the ground', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0],
+    b = run.balls[1]
+  run.advance(m.home, 2.5)
+  assert.ok(run.cast({ skill: 'beam', target: m }))
+  run.advance(m.home, 2, 0.09)
+  assert.ok(run.lastCast!.lift! > 3)
+  assert.equal(m.activity, 'defeated')
+  assert.equal(b.state, 'ground')
+  assert.equal(run.earned, m.profile.water)
+})
+test('a midair flash cannot leave a toad floating or allow a blinded pickup', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0],
+    b = run.balls[1]
+  run.advance(m.home, windupSeconds + 0.2)
+  assert.ok(run.cast({ skill: 'flare' }))
+  run.advance(m.home, 1)
+  assert.equal(m.lift, 0)
+  assert.equal(distance(m, b), 0)
+  assert.equal(b.state, 'ground')
+  run.advance(m.home, m.blind)
+  assert.equal(m.carrying, b)
 })
 test('interrupting and resuming an encounter only awards water once, and recovery still requires proximity', () => {
   const run = new Expedition(nav, displayLayout),
@@ -194,7 +297,9 @@ test('timeout freezes an unfinished fight and a fresh hunt restores the original
   assert.equal(run.collected, 0)
   assert.equal(run.balls[1].state, 'carried')
   const fresh = new Expedition(nav, displayLayout)
-  assert.ok(fresh.monsters.every((m) => m.activity === 'sleep' && distance(m, m.home) === 0))
+  assert.ok(
+    fresh.monsters.every((m) => (m.activity === 'sleep') === (m.id === 0) && distance(m, m.home) === 0),
+  )
   assert.ok(fresh.balls.every((b) => b.state === 'ground'))
 })
 test('automatic travel to a guarded star stops short of the toad and allows an immediate challenge', () => {

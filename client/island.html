@@ -30,9 +30,34 @@
         <b id="count">0 / 7</b>
       </div>
       <div id="deck">
-        <div id="kiLabel">
-          <b>气 <span id="ki">100</span></b
-          ><i></i>
+        <div
+          id="kiLabel"
+          role="meter"
+          aria-label="气"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="100"
+          title="气 · 静止每秒恢复 2 点，移动每秒恢复 1 点"
+        >
+          <svg viewBox="0 0 40 44" aria-hidden="true">
+            <defs>
+              <path
+                id="kiFlame"
+                d="M21 1C27 13 15 14 27 24Q32 18 30 12C45 31 33 43 20 43C5 43-3 29 8 14Q7 21 13 24C10 13 20 11 21 1Z"
+              />
+              <linearGradient id="kiLight" x1="0" y1="1" x2="0" y2="0">
+                <stop stop-color="#0687ff" />
+                <stop offset=".5" stop-color="#12e7ff" />
+                <stop offset="1" stop-color="#e1ffff" />
+              </linearGradient>
+            </defs>
+            <use href="#kiFlame" fill="#8b9499" />
+            <g>
+              <use href="#kiFlame" fill="url(#kiLight)" />
+              <path d="M19 20C19 27 8 30 14 37C18 43 29 38 26 30Q25 33 22 33Q24 26 19 20Z" fill="#efffff" />
+            </g>
+          </svg>
+          <b>气 <span id="ki">100</span></b>
         </div>
         <button
           id="melee"
@@ -172,7 +197,7 @@
           <h2 id="techName"></h2>
           <p id="techRule"></p>
           <div id="aimResult" role="status"><strong></strong><span></span></div>
-          <small>每走过 3 个新地格恢复 1 点气</small>
+          <small>静止每秒恢复 2 点气，移动每秒恢复 1 点气</small>
           <footer><button id="dismissTech">取消</button><button id="castTech">释放</button></footer>
         </section>
       </div>
@@ -186,7 +211,10 @@
           <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
         </button>
       </header>
-      <canvas id="atlasMap" width="2120" height="1600" aria-label="点击地图或地名规划路线"></canvas>
+      <div id="atlasSheet">
+        <canvas id="atlasMap" width="2120" height="1600" aria-label="点击地图或地名规划路线"></canvas>
+        <div id="atlasSignals" aria-hidden="true"></div>
+      </div>
       <footer>
         <div id="forecast" hidden>
           <div id="yield"></div>

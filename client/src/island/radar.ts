@@ -299,6 +299,24 @@ export function radar(
     }
     ctx.restore()
   }
+  // The atlas is paused. Composite only the pulses, without repainting
+  // terrain or letting the new sightings leak ahead of a sense sweep.
+  const signals = element('atlasSignals')
+  function syncSignals() {
+    signals.replaceChildren()
+    function add(p: Point, carried = false) {
+      const ring = document.createElement('i')
+      ring.style.left = (px(p.x) / w) * 100 + '%'
+      ring.style.top = (py(p.z) / h) * 100 + '%'
+      if (carried) ring.classList.add('carried')
+      signals.append(ring)
+    }
+    if (run) {
+      for (const ball of run.balls) {
+        if (ball.seen && ball.taken === undefined) add(ball.seen, ball.seen.state === 'carried')
+      }
+    } else if (showSamples) for (const p of orbs) add(p)
+  }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   function beacon(ctx: CanvasRenderingContext2D, time: number, carried: boolean) {
     const phase = reducedMotion.matches ? 0.55 : 0.5 - 0.5 * Math.cos(5.2 * time)
@@ -472,6 +490,7 @@ export function radar(
     showSamples = !showSamples
     layers.textContent = showSamples ? '返回地标' : '查看布点'
     layers.setAttribute('aria-pressed', String(showSamples))
+    syncSignals()
     resetSelection()
   }
   function setForecast(active: boolean) {
@@ -564,6 +583,7 @@ export function radar(
       if (t < 1) sweep = requestAnimationFrame(animate)
       else {
         stopSweep()
+        syncSignals()
         resetSelection('新探 ' + pulse.land + ' 格 · 发现 ' + pulse.found + ' 颗龙珠')
       }
     }
@@ -606,6 +626,7 @@ export function radar(
     center = undefined
     current = path
     quick = !!run && sense
+    syncSignals()
     dialog.showModal()
     setForecast(quick)
     resetSelection()

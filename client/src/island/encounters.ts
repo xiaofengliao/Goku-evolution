@@ -5,6 +5,7 @@ import type { Orb } from './exploration.ts'
 
 export const damagePerSecond = 10
 export const reach = 4
+export const pickupRadius = 1.25
 const tuskDelay = 1.15
 const stagger = 0.35
 const tuskPeriod = tuskDelay + stagger
@@ -27,22 +28,26 @@ export function alertOpacity(time?: number) {
 
 export const guardRadius = 2.45
 export const trainingSeconds = 15
+export const windupSeconds = 3
+export const leapSeconds = 0.6
 export const profiles: Record<
   number,
   { alert: number; radius: number; speed: number; hp: number; water: number }
 > = {
   0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6 },
-  2: { alert: 0.6, radius: 8, speed: 2.1, hp: 80, water: 8 },
-  5: { alert: 0.18, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
-  6: { alert: 0.28, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
-  7: { alert: 0.34, radius: 7, speed: 3.6, hp: 25, water: 3 },
-  8: { alert: 0.23, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
+  2: { alert: 0, radius: 8, speed: 2.1, hp: 80, water: 8 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 15, water: 1 },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 30, water: 2 },
+  7: { alert: 0, radius: 7, speed: 3.6, hp: 25, water: 3 },
+  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
 }
-type Activity = 'counter' | 'sleep' | 'chase' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
+type Activity =
+  'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
-  chase: '抢珠',
+  charge: '蓄力',
+  leap: '飞扑',
   patrol: '巡逻',
   guard: '封路',
   away: '让路',
@@ -132,7 +137,21 @@ export class Monster implements Point {
   private wait = 0
   private route: Stop[] = []
   private next = 0
-  private chaseLength = 0
+  private launch?: Point
+  private flight = 0
+  get chargeLeft() {
+    return this.activity === 'charge' ? this.wait : 0
+  }
+  get leapProgress() {
+    return this.activity === 'leap' ? this.flight / leapSeconds : 0
+  }
+  get airborne() {
+    return this.activity === 'leap' && this.flight < leapSeconds
+  }
+  get lift() {
+    const t = this.leapProgress
+    return 4 * t * (1 - t) * 3.6
+  }
   private trainedFor = 0
   private tuskTime = 0
   // Time relative to the impact. A negative value means the boar is winding up.
@@ -151,7 +170,7 @@ export class Monster implements Point {
   }
   walked = 0
   moving = false
-  constructor({ x, z, id, road }: Spawn, index: number) {
+  constructor({ x, z, id, road }: Spawn, index: number, nav: Navigation) {
     this.id = id
     this.home = { x, z }
     this.x = x
@@ -159,7 +178,17 @@ export class Monster implements Point {
     this.yaw = idleYaw(index)
     this.profile = profiles[id]
     this.hp = this.maxHp = this.profile.hp
-    if (id === 2) this.post = post(this.home, road)
+    if (id === 2) {
+      this.post = post(this.home, road)
+      this.activity = 'guard'
+      let last = this.home
+      for (const stop of this.post.stops) {
+        const path: Stop[] = nav.route(last, stop)
+        Object.assign(path[path.length - 1], stop)
+        this.route.push(...path)
+        last = stop
+      }
+    } else if (id !== 0) this.patrol(nav)
   }
   alerts(p: Point) {
     return (
@@ -206,46 +235,49 @@ export class Monster implements Point {
       if (this.route.length === 6) break
     }
   }
-  wake(nav: Navigation, balls: Orb[]) {
+  wake() {
     if (this.activity !== 'sleep') return
-    this.wait = 0.65
-    if (this.post) {
-      this.activity = 'guard'
-      let last = this.home
-      for (const stop of this.post.stops) {
-        const path: Stop[] = nav.route(last, stop)
-        Object.assign(path[path.length - 1], stop)
-        this.route.push(...path)
-        last = stop
-      }
-      return
-    }
-    if (this.id === 0) {
-      const target = balls
-        .filter((b) => b.state === 'ground' && distance(this, b) <= screen.x)
-        .sort((a, b) => distance(this, a) - distance(this, b))[0]
-      if (target) {
-        this.activity = 'chase'
-        this.target = target
-        this.route = nav.route(this, target)
-        this.chaseLength = Math.max(0.01, distance(this, target))
-        return
-      }
-    }
-    this.patrol(nav)
+    this.activity = 'charge'
+    this.wait = windupSeconds
   }
-  private capture(nav: Navigation) {
-    const b = this.target!
+  private takeOff(nav: Navigation, balls: Orb[]) {
+    // Commit only at launch. A star picked up during the windup is no longer eligible.
+    const target = balls
+      .filter((b) => b.state === 'ground' && distance(this, b) <= screen.x)
+      .sort((a, b) => distance(this, a) - distance(this, b))[0]
+    if (!target) return this.patrol(nav)
+    this.target = target
+    this.launch = { x: this.x, z: this.z }
+    this.yaw = Math.atan2(target.x - this.x, target.z - this.z)
+    this.activity = 'leap'
+  }
+  private fly(nav: Navigation, elapsed: number, player: Point) {
+    const from = this.launch!,
+      to = this.target!
+    const step = Math.min(elapsed, leapSeconds - this.flight)
+    this.flight += step
+    const t = this.leapProgress
+    this.x = from.x + (to.x - from.x) * t
+    this.z = from.z + (to.z - from.z) * t
+    this.moving = true
+    if (this.flight < leapSeconds - 1e-9) return 0
+    this.flight = leapSeconds
+    this.x = to.x
+    this.z = to.z
+    this.moving = false
+    // A flash cannot suspend the jump, but prevents grabbing the star on landing.
+    if (this.blind) return 0
+    this.launch = undefined
     this.target = undefined
-    if (b.state !== 'ground' || distance(this, b) > 0.1) {
-      this.patrol(nav)
-      return
+    // Player pickup is recorded by scan() at the end of the frame. Give it priority on a tie.
+    if (to.state !== 'ground' || distance(player, to) <= pickupRadius) this.patrol(nav)
+    else {
+      this.activity = 'train'
+      this.carrying = to
+      to.state = 'carried'
+      this.yaw = 0
     }
-    this.activity = 'train'
-    this.carrying = b
-    b.state = 'carried'
-    this.yaw = 0
-    this.route = []
+    return elapsed - step
   }
   advance(p: Point, nav: Navigation, balls: Orb[], seconds: number, threatened = false, elapsed = seconds) {
     this.tuskTime = 0
@@ -254,34 +286,48 @@ export class Monster implements Point {
     if (this.activity === 'defeated') return
     if (this.activity === 'sleep') {
       if (!this.alerts(p)) return
-      this.wake(nav, balls)
+      this.wake()
     }
     if (this.blind > 0) {
       // Movement time is capped on slow frames. Blindness follows the game clock.
       const delay = Math.min(this.blind, elapsed)
+      if (this.airborne) this.fly(nav, delay, p)
       this.blind -= delay
-      if (delay >= elapsed) return
+      if (this.blind > 0) return
       seconds *= 1 - delay / elapsed
+      elapsed -= delay
     }
     if (this.id === 6 && threatened && nav.clear(this, p)) {
       this.activity = 'counter'
       this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
       return
     }
-    if (this.target && this.target.state !== 'ground') {
-      this.target = undefined
-      this.patrol(nav)
-    }
-    while (seconds > 0) {
-      if (this.carrying) {
-        this.trainedFor += seconds
-        if (this.activity === 'train' && this.trainedFor >= trainingSeconds) {
-          this.activity = 'trained'
-          this.hp += 40
-          this.maxHp += 40
-        }
+    // Use game time for the countdown and the one ballistic leap even on slow devices.
+    if (this.activity === 'charge') {
+      if (elapsed + 1e-9 < this.wait) {
+        this.wait -= elapsed
         return
       }
+      elapsed = Math.max(0, elapsed - this.wait)
+      seconds = Math.min(seconds, elapsed)
+      this.wait = 0
+      this.takeOff(nav, balls)
+    }
+    if (this.activity === 'leap') {
+      elapsed = this.fly(nav, elapsed, p)
+      if (elapsed <= 0) return
+      seconds = Math.min(seconds, elapsed)
+    }
+    if (this.carrying) {
+      this.trainedFor += elapsed
+      if (this.activity === 'train' && this.trainedFor >= trainingSeconds) {
+        this.activity = 'trained'
+        this.hp += 40
+        this.maxHp += 40
+      }
+      return
+    }
+    while (seconds > 0) {
       if (!this.route.length) return
       const rest = Math.min(seconds, this.wait)
       this.wait -= rest
@@ -290,9 +336,7 @@ export class Monster implements Point {
       if (this.activity === 'away') this.activity = 'guard'
       const goal = this.route[this.next]
       const length = distance(this, goal)
-      const speed =
-        this.profile.speed +
-        (this.target ? 4.5 * (1 - Math.min(1, distance(this, this.target) / this.chaseLength)) : 0)
+      const speed = this.profile.speed
       const step = Math.min(length, seconds * speed)
       if (length > 0) {
         const dx = goal.x - this.x,
@@ -311,10 +355,7 @@ export class Monster implements Point {
       seconds -= step / speed
       if (goal.breakFromGuard) this.activity = 'away'
       this.wait = goal.pause ?? 0
-      if (++this.next === this.route.length) {
-        this.next = 0
-        if (this.target) this.capture(nav)
-      }
+      if (++this.next === this.route.length) this.next = 0
     }
   }
   hit(player: Point, seconds: number) {
@@ -338,6 +379,7 @@ export class Monster implements Point {
     this.tuskTime = 0
     this.hp = 0
     if (this.carrying) this.carrying.state = 'ground'
+    this.launch = undefined
     this.carrying = this.target = undefined
     this.seen = undefined
   }

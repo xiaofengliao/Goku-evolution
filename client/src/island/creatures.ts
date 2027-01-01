@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Monster } from './encounters'
+import { windupSeconds, type Monster } from './encounters'
 import { Batch, solid, tau, type XYZ } from './batch'
 
 export const species = [
@@ -7,7 +7,7 @@ export const species = [
     name: '宝袋蟾',
     role: '收藏',
     height: 1.88,
-    text: '惊醒后只寻找一颗龙珠，越接近跑得越快。得手后就地修炼，守住背上的宝袋。',
+    text: '惊醒后原地蓄力 3 秒，跳向 24 格内最近的龙珠。落地时只拿一颗，得手后就地修炼。',
   },
   {
     name: '疾风狸',
@@ -626,7 +626,7 @@ export function creature(index: number) {
     const sleep = m?.activity === 'sleep'
     const hop = index === 0 || index === 5
     const phase = (m?.walked ?? 0) * (hop ? Math.PI / 1.42 : 5.6)
-    const motion = m?.moving ? 1 : 0
+    const motion = m?.moving && !m.airborne ? 1 : 0
     const lift = motion * Math.abs(Math.sin(phase))
     const boar = index === 6 && fighting && m && !m.blind
     const phaseInFight = boar ? m.counter : -1
@@ -669,6 +669,18 @@ export function creature(index: number) {
     }
     if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
     rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
+    if (index === 0 && m) {
+      const tense = m.activity === 'charge' ? 1 - m.chargeLeft / windupSeconds : 0
+      const arc = Math.sin(Math.PI * m.leapProgress)
+      rig.scale.y *= 1 - 0.27 * tense + 0.12 * arc
+      rig.rotation.x += 0.14 * tense - 0.32 * Math.sin(2 * Math.PI * m.leapProgress)
+      head.rotation.x -= 0.24 * tense
+      for (const { joint } of feet) {
+        if (!joint) continue
+        joint.position.z -= 0.35 * arc
+        joint.position.y += 0.16 * arc
+      }
+    }
     // A brief lunge changes the rendered position, never the patrol route.
     return Math.max(0, gap - 1.82) * lunge - 0.1 * crouch
   }

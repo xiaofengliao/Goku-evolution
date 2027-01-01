@@ -1,13 +1,12 @@
 import { crossing, dry } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
-import { distance, reach, Monster } from './encounters.ts'
+import { distance, reach, pickupRadius, Monster, damagePerSecond } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
   beamDamage,
   beamDuration,
   blindDuration,
-  cellsPerKi,
   charge,
   maxKi,
   plan,
@@ -19,10 +18,9 @@ import {
 import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
 
-export { screen, inRange, radarRange, senseRange }
+export { screen, inRange, radarRange, senseRange, pickupRadius }
 export const cost = 10
 export const duration = 20 * 60
-export const pickupRadius = 1.25
 export const grid = {
   west: midX - limits.x,
   north: midZ - limits.z,
@@ -97,7 +95,7 @@ export class Expedition {
   repeated = 0
   elapsed = 0
   ki = maxKi
-  private freshSteps = 0
+  private partialKi = 0
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0 }
   lastCast?: Cast
   water = cost
@@ -107,7 +105,7 @@ export class Expedition {
   constructor(nav: Navigation, layout: Layout = scatter(nav)) {
     this.seed = layout.seed
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
-    this.monsters = layout.wildlife.map((m, i) => new Monster(m, i))
+    this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
     this.nav = nav
     this.visit(spawn)
     this.scan()
@@ -199,7 +197,7 @@ export class Expedition {
       this.visit(to)
       for (const m of this.monsters) m.advance(to, this.nav, this.balls, 0)
     } else if (target) {
-      target.wake(this.nav, this.balls)
+      target.wake()
     } else {
       for (const m of result.targets) m.dazzle(blindDuration)
     }
@@ -210,7 +208,8 @@ export class Expedition {
     if (this.outcome || this.channeling) return
     let best: Monster | undefined
     for (const m of this.monsters) {
-      if (!m.seen?.live || m.activity === 'sleep' || distance(this.position, m) > reach) continue
+      if (!m.seen?.live || m.activity === 'sleep' || m.airborne || distance(this.position, m) > reach)
+        continue
       if (
         (!best || distance(this.position, m) < distance(this.position, best)) &&
         this.nav.clear(this.position, m)
@@ -234,12 +233,13 @@ export class Expedition {
       this.fighting ||
       this.channeling ||
       !m.seen?.live ||
+      m.airborne ||
       distance(this.position, m) > reach ||
       !this.monsters.includes(m) ||
       !this.nav.clear(this.position, m)
     )
       return false
-    m.wake(this.nav, this.balls)
+    m.wake()
     this.pursuing = undefined
     this.fighting = m
     return true
@@ -329,17 +329,20 @@ export class Expedition {
     }
     return found
   }
-  private visit(p: Point, walking = false) {
+  private visit(p: Point) {
     const cell = index(p.x, p.z)
     if (cell !== this.previousCell) {
       this.returning = this.visited[cell] === 1
-      if (walking && !this.returning && this.ki < maxKi && ++this.freshSteps === cellsPerKi) {
-        this.ki++
-        this.freshSteps = 0
-      }
       this.visited[cell] = 1
       this.previousCell = cell
     }
+  }
+  private restoreKi(seconds: number, moving: boolean) {
+    if (this.ki >= maxKi) return
+    this.partialKi += seconds * (moving ? 1 : 2)
+    const whole = Math.floor(this.partialKi + 1e-9)
+    this.ki = Math.min(maxKi, this.ki + whole)
+    this.partialKi = this.ki === maxKi ? 0 : Math.max(0, this.partialKi - whole)
   }
   advance(p: Point, seconds: number, movementSeconds = seconds) {
     if (this.outcome) return
@@ -351,11 +354,13 @@ export class Expedition {
       return
     }
     const { x, z } = this.position
-    if (x !== p.x || z !== p.z) {
+    const moving = x !== p.x || z !== p.z
+    this.restoreKi(seconds, moving)
+    if (moving) {
       this.fighting = undefined
       const length = Math.hypot(x - p.x, z - p.z, travelHeight(x, z) - travelHeight(p.x, p.z))
       this.distance += length
-      this.visit(p, true)
+      this.visit(p)
       if (this.returning) this.repeated += length
       this.position.x = p.x
       this.position.z = p.z
@@ -369,6 +374,7 @@ export class Expedition {
       this.advanceMonsters(before, movementSeconds * fraction)
       const m = cast.target
       cast.to = { x: m.x, z: m.z }
+      cast.lift = m.lift
       cast.target = undefined
       if (m.hp > 0) {
         m.damage(this.position, beamDamage)
@@ -389,10 +395,28 @@ export class Expedition {
       if (m !== this.fighting) {
         const threatened = m === this.pursuing || m === this.lastCast?.target
         m.advance(this.position, this.nav, this.balls, movementSeconds, threatened, seconds)
+        continue
+      }
+      // Only blindness delays takeoff. Split the last punch at that instant
+      // so a long frame can't pin the toad, or hit it after it leaves.
+      if (m.activity === 'charge') {
+        const contact = Math.min(seconds, m.chargeLeft + m.blind)
+        m.damage(this.position, damagePerSecond * contact)
+        m.advance(this.position, this.nav, this.balls, 0, false, contact)
+        if (m.airborne) {
+          this.fighting = undefined
+          const rest = seconds - contact
+          m.advance(this.position, this.nav, this.balls, Math.min(movementSeconds, rest), false, rest)
+          continue
+        }
+        // No star in range. Continue the combo without letting it wander.
+        if (m.hp && seconds > contact) m.hit(this.position, seconds - contact)
       } else {
         m.hit(this.position, seconds)
-        if (!m.hp) this.reward(m)
+        // A blinded toad may have landed in melee range with a pickup pending.
+        if (m.target && !m.blind) m.advance(this.position, this.nav, this.balls, 0)
       }
+      if (!m.hp) this.reward(m)
     }
   }
 }

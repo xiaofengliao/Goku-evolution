@@ -21,7 +21,8 @@ function statusText(m?: Monster) {
   }
   if (m.opening) return '通 ' + Math.ceil(m.opening)
   if (m.carrying) return '持珠'
-  if (m.activity === 'chase') return '抢珠'
+  if (m.activity === 'charge') return '蓄力 ' + Math.ceil(m.chargeLeft)
+  if (m.activity === 'leap') return '飞扑'
   return m.activity === 'sleep' ? 'Zz' : ''
 }
 
@@ -124,9 +125,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     const fighting = run?.fighting
     const target = selected === undefined ? undefined : position(selected)
     const hidden = signs.parentElement!.classList.contains('hidden')
-    const guard = run?.monsters.find(
-      (m) => m.post && m.seen?.live && m.activity !== 'sleep' && distance(m.post.gate, run.position) < 9,
-    )
+    const guard = run?.monsters.find((m) => m.post && m.seen?.live && distance(m.post.gate, run.position) < 9)
     passage.hidden = !guard || guard === fighting || hidden
     if (guard && !passage.hidden) {
       const msg = guard.opening
@@ -138,7 +137,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     marker.visible = !!target && !hidden
     if (target && selected !== undefined) {
       marker.position.copy(target)
-      marker.position.y += 0.09
+      marker.position.y = floor(target.x, target.z) + 0.09
       marker.scale.setScalar(
         (0.78 + 0.22 * species[wildlife[selected].id].height) * (1 + 0.055 * Math.sin(5 * time)),
       )
@@ -190,7 +189,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)
-      project.y += info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0)
+      project.y += info.height * (sleep ? 0.8 : m?.airborne ? 1.21 : 1.04) + (id === 7 && !sleep ? 0.7 : 0)
       project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true

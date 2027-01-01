@@ -400,6 +400,55 @@ svg {
 #chart:hover {
   filter: brightness(1.15);
 }
+#atlasSheet {
+  position: relative;
+  overflow: hidden;
+}
+#atlasSignals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#atlasSignals i {
+  position: absolute;
+  width: 3.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff489;
+  border: 2px solid currentColor;
+  box-shadow:
+    0 0 6px currentColor,
+    0 0 14px #ffb428,
+    inset 0 0 4px currentColor;
+  transform: translate(-50%, -50%);
+  animation: mapPulse 1.25s ease-out infinite;
+}
+#atlasSignals i.carried {
+  color: #ff6351;
+  box-shadow:
+    0 0 7px currentColor,
+    0 0 14px #ff462a,
+    inset 0 0 4px currentColor;
+}
+@keyframes mapPulse {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #atlasSignals i {
+    animation: none;
+  }
+  #kiLabel::before,
+  #kiLabel svg g {
+    transition: none;
+  }
+}
 #atlasMap {
   display: block;
   width: 100%;

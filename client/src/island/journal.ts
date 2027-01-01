@@ -67,7 +67,7 @@ export function journal(
   let lastSecond = -1,
     water = -1,
     earned = 0
-  let chasing = false,
+  let charging = false,
     lastCast: Expedition['lastCast']
   const slots = orbImages.map((src, i) => {
     const icon = new Image()
@@ -139,13 +139,13 @@ export function journal(
         news.classList.add('show')
       }
     }
-    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'chase' && !m.seen.blind)
-    if (race && !chasing) {
-      news.textContent = '宝袋蟾惊醒了 · 正在抢珠'
+    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'charge' && !m.seen.blind)
+    if (race && !charging) {
+      news.textContent = '宝袋蟾正在蓄力 · 小心抢珠'
       until = run.elapsed + 2.3
       news.classList.add('show')
     }
-    chasing = race
+    charging = race
   }
   function setMode(mode: 'hunt' | 'roam' | 'title', session?: Expedition) {
     run = session
@@ -158,7 +158,7 @@ export function journal(
     if (mode === 'title') launch.showModal()
     lastSecond = water = -1
     until = earned = 0
-    chasing = false
+    charging = false
     lastCast = undefined
     news.classList.remove('show')
     previous.fill('')

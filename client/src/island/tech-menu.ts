@@ -17,14 +17,15 @@ import {
 import './techniques.css'
 
 const rules = {
-  warp: '点地图选落点，可越过山河。落地会惊醒警戒线内的怪物。',
-  beam: '点怪物锁定。惊醒目标，蓄力 ' + charge + ' 秒后造成 ' + beamDamage + ' 点伤害。山脊可阻挡。',
-  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、修炼与封路，不造成伤害。',
+  warp: '点地图选落点，可越过山河。落在警戒线内会惊醒宝袋蟾。',
+  beam: '点怪物锁定。蓄力 ' + charge + ' 秒后造成 ' + beamDamage + ' 点伤害。山脊可阻挡。',
+  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击、修炼与封路，不造成伤害。',
 }
 const el = (id: string) => document.getElementById(id)!
 const byDistance = (p: Point) => (a: Point, b: Point) => distance(p, a) - distance(p, b)
 const name = (m: Monster) => species[m.id].name
-const priority = (m: Monster) => (m.carrying || m.target ? 0 : m.sealing ? 1 : m.activity === 'sleep' ? 3 : 2)
+const priority = (m: Monster) =>
+  m.carrying || m.activity === 'charge' || m.target ? 0 : m.sealing ? 1 : m.activity === 'sleep' ? 3 : 2
 export const shortcut = (code: string) =>
   skills.find((_, i) => code === 'Digit' + (i + 1) || code === 'Numpad' + (i + 1))
 
@@ -41,6 +42,14 @@ export function techniqueMenu(
   const result = el('aimResult')
   const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-skill]'))
   const buttons = Array.from(el('deck').querySelectorAll<HTMLButtonElement>('[data-skill]'))
+  for (const button of [el('melee'), ...buttons, ...tabs]) {
+    const cost = button.dataset.skill ? techniques[button.dataset.skill as Skill].cost : 0
+    const price = document.createElement('b')
+    price.className = 'kiCost'
+    price.textContent = String(cost)
+    price.setAttribute('aria-label', '耗气 ' + cost)
+    button.append(price)
+  }
   const scale = localScale(canvas)
   let aim: Aim = { skill: 'warp' },
     lastKi = -1
@@ -51,6 +60,7 @@ export function techniqueMenu(
     if (ki !== lastKi) {
       lastKi = ki
       el('ki').textContent = String(ki)
+      el('kiLabel').setAttribute('aria-valuenow', String(ki))
       el('kiLabel').style.setProperty('--ki', (100 * ki) / maxKi + '%')
       for (const b of buttons) b.classList.toggle('spent', ki < techniques[b.dataset.skill as Skill].cost)
     }
@@ -134,7 +144,11 @@ export function techniqueMenu(
     } else if (aim.skill === 'flare' && targets.length) {
       points.push(...targets)
       title = '致盲 ' + targets.length + ' 只 · ' + targets.map(name).join('、')
-      hint = targets.some((m) => m.sealing) ? '封路解除，可直接通过' : '怪物暂时停在原地'
+      hint = targets.some((m) => m.sealing)
+        ? '封路解除，可直接通过'
+        : targets.some((m) => m.airborne)
+          ? '宝袋蟾落地后暂时无法捡珠'
+          : '怪物暂时停在原地'
     }
     result.classList.toggle('invalid', !!error)
     result.querySelector('strong')!.textContent = title || error || ''

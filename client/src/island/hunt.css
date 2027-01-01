@@ -640,6 +640,8 @@ button {
   background: #122f49dd;
   color: #d1efff;
 }
+#signs .charge,
+#signs .leap,
 #signs .counter,
 #signs .carried {
   background: #702b1bea;

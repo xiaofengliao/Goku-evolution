@@ -70,7 +70,7 @@ export function techniqueEffects(scene: T.Scene) {
         const star = dazed.children[count++]
         star.position.set(
           m.x + 0.58 * Math.cos(a),
-          floor(m.x, m.z) + species[m.id].height + (m.id === 7 ? 0.86 : 0.18),
+          floor(m.x, m.z) + m.lift + species[m.id].height + (m.id === 7 ? 0.86 : 0.18),
           m.z + 0.58 * Math.sin(a),
         )
         star.scale.set(0.11, 0.21, 0.11)
@@ -94,7 +94,7 @@ export function techniqueEffects(scene: T.Scene) {
         wave.position.addScaledVector(hand, 0.5)
       }
       const p = cast.target ?? cast.to
-      end.set(p.x, floor(p.x, p.z) + 1, p.z)
+      end.set(p.x, floor(p.x, p.z) + (cast.target?.lift ?? cast.lift ?? 0) + 1, p.z)
       wave.lookAt(end)
       const t = Math.max(0, (age - charge) / (beamDuration - charge))
       const size = 0.11 + 0.34 * Math.min(1, age / charge) + 0.04 * Math.sin(age * 33)

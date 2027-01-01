@@ -7,31 +7,65 @@
   bottom: calc(var(--pad) + 62px + env(safe-area-inset-bottom, 0px));
   right: calc(var(--pad) + env(safe-area-inset-right, 0px));
   display: grid;
-  grid-template-columns: repeat(4, 3.6em) auto;
-  align-items: end;
+  grid-template-columns: 4.2em repeat(4, 3.6em) auto;
+  grid-auto-rows: 4.55em;
+  align-items: stretch;
   gap: 0.35em 0.5em;
   font-size: 16px;
 }
 #kiLabel {
-  display: flex;
-  align-items: center;
-  gap: 0.55em;
-  grid-column: 1 / 5;
-  padding: 3px 0.7em;
-  border: 1px solid #92ece789;
-  border-radius: 18px;
-  background: #092733ed;
-  color: #cefaff;
-  font-size: 0.8em;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.1em;
+  border: 2px solid #96e9ee;
+  border-radius: 1.1em;
+  color: #eeffff;
+  background: linear-gradient(145deg, #324149, #182429);
+  box-shadow: 0 0 0 2px #092631bd;
+  text-shadow: 0 1px 2px #061d34;
   font-variant-numeric: tabular-nums;
+  position: relative;
+  overflow: hidden;
 }
-#kiLabel i {
-  flex: 1;
-  height: 0.6em;
-  border-radius: 0.6em;
-  background:
-    linear-gradient(90deg, #18b9dd, #9bffff) left center / var(--ki, 100%) 100% no-repeat,
-    #284d54;
+#kiLabel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(150deg, #086d89, #0e3553 85%);
+}
+#kiLabel svg {
+  position: relative;
+  width: 2.2em;
+  stroke: none;
+  filter: drop-shadow(0 1px 2px #081b37aa);
+}
+#kiLabel b {
+  position: relative;
+  font-size: max(11px, 0.84em);
+  line-height: 1.12;
+}
+#kiLabel::before,
+#kiLabel svg g {
+  clip-path: inset(calc(100% - var(--ki, 100%)) 0 0);
+  transition: clip-path 0.18s linear;
+}
+#deck .kiCost {
+  position: absolute;
+  right: -0.14em;
+  top: -0.36em;
+  min-width: 1.58em;
+  background: #092735;
+  color: #9af5ff;
+  border: 1px solid #78e8ffab;
+  border-radius: 0.44em;
+  font: 800 max(11px, 0.76em)/1.35 system-ui;
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.19em;
+}
+#techTabs .kiCost {
+  margin-left: 0.32em;
+  font: 800 0.85em system-ui;
 }
 #deck :is([data-skill], [data-basic]) {
   position: relative;
@@ -44,7 +78,7 @@
   font: inherit;
   font-weight: 800;
   line-height: 1.1;
-  padding: 0.32em 0.12em;
+  padding: 0.72em 0.12em 0.18em;
   box-shadow: 0 0 0 2px #0e2c31a1;
 }
 #deck :is([data-skill], [data-basic]) span {
@@ -106,11 +140,11 @@
 }
 #deck #sense {
   inset: auto;
-  grid-area: 1 / 5 / 3 / 6;
+  grid-column: 6;
   position: relative;
   display: grid;
   place-items: center;
-  padding: 0.35em 0.65em;
+  padding: 0.12em 0.58em;
   border-radius: 1.1em;
   font-size: 1em;
   gap: 0.05em;
@@ -118,7 +152,7 @@
   line-height: 1.14;
 }
 #deck #sense svg {
-  width: 2em;
+  width: 1.7em;
 }
 #deck #sense small {
   font-size: 0.68em;
@@ -194,6 +228,7 @@
   margin: 1em 0 1.1em;
 }
 #techTabs button {
+  white-space: nowrap;
   flex: 1;
   font: bold 0.91em system-ui;
   color: var(--tint);

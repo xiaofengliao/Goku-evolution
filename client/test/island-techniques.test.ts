@@ -10,7 +10,6 @@ import {
   beamDamage,
   beamDuration,
   blindDuration,
-  cellsPerKi,
   charge,
   maxKi,
   techniques,
@@ -84,19 +83,25 @@ test('a landing can surprise a sleeper and take a loose orb, even the last one',
   assert.equal(distance(run.position, b), 0)
   assert.ok(!run.cast({ skill: 'flare' }))
 })
-test('spending energy requires new footsteps to recharge, waiting and retracing cannot refill it', () => {
+test('ki recovers by game time at 2/s still or 1/s travelling, including backtracking', () => {
   const run = new Expedition(nav, displayLayout)
-  run.ki = maxKi - 2
-  const path = Array.from({ length: cellsPerKi }, (_, i) => ({ x: spawn.x + i + 1, z: spawn.z }))
-  for (const p of path) run.advance(p, 0.25)
-  assert.equal(run.ki, maxKi - 1)
-  for (const p of [...path].reverse()) run.advance(p, 0.25)
-  run.advance(spawn, 100)
-  assert.equal(run.ki, maxKi - 1)
-  for (const p of path) run.advance(p, 0.25)
-  assert.equal(run.ki, maxKi - 1)
-  for (const p of path) run.advance({ x: p.x + cellsPerKi, z: p.z }, 0.25)
+  run.ki = 50
+  for (let i = 0; i < 60; i++) run.advance(spawn, 1 / 60)
+  assert.equal(run.ki, 52)
+  run.advance({ ...spawn, x: spawn.x + 2 }, 1, 0.09)
+  assert.equal(run.ki, 53)
+  run.advance(spawn, 1, 0.09)
+  assert.equal(run.ki, 54)
+  run.advance(spawn, 0.25)
+  run.advance({ ...spawn, x: spawn.x + 1 }, 0.5)
+  assert.equal(run.ki, 55)
+  run.advance(run.position, 0)
+  assert.equal(run.ki, 55)
+  run.advance(run.position, 60.4)
   assert.equal(run.ki, maxKi)
+  run.ki -= 1
+  run.advance(run.position, 0.15)
+  assert.equal(run.ki, maxKi - 1)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
   const run = new Expedition(nav, displayLayout),
@@ -119,7 +124,7 @@ test('charging wakes the target, commits movement and releases damage exactly on
   run.advance(p, 0.1)
   assert.equal(m.activity, 'sleep')
   assert.ok(run.cast({ skill: 'beam', target: m }))
-  assert.equal(m.activity, 'chase')
+  assert.equal(m.activity, 'charge')
   assert.equal(m.maxHp, beamDamage)
   assert.ok(run.channeling)
   assert.ok(!run.cast({ skill: 'flare' }))
@@ -127,7 +132,7 @@ test('charging wakes the target, commits movement and releases damage exactly on
   run.advance(spawn, charge - 0.01)
   assert.equal(m.hp, m.maxHp)
   assert.deepEqual(run.position, p)
-  assert.ok(m.walked > 0)
+  assert.equal(m.walked, 0)
   run.advance(p, 0.02)
   assert.equal(m.activity, 'defeated')
   assert.equal(run.defeated, 1)
@@ -137,7 +142,7 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.ok(!run.channeling)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(run.water, cost + m.profile.water)
-  assert.equal(run.ki, maxKi - techniques.beam.cost)
+  assert.equal(run.ki, maxKi - techniques.beam.cost + 6)
 })
 test('a remote finishing blow drops a stolen orb, pickup and water are not duplicated', () => {
   const run = new Expedition(nav, displayLayout),
@@ -200,14 +205,14 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
-  const sleeper = run.monsters[5]
-  Object.assign(sleeper, { x: m.x + 12, z: m.z })
+  const sleeper = run.monsters[1]
+  Object.assign(sleeper, { x: m.x + 14, z: m.z })
   run.advance(m.home, 1.3)
   assert.equal(sleeper.activity, 'sleep')
   assert.ok(run.cast({ skill: 'flare' }))
-  const travelled = m.walked
+  const remaining = m.chargeLeft
   run.advance(m.home, 3)
-  assert.equal(m.walked, travelled)
+  assert.equal(m.chargeLeft, remaining)
   assert.equal(sleeper.blind, 0)
   assert.equal(sleeper.activity, 'sleep')
   run.advance(b, 0.1)
@@ -215,6 +220,8 @@ test('solar flare affects only awake live threats and buys enough time to beat a
   run.advance(b, 4, 0.09)
   assert.ok(Math.abs(m.blind - 0.4) < 1e-6)
   run.advance(b, 0.5)
+  assert.equal(m.activity, 'charge')
+  run.advance(b, 2)
   assert.equal(m.activity, 'patrol')
   assert.equal(run.collected, 1)
 })
@@ -276,7 +283,7 @@ test('the very same running route loses the race without a flare and wins with i
     for (let tick = 0; tick < 900 && b.state === 'ground'; tick++) {
       pace.advance(pos, 0, 0, path, nav, 1 / 90, (a, b) => !run.blocker(a, b))
       run.advance(pos, 1 / 90)
-      if (use && !run.uses.flare && m.activity === 'chase') assert.ok(run.cast({ skill: 'flare' }))
+      if (use && !run.uses.flare && m.activity === 'charge') assert.ok(run.cast({ skill: 'flare' }))
     }
     assert.equal(b.state, use ? 'collected' : 'carried')
     assert.equal(run.defeated, 0)

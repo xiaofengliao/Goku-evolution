@@ -5,7 +5,6 @@ import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
 export const maxKi = 100
-export const cellsPerKi = 3
 export const beamDamage = 60
 export const charge = 0.8
 export const beamDuration = charge + 0.4
@@ -24,6 +23,7 @@ export type Cast = {
   from: Point
   to: Point
   target?: Monster
+  lift?: number
 }
 export type Plan = {
   error?: string
@@ -67,7 +67,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     if (!run.known(p.x, p.z) || !nav.valid(p.x, p.z)) return invalid('这里无法落脚，请换个位置')
     const nearby = run.monsters.filter((m) => m.seen?.live)
     if (nearby.some((m) => distance(m, p) < 1.65)) return invalid('离怪物太近，换个落点')
-    if (nearby.some((m) => m.post && (m.sealing || m.alerts(p)) && distance(m.post.gate, p) < guardRadius))
+    if (nearby.some((m) => m.post && m.sealing && distance(m.post.gate, p) < guardRadius))
       return invalid('路口被封，选择红圈外的落点')
     return { error, landing: { x: p.x, z: p.z }, targets: nearby.filter((m) => m.alerts(p)) }
   }

@@ -38,7 +38,13 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
     const profile = profiles[slot]
     byId('beastText').textContent =
       info.text +
-      (profile ? ' 警戒 ' + profile.alert + ' 屏 · 体力 ' + profile.hp + ' · 神水 +' + profile.water : '')
+      (profile
+        ? (profile.alert ? ' 警戒 ' + profile.alert + ' 屏' : ' 始终清醒') +
+          ' · 体力 ' +
+          profile.hp +
+          ' · 神水 +' +
+          profile.water
+        : '')
     canvas.setAttribute('aria-label', info.name + '三维模型，拖动旋转')
     model.animate(0)
     const box = new T.Box3().setFromObject(model.root, true)
@@ -68,9 +74,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           m.profile.water +
           ' 瓶神水。' +
           species[id].text +
-          ' 警戒 ' +
-          m.profile.alert +
-          ' 屏。'
+          (m.profile.alert ? ' 警戒 ' + m.profile.alert + ' 屏。' : '')
     }
     dialog.showModal()
     renderer ??= new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -142,12 +146,12 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           changed = true
         }
         const fighting = !!m && m === run?.fighting
-        if (m?.moving || fighting) changed = true
+        if (m?.moving || m?.activity === 'charge' || fighting) changed = true
         const offset = actor.animate(fighting ? t : t + i * 1.7, m, fighting, fighting ? distance(p, m) : 0)
         actor.root.rotation.y = m?.yaw ?? idleYaw(i)
         const position = actor.root.position.set(x, 0, z)
         if (offset) actor.root.translateZ(offset)
-        position.y = floor(position.x, position.z)
+        position.y = floor(position.x, position.z) + (m?.lift ?? 0)
       }
       return changed
     },
