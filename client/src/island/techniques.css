@@ -7,7 +7,7 @@
   bottom: calc(var(--pad) + 62px + env(safe-area-inset-bottom, 0px));
   right: calc(var(--pad) + env(safe-area-inset-right, 0px));
   display: grid;
-  grid-template-columns: repeat(5, 3.6em) auto;
+  grid-template-columns: repeat(4, 3.6em) auto;
   align-items: end;
   gap: 0.35em 0.5em;
   font-size: 16px;
@@ -16,7 +16,7 @@
   display: flex;
   align-items: center;
   gap: 0.55em;
-  grid-column: 1 / 6;
+  grid-column: 1 / 5;
   padding: 3px 0.7em;
   border: 1px solid #92ece789;
   border-radius: 18px;
@@ -65,22 +65,22 @@
 }
 #deck kbd {
   position: absolute;
-  top: -4px;
-  left: -3px;
-  font: bold 0.7em system-ui;
-  padding: 0 4px;
-  color: #fff4cd;
-  background: #123539;
-  border: 1px solid #fff5bb80;
-  border-radius: 6px;
+  top: -0.45em;
+  left: -0.45em;
+  display: grid;
+  place-items: center;
+  width: 1.44em;
+  height: 1.44em;
+  font: 900 max(11px, 0.79em) / 1 system-ui;
+  color: #11282c;
+  background: linear-gradient(#fff8d3, #ffce70);
+  border: 1.5px solid #263833;
+  box-shadow: 0 1px 3px #081c25aa;
+  border-radius: 0.38em;
 }
 #melee {
   --tint: #ffaf78;
   --tone: #b94422;
-}
-#bolt {
-  --tint: #b9c3ff;
-  --tone: #6146c7;
 }
 #deck button.primed {
   color: #fff0b5;
@@ -106,7 +106,7 @@
 }
 #deck #sense {
   inset: auto;
-  grid-area: 1 / 6 / 3 / 7;
+  grid-area: 1 / 5 / 3 / 6;
   position: relative;
   display: grid;
   place-items: center;
@@ -202,6 +202,14 @@
   background: #072f336e;
   padding: 0.53em 0.15em;
 }
+#techTabs kbd {
+  display: inline-block;
+  font: 800 0.85em system-ui;
+  border: 1px solid currentColor;
+  border-radius: 0.3em;
+  min-width: 1.32em;
+  margin-right: 0.25em;
+}
 #techTabs [aria-pressed='true'] {
   background: var(--tint);
   color: #112e36;
@@ -258,11 +266,6 @@
   filter: saturate(0.28);
   opacity: 0.55;
   cursor: default;
-}
-@media (any-pointer: coarse) {
-  #deck kbd {
-    display: none;
-  }
 }
 @media (max-height: 520px), (max-width: 800px) {
   #deck {
@@ -323,9 +326,6 @@
   }
 }
 
-#overlay:has(#proceed:not([hidden])) #hint {
-  display: none;
-}
 @media (max-width: 625px) and (orientation: landscape) {
   #overlay #passage {
     left: 45%;
@@ -376,8 +376,5 @@
   }
   #overlay.hunt #hint.feedback {
     top: calc(var(--pad) + 223px);
-  }
-  #overlay.hunt #proceed {
-    bottom: calc(var(--pad) + 224px + env(safe-area-inset-bottom, 0px));
   }
 }

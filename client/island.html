@@ -34,7 +34,12 @@
           <b>气 <span id="ki">100</span></b
           ><i></i>
         </div>
-        <button id="melee" data-basic="melee" title="连拳 (A) · 追到 4 格内持续攻击，再按停止">
+        <button
+          id="melee"
+          aria-keyshortcuts="A"
+          data-basic="melee"
+          title="连拳 (A) · 追到 4 格内持续攻击，再按停止"
+        >
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path
               d="M9 28 7 21 3 14V9a3 3 0 0 1 6 0V6a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v9l-4 5v4zM9 9v5m6-6v5m6-3v4M7 17l9-3q4 0 3 4l-6 3m-4 3h14"
@@ -42,28 +47,29 @@
           </svg>
           <span>连拳</span><kbd>A</kbd>
         </button>
-        <button id="bolt" data-basic="bolt" title="气弹 (Q) · 12 格内造成 15 点伤害，冷却 3 秒">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="19" cy="13" r="9" />
-            <circle cx="19" cy="13" r="4" fill="currentColor" />
-            <path d="M10 10 3 20m9-1L3 29m19-7-11 7" />
-          </svg>
-          <span>气弹</span><kbd>Q</kbd>
-        </button>
-        <button data-skill="warp" aria-haspopup="dialog" title="瞬间移动 (W) · 键盘选场景落点，点击按钮预览">
+        <button
+          data-skill="warp"
+          aria-keyshortcuts="W"
+          aria-haspopup="dialog"
+          title="瞬间移动 (W) · 键盘选场景落点，点击按钮预览"
+        >
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M4 9h12M1 15h10M5 21h7M16 4l-6 23M21 4l-6 23M23 9l6 6-9 7" />
           </svg>
           <span>瞬移</span><kbd>W</kbd>
         </button>
-        <button data-skill="beam" title="龟派气功 (E) · 向选中的怪物释放，消耗 70 气">
+        <button data-skill="beam" aria-keyshortcuts="E" title="龟派气功 (E) · 向选中的怪物释放，消耗 70 气">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="22" cy="10" r="6" />
             <path d="M16 7 2 23M24 16 9 30M17 15 5 27M29 3l1-1M22 2V1M30 11h1" />
           </svg>
           <span>气功</span><kbd>E</kbd>
         </button>
-        <button data-skill="flare" title="太阳拳 (R) · 致盲附近清醒怪物，消耗 30 气">
+        <button
+          data-skill="flare"
+          aria-keyshortcuts="R"
+          title="太阳拳 (R) · 致盲附近清醒怪物 7.5 秒，消耗 30 气"
+        >
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path
               d="m16 2 2.6 9 7.7-5.3-5.3 7.7 9 2.6-9 2.6 5.3 7.7-7.7-5.3-2.6 9-2.6-9-7.7 5.3 5.3-7.7L2 16l9-2.6-5.3-7.7 7.7 5.3Z"
@@ -73,7 +79,7 @@
           </svg>
           <span>太阳拳</span><kbd>R</kbd>
         </button>
-        <button id="sense" title="神识 (F) · 在全岛地图选点">
+        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 在全岛地图选点">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
@@ -84,7 +90,6 @@
         </button>
       </div>
       <div id="passage" hidden></div>
-      <button id="proceed" hidden><span>继续前进</span> <kbd>空格</kbd></button>
       <div id="news" role="status"></div>
       <div class="nameplate">
         <img src="/goku.png" alt="悟空" />
@@ -104,7 +109,7 @@
       <button id="chart" aria-label="打开全岛地图" aria-haspopup="dialog" title="打开全岛地图 (M)">
         <canvas id="map" width="320" height="320"></canvas>
       </button>
-      <div id="joystick" role="group" aria-label="移动摇杆，拖动快跑，松开停止">
+      <div id="joystick" role="group" aria-label="按住左下方拖动快跑，松开停止">
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="34" />
           <path d="M44 12L50 7L56 12M88 44L93 50L88 56M44 88L50 93L56 88M12 44L7 50L12 56" />
@@ -160,9 +165,9 @@
         <section>
           <header><b>招式预览　·　已暂停</b><span id="reserve"></span></header>
           <div id="techTabs">
-            <button data-skill="warp">瞬移</button>
-            <button data-skill="beam">气功</button>
-            <button data-skill="flare">太阳拳</button>
+            <button data-skill="warp" aria-keyshortcuts="1"><kbd>1</kbd>瞬移</button>
+            <button data-skill="beam" aria-keyshortcuts="2"><kbd>2</kbd>气功</button>
+            <button data-skill="flare" aria-keyshortcuts="3"><kbd>3</kbd>太阳拳</button>
           </div>
           <h2 id="techName"></h2>
           <p id="techRule"></p>
@@ -218,7 +223,7 @@
         <p>
           在 <b>20 分钟</b>内集齐七颗龙珠，靠近即可收集。<br />
           <span id="controlsHelp">右键移动，左键选怪，按 Y 查看详情。</span><br />
-          <span id="skillHelp">A 连拳，Q 气弹，F 选点释放神识。</span>
+          <span id="skillHelp">A 连拳，W 瞬移，E 气功，R 太阳拳，F 神识。</span>
         </p>
         <form id="huntStart" autocomplete="off">
           <label for="seedInput"

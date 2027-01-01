@@ -42,7 +42,7 @@ export class Walker {
     remaining = Infinity,
     target?: Point,
     charging?: number,
-    shot?: number,
+    recoil?: number,
   ) {
     if (target) {
       const face = atan2(p.x - target.x, p.z - target.z)
@@ -85,13 +85,13 @@ export class Walker {
         this.head.rotation.y = -this.torso.rotation.y
         arm.rotation.set(0.14 + 1.41 * thrust, side * 0.37, -side * 0.11)
         elbow.rotation.x = 1.84 - 1.65 * thrust
-      } else if (shot !== undefined) {
-        // A quick one-handed release. Let the arm settle as the orb hits.
-        const extend = 1 - T.MathUtils.smoothstep(shot, 0.38, 1)
-        this.torso.rotation.y = 0.32 * extend
-        this.head.rotation.y = -this.torso.rotation.y
-        arm.rotation.set(0.5 + (i ? 1.03 : 0.03) * extend, side * 0.16, side * 0.21)
-        elbow.rotation.x = i ? 1.2 - 1.04 * extend : 1.48
+      } else if (recoil !== undefined) {
+        // Brace both forearms and rock back with the feet still planted.
+        const hit = 1 - T.MathUtils.smoothstep(recoil, 0.16, 1)
+        this.torso.rotation.x = 0.32 * hit - 0.1
+        this.head.rotation.x = 0.21 + 0.25 * hit
+        arm.rotation.set(0.86 + 0.28 * hit, side * 0.34, -side * 0.08)
+        elbow.rotation.x = 1.62
       } else if (target) {
         // Alternate shoulders while the other arm stays in guard.
         const beat = sin(3 * Math.PI * time)

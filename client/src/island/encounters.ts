@@ -5,6 +5,26 @@ import type { Orb } from './exploration.ts'
 
 export const damagePerSecond = 10
 export const reach = 4
+const tuskDelay = 1.15
+const stagger = 0.35
+const tuskPeriod = tuskDelay + stagger
+// Integrate only the portion of each cycle during which punches can land.
+// This keeps counter hits consistent even when a frame spans an entire strike.
+function punchTime(t: number) {
+  return Math.floor(t / tuskPeriod) * tuskDelay + Math.min(t % tuskPeriod, tuskDelay)
+}
+
+// Estimate a fresh combo using only the last known health and blindness.
+export function meleeSeconds(id: number, hp: number, blind: number) {
+  const punching = hp / damagePerSecond
+  const counters = id === 6 ? Math.max(0, Math.ceil((punching - blind) / tuskDelay) - 1) : 0
+  return Math.ceil((punching + counters * stagger) * 10) / 10
+}
+
+export function alertOpacity(time?: number) {
+  return time === undefined ? 0.65 : 0.55 + 0.36 * Math.cos(time * Math.PI)
+}
+
 export const guardRadius = 2.45
 export const trainingSeconds = 15
 export const profiles: Record<
@@ -18,8 +38,9 @@ export const profiles: Record<
   7: { alert: 0.34, radius: 7, speed: 3.6, hp: 25, water: 3 },
   8: { alert: 0.23, radius: 3.4, speed: 1.2, hp: 50, water: 5 },
 }
-type Activity = 'sleep' | 'chase' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
+type Activity = 'counter' | 'sleep' | 'chase' | 'patrol' | 'guard' | 'away' | 'train' | 'trained' | 'defeated'
 export const activities: Record<Activity, string> = {
+  counter: '迎战',
   sleep: '熟睡',
   chase: '抢珠',
   patrol: '巡逻',
@@ -113,7 +134,21 @@ export class Monster implements Point {
   private next = 0
   private chaseLength = 0
   private trainedFor = 0
+  private tuskTime = 0
+  // Time relative to the impact. A negative value means the boar is winding up.
+  get counter() {
+    return (this.tuskTime % tuskPeriod) - tuskDelay
+  }
+  get recoil() {
+    return this.counter >= 0 ? this.counter / stagger : undefined
+  }
   blind = 0
+  dazzle(seconds: number) {
+    this.blind = seconds
+    this.moving = false
+    this.tuskTime = 0
+    if (this.activity === 'counter') this.activity = 'patrol'
+  }
   walked = 0
   moving = false
   constructor({ x, z, id, road }: Spawn, index: number) {
@@ -212,7 +247,9 @@ export class Monster implements Point {
     this.yaw = 0
     this.route = []
   }
-  advance(p: Point, nav: Navigation, balls: Orb[], seconds: number) {
+  advance(p: Point, nav: Navigation, balls: Orb[], seconds: number, threatened = false, elapsed = seconds) {
+    this.tuskTime = 0
+    if (this.activity === 'counter') this.activity = 'patrol'
     this.moving = false
     if (this.activity === 'defeated') return
     if (this.activity === 'sleep') {
@@ -220,10 +257,16 @@ export class Monster implements Point {
       this.wake(nav, balls)
     }
     if (this.blind > 0) {
-      const delay = Math.min(this.blind, seconds)
+      // Movement time is capped on slow frames. Blindness follows the game clock.
+      const delay = Math.min(this.blind, elapsed)
       this.blind -= delay
-      seconds -= delay
-      if (seconds <= 0) return
+      if (delay >= elapsed) return
+      seconds *= 1 - delay / elapsed
+    }
+    if (this.id === 6 && threatened && nav.clear(this, p)) {
+      this.activity = 'counter'
+      this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
+      return
     }
     if (this.target && this.target.state !== 'ground') {
       this.target = undefined
@@ -275,7 +318,14 @@ export class Monster implements Point {
     }
   }
   hit(player: Point, seconds: number) {
-    this.blind = Math.max(0, this.blind - seconds)
+    const blinded = Math.min(this.blind, seconds)
+    this.blind -= blinded
+    if (this.id === 6) {
+      this.activity = this.blind ? 'patrol' : 'counter'
+      const before = this.tuskTime
+      this.tuskTime += seconds - blinded
+      seconds = blinded + punchTime(this.tuskTime) - punchTime(before)
+    }
     this.damage(player, damagePerSecond * seconds)
   }
   damage(player: Point, amount: number) {
@@ -285,6 +335,7 @@ export class Monster implements Point {
     if (this.hp > 1e-6) return
     this.blind = 0
     this.activity = 'defeated'
+    this.tuskTime = 0
     this.hp = 0
     if (this.carrying) this.carrying.state = 'ground'
     this.carrying = this.target = undefined

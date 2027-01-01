@@ -43,7 +43,7 @@ export const species = [
     name: '野猪怪',
     role: '神水小怪',
     height: 1.56,
-    text: '两颗弯牙从圆鼻子两侧翘起。竖直的鬃毛和藤蔓般的小尾巴是它的标记。',
+    text: '迎战时会停下巡逻，低头蓄力后用獠牙顶撞，短暂打断连拳。致盲期间无法还击。',
   },
   { name: '飞翼蜥', role: '神水小怪', height: 1.34, text: '展开蓝紫色的翼膜，在树梢和山路上空盘旋。' },
   {
@@ -622,13 +622,20 @@ export function creature(index: number) {
   const feet = sides.flatMap((s) =>
     ['Foot', 'Hind'].map((key, i) => ({ joint: rig.getObjectByName(key + s), side: i ? -s : s })),
   )
-  function animate(t: number, m?: Monster, fighting = false) {
+  function animate(t: number, m?: Monster, fighting = false, gap = 0) {
     const sleep = m?.activity === 'sleep'
     const hop = index === 0 || index === 5
     const phase = (m?.walked ?? 0) * (hop ? Math.PI / 1.42 : 5.6)
     const motion = m?.moving ? 1 : 0
     const lift = motion * Math.abs(Math.sin(phase))
-    const kick = fighting ? Math.pow(Math.max(0, Math.cos(4 * Math.PI * t)), 5) : 0
+    const boar = index === 6 && fighting && m && !m.blind
+    const phaseInFight = boar ? m.counter : -1
+    const windup = T.MathUtils.smoothstep(phaseInFight, -0.55, -0.16)
+    const strike = T.MathUtils.smoothstep(phaseInFight, -0.16, 0)
+    const recovery = m?.recoil ?? 0
+    const lunge = strike * (1 - T.MathUtils.smoothstep(recovery, 0.14, 1))
+    const crouch = windup - strike
+    const kick = fighting && !boar ? Math.pow(Math.max(0, Math.cos(4 * Math.PI * t)), 5) : 0
     for (const { joint, side } of feet)
       if (joint) {
         joint.position.z = motion * side * Math.cos(phase) * 0.19
@@ -640,6 +647,14 @@ export function creature(index: number) {
     const breath = Math.sin(t * 2.7)
     head.rotation.y = 0.115 * Math.sin(1.87 * t)
     head.rotation.x = (sleep ? 0.4 : -0.13) + 0.047 * breath
+    if (index === 6) {
+      rig.position.y += 0.17 * Math.sin(lunge * Math.PI)
+      rig.rotation.x += 0.08 * crouch - 0.12 * lunge
+      if (boar) {
+        head.rotation.y = 0
+        head.rotation.x = 0.32 * crouch - 0.4 * lunge
+      }
+    }
     if (tail) tail.rotation.z = 0.16 * Math.sin(t * 3)
     if (drill) {
       drill.rotation.z = t * 3.3
@@ -654,6 +669,8 @@ export function creature(index: number) {
     }
     if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
     rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
+    // A brief lunge changes the rendered position, never the patrol route.
+    return Math.max(0, gap - 1.82) * lunge - 0.1 * crouch
   }
   return { root, animate }
 }

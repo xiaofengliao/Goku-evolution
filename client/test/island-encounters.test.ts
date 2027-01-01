@@ -5,6 +5,8 @@ import {
   distance,
   guardRadius,
   damagePerSecond,
+  meleeSeconds,
+  alertOpacity,
   trainingSeconds,
   profiles,
 } from '../src/island/encounters.ts'
@@ -273,10 +275,8 @@ test('locking a visible sleeper does not wake it, and losing radar clears the lo
   run.advance({ x: m.x + 21, z: m.z }, 0)
   assert.ok(run.select(m))
   assert.equal(m.activity, 'sleep')
-  assert.ok(run.shoot())
   assert.ok(!run.engage())
   assert.equal(m.activity, 'sleep')
-  assert.equal(run.lastShot, undefined)
   run.advance(spawn, 0)
   assert.equal(run.selected, undefined)
   run.advance({ x: m.x + 21, z: m.z }, 0)
@@ -299,26 +299,86 @@ test('melee obeys an explicit lock even if another monster is closer', () => {
   assert.equal(run.fighting, undefined)
 })
 
-test('ki shot requires a live target, wakes it, has a separate cooldown and pays only once', () => {
+function boarEncounter() {
   const run = new Expedition(nav, displayLayout)
-  const a = run.monsters.find((m) => m.id === 5)!,
-    b = run.monsters[0]
-  Object.assign(a, { x: spawn.x + 11, z: spawn.z })
-  Object.assign(b, { x: spawn.x + 2, z: spawn.z })
-  run.advance(spawn, 0)
-  assert.ok(run.shoot())
-  assert.ok(run.select(a))
-  assert.equal(a.activity, 'sleep')
-  assert.equal(run.shoot(), undefined)
-  assert.equal(a.activity, 'defeated')
-  assert.equal(run.selected, undefined)
-  assert.equal(run.earned, a.profile.water)
-  assert.equal(run.ki, 100)
-  assert.ok(run.select(b))
-  assert.ok(run.shoot())
-  assert.equal(b.hp, b.maxHp)
-  run.advance(spawn, 3, 0)
-  assert.equal(run.shoot(), undefined)
-  assert.equal(b.hp, b.maxHp - 15)
-  assert.equal(run.earned, a.profile.water)
+  const m = run.monsters.find((m) => m.id === 6)!
+  const p = { x: m.x + 1, z: m.z }
+  run.advance(p, 0)
+  assert.ok(run.select(m))
+  return { run, m, p }
+}
+
+test('a boar leaves patrol to face its pursuer and resumes it after disengagement', () => {
+  const { run, m, p } = boarEncounter()
+  run.advance(p, 0.8)
+  assert.ok(m.moving)
+  const walked = m.walked
+  run.pursuing = m
+  run.advance(p, 0.4)
+  assert.equal(m.activity, 'counter')
+  assert.equal(m.yaw, Math.atan2(p.x - m.x, p.z - m.z))
+  assert.equal(m.walked, walked)
+  assert.ok(!m.moving)
+  assert.ok(run.engage())
+  assert.equal(run.pursuing, undefined)
+  run.advance(p, 1.18)
+  assert.ok(m.recoil !== undefined)
+  const hp = m.hp
+  run.advance(p, 0.3)
+  assert.equal(m.hp, hp)
+  assert.equal(m.walked, walked)
+  run.advance(p, 0.15)
+  assert.ok(m.hp < hp)
+  assert.ok(!m.moving)
+  run.advance({ ...p, x: p.x - 0.5 }, 0.25)
+  assert.equal(m.activity, 'patrol')
+  assert.equal(m.recoil, undefined)
+  assert.ok(m.walked > walked)
+})
+
+test('two boar counters cost 0.7 seconds across short and long frames, flare prevents both', () => {
+  for (const blind of [true, false])
+    for (const n of [1, 120]) {
+      const { run, m, p } = boarEncounter()
+      if (blind) assert.ok(run.cast({ skill: 'flare' }))
+      const duration = blind ? 3 : 3.7
+      assert.equal(meleeSeconds(m.id, m.hp, m.blind), duration)
+      assert.ok(run.engage())
+      for (let i = 0; i < n; i++) run.advance(p, (duration - 0.02) / n)
+      assert.ok(m.hp > 0 && m.hp < 0.21)
+      run.advance(p, 0.03)
+      assert.equal(m.hp, 0)
+      assert.equal(run.earned, 2)
+      assert.equal(run.defeated, 1)
+    }
+})
+
+test('boars face a charging beam and cannot counter a remote hit', () => {
+  const { run, m, p } = boarEncounter()
+  assert.ok(run.cast({ skill: 'beam', target: m }))
+  run.advance(p, 0.79)
+  assert.equal(m.activity, 'counter')
+  assert.equal(m.walked, 0)
+  run.advance(p, 0.05)
+  assert.equal(m.hp, 0)
+  assert.equal(m.recoil, undefined)
+})
+
+test('the alert fades and crossing the dashed line wakes a sleeping toad without stopping travel', () => {
+  assert.ok(alertOpacity(0) > alertOpacity(0.5) && alertOpacity(0.5) > alertOpacity(1))
+  assert.ok(alertOpacity(1) > 0 && alertOpacity(2) === alertOpacity(0))
+  const run = new Expedition(nav, displayLayout),
+    m = run.monsters[0]
+  const pos = { x: m.x, z: m.z + 16 },
+    end = { x: m.x, z: m.z + 6 }
+  const path = nav.route(pos, end)
+  const pace = new Pace()
+  run.advance(pos, 0)
+  assert.equal(m.activity, 'sleep')
+  for (let i = 0; i < 180; i++) {
+    pace.advance(pos, 0, 0, path, nav, 1 / 60, (from, to) => !run.blocker(from, to))
+    run.advance(pos, 1 / 60)
+  }
+  assert.notEqual(m.activity, 'sleep')
+  assert.ok(distance(pos, end) < 0.1)
 })

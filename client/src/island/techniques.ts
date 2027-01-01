@@ -4,13 +4,12 @@ import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
-export const bolt = { range: 12, damage: 15, cooldown: 3, duration: 0.36 }
 export const maxKi = 100
 export const cellsPerKi = 3
 export const beamDamage = 60
 export const charge = 0.8
 export const beamDuration = charge + 0.4
-export const blindDuration = 5
+export const blindDuration = 7.5
 export const techniques = {
   warp: { name: '瞬间移动', cost: 60, range: 18 },
   beam: { name: '龟派气功', cost: 70, range: 21 },

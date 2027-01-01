@@ -4,8 +4,6 @@ import type { Navigation } from './navigation.ts'
 import { distance, reach, Monster } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
-  bolt,
-  ridgeBetween,
   beamDamage,
   beamDuration,
   blindDuration,
@@ -84,7 +82,7 @@ export class Expedition {
   readonly monsters: Monster[]
   private readonly nav: Navigation
   private locked?: Monster
-  lastShot?: { at: number; from: Point; to: Point; id: number }
+  pursuing?: Monster
   fighting?: Monster
   defeated = 0
   earned = 0
@@ -203,10 +201,7 @@ export class Expedition {
     } else if (target) {
       target.wake(this.nav, this.balls)
     } else {
-      for (const m of result.targets) {
-        m.blind = blindDuration
-        m.moving = false
-      }
+      for (const m of result.targets) m.dazzle(blindDuration)
     }
     this.scan()
     return true
@@ -245,25 +240,9 @@ export class Expedition {
     )
       return false
     m.wake(this.nav, this.balls)
+    this.pursuing = undefined
     this.fighting = m
     return true
-  }
-  get boltCooldown() {
-    return this.lastShot ? Math.max(0, this.lastShot.at + bolt.cooldown - this.elapsed) : 0
-  }
-  shoot() {
-    const m = this.selected
-    if (this.outcome || this.channeling) return '当前无法发射气弹'
-    if (!m) return '请先选中怪物'
-    if (this.boltCooldown > 0) return '气弹冷却中'
-    if (distance(this.position, m) > bolt.range) return '气弹射程 ' + bolt.range + ' 格 · 请靠近'
-    if (ridgeBetween(this.position, m)) return '山脊挡住了气弹'
-    this.fighting = undefined
-    this.lastShot = { at: this.elapsed, from: { ...this.position }, to: { x: m.x, z: m.z }, id: m.id }
-    m.wake(this.nav, this.balls)
-    m.damage(this.position, bolt.damage)
-    if (!m.hp) this.reward(m)
-    this.scan()
   }
   blocker(from: Point, to: Point) {
     return this.monsters.find(
@@ -407,8 +386,10 @@ export class Expedition {
   }
   private advanceMonsters(seconds: number, movementSeconds: number) {
     for (const m of this.monsters) {
-      if (m !== this.fighting) m.advance(this.position, this.nav, this.balls, movementSeconds)
-      else {
+      if (m !== this.fighting) {
+        const threatened = m === this.pursuing || m === this.lastCast?.target
+        m.advance(this.position, this.nav, this.balls, movementSeconds, threatened, seconds)
+      } else {
         m.hit(this.position, seconds)
         if (!m.hp) this.reward(m)
       }

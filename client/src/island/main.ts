@@ -1,9 +1,9 @@
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
-import { distance, type Monster } from './encounters'
+import { distance } from './encounters'
 import { species } from './creatures'
-import { bolt as shotSpec, techniques, type Aim, type Skill } from './techniques'
+import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
 import { Expedition } from './exploration'
 import { journal } from './journal'
@@ -47,10 +47,8 @@ function start() {
   const glimmer = islandOrbs(scene)
   const mist = veil(scene)
   let run: Expedition | undefined
-  let warning: Monster | undefined, accepted: Monster | undefined
   let roamSelection: number | undefined
-  let chasing: Monster | undefined,
-    repath = 0
+  let repath = 0
   let aiming = false
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
@@ -100,17 +98,15 @@ function start() {
   const hint = byId('hint')
   const details = byId('openBook') as HTMLButtonElement
   const melee = byId('melee') as HTMLButtonElement
-  const bolt = byId('bolt') as HTMLButtonElement
   const blink = document.querySelector<HTMLButtonElement>('#deck [data-skill="warp"]')!
-  const proceed = byId('proceed')
   const locked = byId('locked')
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
-    byId('controlsHelp').textContent = '摇杆快跑，轻触选怪，再点详情。'
+    byId('controlsHelp').textContent = '左下方按住拖动快跑，轻触选怪。'
     byId('skillHelp').textContent = '点招式攻击，点神识在地图选点。'
   }
   let expires = 8
-  if (touch) hint.textContent = '摇杆快跑　·　轻触寻路　·　双指缩放'
+  if (touch) hint.textContent = '左下拖动快跑　·　轻触寻路　·　双指缩放'
   function notify(text: string) {
     hint.classList.add('feedback')
     expires = time + 2.5
@@ -118,7 +114,7 @@ function start() {
     hint.style.opacity = '1'
   }
   function resize() {
-    stick.reset()
+    releaseInputs()
     const ratio = innerWidth / innerHeight
     const width = clamp(13.5 * ratio, 10, 25)
     const h = Math.min(width / ratio, 17, 27 / ratio)
@@ -143,7 +139,6 @@ function start() {
     cancelAttack()
     aimWarp(false)
     taps.clear()
-    warning = accepted = undefined
     route = nav.route(pos, target, run?.known)
     const end = route[route.length - 1]
     if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
@@ -185,7 +180,6 @@ function start() {
     if (skill !== 'flare') {
       cancelAttack()
       route = []
-      warning = accepted = undefined
       pace.stop()
     }
     if (skill === 'warp') {
@@ -214,22 +208,20 @@ function start() {
     else hint.style.opacity = '0'
   }
   function cancelAttack() {
-    chasing = undefined
-    if (run) run.fighting = undefined
+    if (run) run.pursuing = run.fighting = undefined
   }
   function selection() {
     if (run) return run.selected ? run.monsters.indexOf(run.selected) : undefined
-    if (roamSelection !== undefined && !book.visible(roamSelection)) roamSelection = undefined
+    if (roamSelection !== undefined && !book.position(roamSelection)) roamSelection = undefined
     return roamSelection
   }
   function select(i?: number) {
     if (run) {
       const m = i === undefined ? undefined : run.monsters[i]
       if (!run.select(m)) return
-      if (chasing && chasing !== m) {
-        chasing = undefined
+      if (run.pursuing && run.pursuing !== m) {
+        run.pursuing = undefined
         route = []
-        warning = accepted = undefined
       }
     } else roamSelection = i
   }
@@ -242,8 +234,8 @@ function start() {
   function strike() {
     if (!run || run.channeling) return
     const m = run.selected
-    if (chasing || run.fighting) {
-      const stop = !m || chasing === m || run.fighting === m
+    if (run.pursuing || run.fighting) {
+      const stop = !m || run.pursuing === m || run.fighting === m
       cancelAttack()
       route = []
       if (stop) return
@@ -252,20 +244,19 @@ function start() {
     aimWarp(false)
     releaseInputs()
     route = []
-    warning = accepted = undefined
-    chasing = m
+    run.pursuing = m
     repath = 0
     pursue(run)
   }
   function pursue(session: Expedition) {
+    const chasing = session.pursuing
     if (!chasing) return
     if (chasing !== session.selected) {
-      chasing = undefined
+      session.pursuing = undefined
       route = []
       return
     }
     if (session.engage(chasing)) {
-      chasing = undefined
       route = []
       pace.stop()
       return
@@ -275,7 +266,7 @@ function start() {
       route = nav.route(pos, chasing, session.known)
       const end = route[route.length - 1]
       if (distance(pos, end) < 0.05) {
-        chasing = undefined
+        session.pursuing = undefined
         route = []
         notify('通路未探明，请靠近目标')
         return
@@ -284,30 +275,11 @@ function start() {
     }
     repath = session.elapsed + 0.28
   }
-  function shoot() {
-    if (!run) return
-    const error = run.shoot()
-    if (error) return notify(error)
-    if (chasing) {
-      chasing = undefined
-      route = []
-    }
-    aimWarp(false)
-    renderer.shadowMap.needsUpdate = true
-  }
   function beam() {
     if (!run?.selected) return notify('先选怪，再释放龟派气功')
     cast({ skill: 'beam', target: run.selected })
   }
-  function proceedPastWarning() {
-    if (warning && route.length) {
-      accepted = warning
-      warning = undefined
-    }
-  }
-  proceed.onclick = proceedPastWarning
   melee.onclick = strike
-  bolt.onclick = shoot
   blink.onclick = () => menu.open('warp')
   document.querySelector<HTMLButtonElement>('#deck [data-skill="beam"]')!.onclick = beam
   document.querySelector<HTMLButtonElement>('#deck [data-skill="flare"]')!.onclick = () =>
@@ -343,22 +315,12 @@ function start() {
             : '怪物图鉴 (B)'
           : species[samples[i].id].name + ' · 详情 (Y)'
     }
-    const stopped = !!warning && !!route.length
-    if (proceed.hidden === stopped) proceed.hidden = !stopped
-    if (warning && !proceed.hidden)
-      proceed.querySelector('span')!.textContent = '将惊醒' + species[warning.id].name + ' · 继续'
     if (!run) return
-    const active = !!(run.fighting || chasing)
-    melee.classList.toggle('primed', active)
-    const set = (button: HTMLElement, label: string) => {
-      const span = button.querySelector('span')!
-      if (span.textContent !== label) span.textContent = label
-    }
-    set(melee, run.fighting ? '停手' : chasing ? '停止' : '连拳')
-    set(bolt, run.boltCooldown ? run.boltCooldown.toFixed(1) + 's' : '气弹')
+    melee.classList.toggle('primed', !!(run.fighting || run.pursuing))
+    const label = run.fighting ? '停手' : run.pursuing ? '停止' : '连拳'
+    const span = melee.querySelector('span')!
+    if (span.textContent !== label) span.textContent = label
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
-    const cooling = run.channeling || run.boltCooldown > 0
-    if (bolt.disabled !== cooling) bolt.disabled = cooling
   }
   function openMap(sense = false) {
     aimWarp(false)
@@ -375,7 +337,6 @@ function start() {
     roamSelection = undefined
     cancelAttack()
     route = []
-    warning = accepted = undefined
     Object.assign(pos, spawn)
     zoom = farZoom
     releaseInputs()
@@ -396,7 +357,7 @@ function start() {
     log.setMode(mode, run)
     notify(
       touch
-        ? '摇杆快跑 · 轻触选怪 · 点空地寻路'
+        ? '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
           ? '右键移动 · 左键选怪 · Y 详情 · F 神识'
           : '右键移动 · 左键选怪 · Y 详情',
@@ -444,15 +405,13 @@ function start() {
       menu.open(skill)
       return
     }
-    if (run && ['KeyA', 'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyF', 'Space', 'KeyS'].includes(e.code)) {
+    if (run && ['KeyA', 'KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
       e.preventDefault()
       if (e.repeat) return
       if (e.code !== 'KeyW') aimWarp(false)
       switch (e.code) {
         case 'KeyA':
           return strike()
-        case 'KeyQ':
-          return shoot()
         case 'KeyW':
           return aimWarp(!aiming)
         case 'KeyE':
@@ -461,12 +420,9 @@ function start() {
           return cast({ skill: 'flare' })
         case 'KeyF':
           return openMap(true)
-        case 'Space':
-          return proceedPastWarning()
         case 'KeyS':
           cancelAttack()
           route = []
-          warning = accepted = undefined
           return
       }
     }
@@ -478,7 +434,6 @@ function start() {
       if (aiming) return aimWarp(false)
       cancelAttack()
       route = []
-      warning = accepted = undefined
       select()
     }
     if (e.key === '+' || e.key === '=') focus(zoom * 1.16)
@@ -521,23 +476,31 @@ function start() {
     if (e.button !== 0 && e.button !== 2) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
-    dragged = stick.active || pointers.size > 1
-    if (pointers.size === 2) pinch = spacing()
+    dragged = pointers.size > 1
+    if (pointers.size === 2) {
+      stick.reset()
+      pinch = spacing()
+    } else if (pointers.size === 1 && !aiming && !overlay.classList.contains('hidden')) {
+      stick.start(e)
+    }
   }
   canvas.onpointermove = (e) => {
     pointAt(e)
     if (!pointers.has(e.pointerId)) return
     pointers.get(e.pointerId)!.set(e.clientX, e.clientY)
+    stick.steer(e)
     if (pointers.size === 2) {
       const d = spacing()
       if (pinch > 0) focus((zoom * d) / pinch)
       pinch = d
     }
   }
-  canvas.onpointercancel = (e) => {
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    stick.release(e)
     pointers.delete(e.pointerId)
   }
   canvas.onpointerup = (e) => {
+    stick.release(e)
     if (!pointers.delete(e.pointerId) || dragged) return
     pointAt(e)
     const hit = groundHit()
@@ -566,13 +529,7 @@ function start() {
     return Number(down(b) || (!run && down(a)))
   }
   function permit(from: Point, to: Point) {
-    if (!run) return true
-    if (run.blocker(from, to)) return false
-    if (route.length) {
-      warning = run.monsters.find((m) => m.id <= 2 && m !== accepted && m !== chasing && m.alerts(to))
-      if (warning) return false
-    }
-    return true
+    return !run?.blocker(from, to)
   }
   function advance(dt: number, seconds: number) {
     if (run?.channeling) {
@@ -587,13 +544,9 @@ function start() {
       cancelAttack()
       aimWarp(false)
     }
-    if (dx || dz || !route.length) warning = accepted = undefined
-    if (run && chasing && !warning) pursue(run)
+    if (run?.pursuing) pursue(run)
     const step = pace.advance(pos, dx, dz, route, nav, dt, run ? permit : undefined)
     run?.advance(pos, seconds, dt)
-    const shot = run?.lastShot
-    const age = shot && run ? (run.elapsed - shot.at) / shotSpec.duration : Infinity
-    const firing = age < 1 && !run?.fighting && !step.dx && !step.dz
     hero.update(
       pos,
       step.dx,
@@ -601,9 +554,9 @@ function start() {
       dt,
       time,
       step.remaining,
-      firing ? shot!.to : run?.fighting,
+      run?.fighting,
       undefined,
-      firing ? age : undefined,
+      run?.fighting?.recoil,
     )
   }
   let skipClock = true
@@ -647,12 +600,7 @@ function start() {
     landscape.update(pos, groundWindow(camera, pitch, y))
     locate(camera, hero.root.position, !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
-    if (
-      time <= settle ||
-      run?.channeling ||
-      (run?.lastShot && run.elapsed - run.lastShot.at < shotSpec.duration + 0.08)
-    )
-      renderer.shadowMap.needsUpdate = true
+    if (time <= settle || run?.channeling) renderer.shadowMap.needsUpdate = true
     const sx = Math.round(pos.x),
       sz = Math.round(pos.z)
     sun.position.set(sx - 15, 24, sz + 6)
@@ -679,7 +627,7 @@ function start() {
       }
     }
     updateActions()
-    encounters(camera, time, book.visible, run, selection())
+    encounters(camera, time, book.position, run, selection())
     effects(run, hero.root, time)
     menu.update()
     flutter(time)

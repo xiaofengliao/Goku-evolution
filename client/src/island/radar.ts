@@ -1,6 +1,6 @@
 import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
-import { activities, damagePerSecond, guardRadius } from './encounters'
+import { activities, meleeSeconds, alertOpacity, guardRadius } from './encounters'
 import { mist } from './fog'
 import { species } from './creatures'
 import { relief } from './ridges'
@@ -340,10 +340,14 @@ export function radar(
         ctx.save()
         ctx.beginPath()
         ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
-        ctx.fillStyle = guarding ? '#ff453c99' : '#ffaf4130'
-        ctx.fill()
+        if (asleep) {
+          ctx.setLineDash([7, 5])
+          ctx.globalAlpha = alertOpacity(view === 'compass' && !reducedMotion.matches ? time : undefined)
+        } else {
+          ctx.fillStyle = '#ff453c99'
+          ctx.fill()
+        }
         ctx.lineWidth = mini ? 2.8 : 4
-        if (asleep) ctx.setLineDash([7, 5])
         ctx.strokeStyle = !live ? '#dec9ef9c' : guarding ? '#ff7067' : '#ffcf79'
         ctx.stroke()
         ctx.restore()
@@ -639,14 +643,14 @@ export function radar(
       const m = nearest(run.monsters)
       if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
       if (m?.seen) {
-        const { activity, hp, live, at } = m.seen
+        const { activity, hp, blind, live, at } = m.seen
         if (live) lock(run.monsters.indexOf(m))
         return select(
           m.seen,
           species[m.id].name,
           activities[activity] +
             ' · ' +
-            Math.ceil((hp / damagePerSecond) * 10) / 10 +
+            meleeSeconds(m.id, hp, blind) +
             ' 秒 / 神水 +' +
             m.profile.water +
             (live ? '' : ' · ' + clock(at) + ' 记录'),

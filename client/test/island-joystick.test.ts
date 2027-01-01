@@ -3,70 +3,66 @@ import test from 'node:test'
 import { joystick } from '../src/island/joystick.ts'
 
 function controls() {
-  let captured: number | undefined
+  const held = new Set<string>()
   const pad = {
-    classList: { add() {}, remove() {} },
-    getBoundingClientRect: () => ({ left: 10, top: 210, width: 120 }),
-    setPointerCapture(id: number) {
-      captured = id
-    },
-    hasPointerCapture(id: number) {
-      return captured === id
-    },
-    releasePointerCapture() {
-      captured = undefined
-    },
+    classList: { add: (s: string) => held.add(s), remove: (s: string) => held.delete(s) },
+    style: {},
+    getBoundingClientRect: () => ({ width: 120 }),
   } as unknown as HTMLElement
   const thumb = { style: { removeProperty() {} } } as unknown as HTMLElement
-  const route = [{ x: 8, z: 1 }]
-  const stick = joystick(pad, thumb, () => {
-    route.length = 0
-  })
-  function send(
-    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'lostpointercapture',
-    x = 0,
-    z = 0,
-    pointerId = 1,
-  ) {
-    const e = {
-      pointerId,
-      button: 0,
-      preventDefault() {},
-      clientX: 70 + x,
-      clientY: 270 + z,
-    } as PointerEvent
-    pad[`on${type}`]!.call(pad, e)
-  }
-  return { stick, route, send, pad }
+  let takeovers = 0
+  const stick = joystick(pad, thumb, () => takeovers++)
+  return { stick, pad, shown: () => held.has('held'), count: () => takeovers }
 }
+const touch = (clientX = 104, clientY = 310, pointerId = 1, pointerType = 'touch') =>
+  ({ clientX, clientY, pointerId, pointerType, button: 0 }) as PointerEvent
+Object.assign(globalThis, { innerWidth: 844, innerHeight: 390 })
 
-test('the stick takes over the route and sends the same unit heading for short and long drags', () => {
-  const { stick, route, send } = controls()
-  send('pointerdown', 4, 4)
-  assert.equal(route.length, 0)
-  assert.equal(Math.hypot(stick.direction.x, stick.direction.z), 0)
-  for (const r of [12, 50, 200]) {
-    send('pointermove', r * 0.6, -r * 0.8)
-    const { x, z } = stick.direction
-    assert.ok(Math.abs(x - 0.6) < 1e-6 && Math.abs(z + 0.8) < 1e-6)
+test('only a touch in the left lower area reveals the stick and taps do not take over the route', () => {
+  const { stick, pad, shown, count } = controls()
+  for (const p of [touch(600), touch(120, 120), touch(100, 310, 1, 'mouse')]) {
+    stick.start(p)
+    assert.ok(!shown())
   }
-  send('pointermove')
-  assert.deepEqual(stick.direction, { x: 0, z: 0 })
+  stick.start(touch())
+  assert.ok(shown())
+  assert.equal(pad.style.left, '104px')
+  assert.equal(pad.style.top, '310px')
+  stick.steer(touch(108, 314))
+  assert.ok(!stick.active)
+  stick.release(touch())
+  assert.ok(!shown())
+  assert.equal(count(), 0)
 })
 
-test('only the captured finger steers, and every interruption releases movement', () => {
-  const { stick, send, pad } = controls()
-  for (const stop of ['pointerup', 'pointercancel', 'lostpointercapture', 'reset'] as const) {
-    send('pointerdown', 32, 0)
-    send('pointerdown', -32, 0, 2)
-    send('pointermove', 0, 32, 2)
-    send('pointerup', 0, 0, 2)
-    assert.ok(stick.active && pad.hasPointerCapture(1))
+test('short and long drags share one speed with the origin at each new touch', () => {
+  const { stick, count } = controls()
+  for (const x of [104, 265]) {
+    stick.start(touch(x))
+    for (const r of [12, 50, 200]) {
+      stick.steer(touch(x + r * 0.6, 310 - r * 0.8))
+      assert.ok(Math.abs(stick.direction.x - 0.6) < 1e-6 && Math.abs(stick.direction.z + 0.8) < 1e-6)
+    }
+    stick.steer(touch(x))
+    assert.deepEqual(stick.direction, { x: 0, z: 0 })
+    stick.release(touch(x))
+  }
+  assert.equal(count(), 2)
+})
+
+test('only the held finger steers and every interruption hides the stick and clears its direction', () => {
+  const { stick, shown } = controls()
+  for (const finish of [() => stick.release(touch()), stick.reset]) {
+    stick.start(touch())
+    stick.steer(touch(136))
+    stick.start(touch(72, 310, 2))
+    stick.steer(touch(104, 342, 2))
+    stick.release(touch(104, 310, 2))
+    assert.ok(stick.active && shown())
     assert.deepEqual(stick.direction, { x: 1, z: 0 })
-    if (stop === 'reset') stick.reset()
-    else send(stop)
-    send('pointermove', 0, 32)
-    assert.ok(!stick.active && !pad.hasPointerCapture(1))
+    finish()
+    stick.steer(touch(104, 342))
+    assert.ok(!stick.active && !shown())
     assert.deepEqual(stick.direction, { x: 0, z: 0 })
   }
 })

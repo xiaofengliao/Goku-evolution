@@ -1,15 +1,35 @@
 import * as T from 'three'
-import { distance, activities, guardRadius, profiles, type Spawn } from './encounters'
+import {
+  distance,
+  activities,
+  alertOpacity,
+  guardRadius,
+  profiles,
+  type Monster,
+  type Spawn,
+} from './encounters'
 import { species } from './creatures'
 import { screen, type Expedition } from './exploration'
 import { floor, type Point } from './map'
-import { bolt } from './techniques'
+
+function statusText(m?: Monster) {
+  if (!m) return ''
+  if (m.blind) return '盲 ' + Math.ceil(m.blind)
+  if (m.activity === 'counter') {
+    if (m.recoil !== undefined) return '顶撞'
+    return m.counter > -0.55 ? '蓄力' : '迎战'
+  }
+  if (m.opening) return '通 ' + Math.ceil(m.opening)
+  if (m.carrying) return '持珠'
+  if (m.activity === 'chase') return '抢珠'
+  return m.activity === 'sleep' ? 'Zz' : ''
+}
 
 // Project each arc on the real terrain once. Sleeping boundaries and the
 // guards' road seals are fixed in world space, independent of camera pitch.
 function boundary(center: Point, rx: number, rz: number, seal: boolean) {
   const vertices: number[] = []
-  const segments = seal ? 72 : 192
+  const segments = seal ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
   const point = (i: number, w: number) => {
     const a = (Math.PI * 2 * i) / segments
     const x = center.x + (rx + w) * Math.sin(a),
@@ -39,6 +59,7 @@ function boundary(center: Point, rx: number, rz: number, seal: boolean) {
 }
 export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wildlife: Spawn[]) {
   const signs = document.getElementById('signs')!
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const passage = document.getElementById('passage')!
   const marker = new T.Mesh(
     new T.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2),
@@ -86,7 +107,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
   return (
     camera: T.Camera,
     time: number,
-    visible: (i: number) => boolean,
+    position: (i: number) => T.Vector3 | undefined,
     run?: Expedition,
     selected?: number,
   ) => {
@@ -101,7 +122,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       current = run
     }
     const fighting = run?.fighting
-    const target = selected === undefined ? undefined : (run?.monsters[selected] ?? wildlife[selected])
+    const target = selected === undefined ? undefined : position(selected)
     const hidden = signs.parentElement!.classList.contains('hidden')
     const guard = run?.monsters.find(
       (m) => m.post && m.seen?.live && m.activity !== 'sleep' && distance(m.post.gate, run.position) < 9,
@@ -115,32 +136,34 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       passage.classList.toggle('open', !!guard.opening)
     }
     marker.visible = !!target && !hidden
-    if (target) {
-      marker.position.set(target.x, floor(target.x, target.z) + 0.09, target.z)
-      marker.scale.setScalar((0.78 + 0.22 * species[target.id].height) * (1 + 0.055 * Math.sin(5 * time)))
+    if (target && selected !== undefined) {
+      marker.position.copy(target)
+      marker.position.y += 0.09
+      marker.scale.setScalar(
+        (0.78 + 0.22 * species[wildlife[selected].id].height) * (1 + 0.055 * Math.sin(5 * time)),
+      )
     }
-    const shot = run?.lastShot
-    const age = run && shot ? (run.elapsed - shot.at) / bolt.duration : Infinity
-    const hit = age < 1 ? shot : undefined
-    beam.visible = !!(hit || fighting)
-    if (run && (hit || fighting)) {
-      const p = hit?.from ?? run.position
-      const end = hit?.to ?? fighting!
-      const id = hit?.id ?? fighting!.id
+    beam.visible = !!fighting
+    if (run && fighting) {
+      const p = run.position,
+        end = fighting,
+        id = end.id
       a.set(p.x, floor(p.x, p.z) + 1.16, p.z)
       b.set(end.x, floor(end.x, end.z) + species[id].height * 0.55 + (id === 7 ? 0.63 : 0), end.z)
-      const t = hit ? age : (time * 3 + 0.5) % 1
-      halo.material.color.setHex(hit ? 0x45dfff : 0xffa132)
-      impact.material.color.setHex(hit ? 0x9dffff : 0xffd478)
-      spark.visible = hit ? t < 0.72 : t > 0.65
-      spark.position.lerpVectors(a, b, hit ? Math.min(1, t * 1.5) : 0.2 + (0.8 * (t - 0.65)) / 0.35)
-      spark.scale.setScalar(hit ? 1.25 : 0.63)
-      impact.position.copy(b)
+      const counter = fighting.recoil !== undefined
+      const t = fighting.recoil ?? (time * 3 + 0.5) % 1
+      halo.material.color.setHex(counter ? 0xff3322 : 0xffa132)
+      impact.material.color.setHex(counter ? 0xff6540 : 0xffd478)
+      spark.visible = counter ? t < 0.42 : t > 0.65
+      if (counter) spark.position.copy(a)
+      else spark.position.lerpVectors(a, b, 0.2 + (0.8 * (t - 0.65)) / 0.35)
+      spark.scale.setScalar(counter ? 1.7 - t : 0.63)
+      impact.position.copy(counter ? a : b)
       impact.quaternion.copy(camera.quaternion)
-      const burst = hit ? Math.max(0, (t - 0.62) / 0.38) : t
-      impact.scale.setScalar(0.33 + 1.3 * burst)
-      impact.material.opacity = hit ? (burst > 0 ? 1 - burst : 0) : Math.max(0, 1 - 2.4 * t)
+      impact.scale.setScalar(0.33 + (counter ? 1.9 : 1.3) * t)
+      impact.material.opacity = Math.max(0, 1 - (counter ? 1.5 : 2.4) * t)
     }
+    const alpha = alertOpacity(reducedMotion.matches ? undefined : time)
     for (const ring of rings.values()) ring.visible = false
     for (const [i, { tag, hp, status }] of tags.entries()) {
       const m = run?.monsters[i]
@@ -156,17 +179,19 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
           scene.add(ring)
           rings.set(key, ring)
         }
+        if (sleep) ring.material.opacity = alpha
         ring.visible = true
       }
-      if (hidden || !visible(i)) {
+      const anchor = position(i)
+      if (hidden || !anchor) {
         if (!tag.hidden) tag.hidden = true
         continue
       }
-      const { x, z, id } = m ?? wildlife[i]
+      const { id } = m ?? wildlife[i]
       const info = species[id]
-      project
-        .set(x, floor(x, z) + info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0), z)
-        .project(camera)
+      project.copy(anchor)
+      project.y += info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0)
+      project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true
         continue
@@ -175,27 +200,9 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       tag.style.left = 50 + project.x * 50 + '%'
       tag.style.top = 50 - project.y * 50 + '%'
       const life = Math.ceil(m?.hp ?? profiles[id].hp)
-      const action = m?.blind
-        ? '盲 ' + Math.ceil(m.blind)
-        : m?.opening
-          ? '通 ' + Math.ceil(m.opening)
-          : m?.carrying
-            ? '持珠'
-            : m?.activity === 'chase'
-              ? '抢珠'
-              : sleep
-                ? 'Zz'
-                : ''
+      const action = statusText(m)
       if (status.textContent !== action) status.textContent = action
-      const state = m?.blind
-        ? 'blind'
-        : sleep
-          ? 'sleep'
-          : m?.carrying
-            ? 'carried'
-            : m?.activity === 'away'
-              ? 'away'
-              : ''
+      const state = m?.blind ? 'blind' : m?.carrying ? 'carried' : (m?.activity ?? '')
       const css = 'tag ' + state + (selected === i ? ' locked' : '')
       if (tag.className !== css || hp.data !== String(life)) {
         tag.className = css

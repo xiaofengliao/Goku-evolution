@@ -137,7 +137,7 @@ export class Pace {
         }
       } else break
       // Test manual and planned substeps alike. Keep the waypoint if a
-      // temporary guard or a warning stops us on the way to it.
+      // temporary guard stops us on the way to it.
       if (before && !permit!(before, pos)) {
         Object.assign(pos, before)
         break

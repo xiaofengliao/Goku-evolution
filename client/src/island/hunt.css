@@ -640,6 +640,7 @@ button {
   background: #122f49dd;
   color: #d1efff;
 }
+#signs .counter,
 #signs .carried {
   background: #702b1bea;
   color: #ffda73;
@@ -663,8 +664,7 @@ button {
   opacity: 0.7;
   cursor: default;
 }
-#locked,
-#proceed {
+#locked {
   font-size: 14px;
   padding: 7px 12px;
   position: absolute;
@@ -673,29 +673,12 @@ button {
   font-weight: 700;
   border: 1px solid #ffdc85a6;
   font-variant-numeric: tabular-nums;
-}
-#locked {
   background: #152e36ed;
   color: #ffe7ae;
   top: calc(var(--pad) + 120px);
   left: var(--pad);
 }
-#proceed {
-  left: 50%;
-  transform: translateX(-50%);
-  background: #74371cee;
-  bottom: calc(var(--pad) + 118px + env(safe-area-inset-bottom, 0px));
-}
-#proceed kbd {
-  font: inherit;
-  font-size: 0.8em;
-  border: 1px solid;
-  border-radius: 5px;
-  padding: 1px 4px;
-  margin-left: 3px;
-}
-.hidden #locked,
-.hidden #proceed {
+.hidden #locked {
   display: none;
 }
 #atlasMap.aiming,
@@ -708,31 +691,17 @@ button {
 #island.aiming + #overlay #signs .tag {
   pointer-events: none;
 }
-@media (any-pointer: coarse) {
-  #proceed kbd {
-    display: none;
-  }
-}
 @media (max-height: 520px), (max-width: 780px) {
   #locked {
     top: calc(var(--pad) + 92px);
     font-size: 12px;
     padding: 5px 9px;
   }
-  #proceed {
-    bottom: calc(var(--pad) + 18px);
-    font-size: 12px;
-  }
 }
 @media (max-width: 690px) and (orientation: landscape) {
   #overlay.hunt #openBook.locked {
     display: flex;
     left: calc(var(--pad) + 80px);
-  }
-}
-@media (max-width: 680px) and (orientation: portrait) {
-  #proceed {
-    bottom: calc(var(--pad) + 190px + env(safe-area-inset-bottom, 0px));
   }
 }
 #passage {

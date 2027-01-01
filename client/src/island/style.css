@@ -258,15 +258,14 @@ svg {
     --stick: clamp(104px, min(32vw, 34dvh), 146px);
     --baseline: calc(var(--pad) + env(safe-area-inset-bottom, 0px));
   }
-  #overlay:not(.hidden) #joystick {
+  #overlay:not(.hidden) #joystick.held {
     display: grid;
     place-items: center;
     position: absolute;
-    left: calc(var(--pad) + 6px + env(safe-area-inset-left, 0px));
-    bottom: calc(var(--baseline) + 6px);
+    transform: translate(-50%, -50%);
     width: var(--stick);
     height: var(--stick);
-    pointer-events: auto;
+    pointer-events: none;
     touch-action: none;
     -webkit-touch-callout: none;
     border-radius: 50%;
@@ -298,10 +297,6 @@ svg {
     box-shadow:
       0 2px 5px #081b1ab0,
       0 0 0 2px #1a3733;
-    transition: transform 0.1s ease-out;
-  }
-  #joystick.held #thumb {
-    transition: none;
   }
   nav {
     bottom: var(--baseline);

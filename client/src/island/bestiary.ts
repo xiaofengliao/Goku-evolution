@@ -3,7 +3,7 @@ import * as T from 'three'
 import { creature, species } from './creatures'
 import { floor, type Point } from './map'
 import type { Expedition } from './exploration'
-import { activities, profiles, idleYaw, type Monster, type Spawn } from './encounters'
+import { activities, profiles, idleYaw, distance, type Monster, type Spawn } from './encounters'
 
 // Only nearby actors need animated rigs. Geometry is shared by species,
 // but each active monster keeps its own pose until it leaves the view.
@@ -118,7 +118,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
       }
       return index
     },
-    visible: (i: number) => active.has(i),
+    position: (i: number) => active.get(i)?.root.position,
     animate(t: number, p: Point, run?: Expedition) {
       let changed = false
       for (const [i, home] of samples.entries()) {
@@ -141,10 +141,13 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           scene.add(actor.root)
           changed = true
         }
-        if (m?.moving || (m && m === run?.fighting)) changed = true
-        actor.root.position.set(x, floor(x, z), z)
+        const fighting = !!m && m === run?.fighting
+        if (m?.moving || fighting) changed = true
+        const offset = actor.animate(fighting ? t : t + i * 1.7, m, fighting, fighting ? distance(p, m) : 0)
         actor.root.rotation.y = m?.yaw ?? idleYaw(i)
-        actor.animate(m && m === run?.fighting ? t : t + i * 1.7, m, !!m && m === run?.fighting)
+        const position = actor.root.position.set(x, 0, z)
+        if (offset) actor.root.translateZ(offset)
+        position.y = floor(position.x, position.z)
       }
       return changed
     },
