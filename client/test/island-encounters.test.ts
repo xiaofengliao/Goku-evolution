@@ -4,6 +4,10 @@ import { Expedition, cost, screen, duration, fullHp } from '../src/island/explor
 import {
   distance,
   rhinoDamage,
+  driller,
+  drillDamage,
+  drillRange,
+  rhinoRange,
   strikePeriod,
   rhinoWindup,
   damagePerSecond,
@@ -289,20 +293,22 @@ test('interrupting and resuming an encounter only awards water once, and recover
   assert.equal(run.sense(), undefined)
   assert.equal(run.water, m.profile.water)
 })
-test('rhinos do not block movement, interrupt collection and knock the player out after nine hits', () => {
+test('rhinos do not block movement, interrupt collection and knock the player out after eighteen hits', () => {
   const run = new Expedition(nav, { orbs: [spawn, orbs[1]], wildlife: [{ ...spawn, id: 2 }] })
   const m = run.monsters[0]
-  run.advance(spawn, 0.89)
+  assert.equal(rhinoWindup, 0.45)
+  assert.equal(strikePeriod, 0.8)
+  run.advance(spawn, rhinoWindup - 0.01)
   assert.ok(run.pickup)
   assert.equal(m.activity, 'attack')
   assert.equal(run.blocker({ x: spawn.x + 1, z: spawn.z }, spawn), undefined)
   run.advance(spawn, 0.01)
-  assert.equal(fullHp, 300)
+  assert.equal(fullHp, 600)
   assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(run.lastHit?.interrupted, true)
   assert.equal(run.pickup, undefined)
-  run.advance(spawn, 7 * strikePeriod)
-  assert.equal(run.hp, 28)
+  run.advance(spawn, 16 * strikePeriod)
+  assert.equal(run.hp, 22)
   run.advance(spawn, strikePeriod)
   assert.equal(run.hp, 0)
   assert.equal(run.lost, undefined)
@@ -317,33 +323,85 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   assert.equal(run.hp, fullHp)
   assert.equal(run.respawning, 0)
   assert.deepEqual(run.position, spawn)
-  assert.ok(Math.abs(run.elapsed - (rhinoWindup + 8 * strikePeriod + 5)) < 1e-7)
+  assert.ok(Math.abs(run.elapsed - (rhinoWindup + 17 * strikePeriod + 5)) < 1e-7)
 })
-test('knockout drops only the newest prize, which can be recovered at the death site', () => {
+test('knockout scatters the newest prize, clears stale intel and revives in place', () => {
   const site = orbs[3]
   const run = new Expedition(nav, { orbs: [orbs[1], orbs[2], orbs[4]], wildlife: [{ ...site, id: 2 }] })
+  run.clues.push({ star: 0, kind: 'terrain', text: 'old', anchor: orbs[1] })
   run.advance(orbs[2], 2)
   run.advance(orbs[1], 2)
   assert.equal(run.collected, 2)
   const m = run.monsters[0]
   const p = { x: m.x, z: m.z }
-  run.advance(p, rhinoWindup + 8 * strikePeriod)
+  run.advance(p, rhinoWindup + 17 * strikePeriod)
   assert.equal(run.hp, 0)
   assert.equal(run.collected, 1)
   assert.equal(run.lost, 0)
   const b = run.balls[0]
   assert.equal(b.state, 'ground')
   assert.equal(b.taken, undefined)
-  assert.equal(distance(b, p), 0)
-  assert.equal(distance(b.seen!, p), 0)
+  assert.ok(distance(b, p) > screen.x)
+  assert.ok(nav.reachable(b.x, b.z))
+  assert.equal(b.seen, undefined)
+  assert.equal(run.clues.length, 0)
   assert.equal(run.balls[1].state, 'collected')
-  run.advance(p, 5)
-  assert.deepEqual(run.position, spawn)
-  run.advance(p, 0)
-  assert.ok(run.cast({ skill: 'flare' }))
-  run.advance(p, 2)
+  run.advance(spawn, 5)
+  assert.deepEqual(run.position, p)
+  assert.equal(run.hp, 600)
+  assert.equal(b.seen, undefined)
+  assert.ok(run.sense(b)!.found >= 1)
+  assert.equal(distance(b.seen!, b), 0)
+  run.advance(b, 2)
   assert.equal(run.collected, 2)
   assert.equal(run.hp, fullHp)
+})
+
+test('a toad in flight lands at the old site when a newly collected star scatters', () => {
+  const run = new Expedition(nav, {
+    orbs: [spawn, orbs[2]],
+    wildlife: [
+      { x: spawn.x + 4, z: spawn.z, id: 0 },
+      { ...orbs[3], id: 2 },
+    ],
+  })
+  const [toad, rhino] = run.monsters
+  toad.advance(spawn, nav, run.balls, 1.1)
+  run.advance(spawn, 2)
+  assert.ok(toad.airborne)
+  assert.equal(run.collected, 1)
+  run.hp = 1
+  Object.assign(rhino, spawn)
+  run.advance(spawn, rhinoWindup + 0.1)
+  assert.equal(run.lost, 0)
+  assert.equal(toad.activity, 'patrol')
+  assert.ok(distance(toad, spawn) < 1)
+  assert.equal(run.balls[0].state, 'ground')
+  assert.ok(distance(run.balls[0], spawn) > 3)
+})
+
+test('drillers patrol at double speed and strike for triple damage only inside the smaller ring', () => {
+  assert.equal(profiles[driller].speed, 2 * profiles[2].speed)
+  assert.equal(drillDamage, 3 * rhinoDamage)
+  assert.equal(drillRange, rhinoRange / 3)
+  const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
+  const m = run.monsters[0]
+  const edge = { x: spawn.x + drillRange, z: spawn.z }
+  const outside = { ...edge, x: edge.x + 0.1 }
+  assert.deepEqual(run.previewSkill({ skill: 'warp', point: outside }).targets, [])
+  assert.deepEqual(run.previewSkill({ skill: 'warp', point: edge }).targets, [m])
+  run.advance(outside, 1, 0)
+  assert.equal(run.hp, 600)
+  run.advance(edge, rhinoWindup)
+  assert.equal(run.hp, 498)
+  run.advance(edge, strikePeriod)
+  assert.equal(run.hp, 396)
+  run.advance(outside, strikePeriod, 0)
+  assert.equal(m.attackLeft, 0)
+  assert.equal(run.hp, 396)
+  assert.ok(run.cast({ skill: 'flare' }))
+  run.advance(edge, 7.5)
+  assert.equal(run.hp, 396)
 })
 
 test('timeout freezes an unfinished fight and a fresh hunt restores the original positions and ownership', () => {

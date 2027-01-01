@@ -89,8 +89,8 @@ export function questUi(
       label(
         fallen.querySelector('span')!,
         run.lost === undefined
-          ? '将在出生点满血复活'
-          : orbs[run.lost].name + '掉落在此处 · 将在出生点满血复活',
+          ? '将在原地满血复活'
+          : orbs[run.lost].name + '已飞往岛上随机位置 · 将在原地满血复活',
       )
     }
     const hit = run.lastHit

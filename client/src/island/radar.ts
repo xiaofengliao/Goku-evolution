@@ -1,7 +1,7 @@
 import type { Clue } from './clues'
 import { radiusOf, radarRange } from './placements'
 import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
-import { activities, lootText, meleeSeconds, alertOpacity, rhinoRange, informant } from './encounters'
+import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles, informant } from './encounters'
 import { mist, fogOpacity } from './fog'
 import { orbImages } from '../relics'
 import { species } from './creatures'
@@ -270,6 +270,7 @@ export function radar(
   const symbols: Record<number, string> = {
     0: '蟾',
     2: '犀',
+    [driller]: '钻',
     5: '豆',
     6: '猪',
     7: '蜥',
@@ -296,9 +297,9 @@ export function radar(
     for (const m of wildlife) {
       const x = px(m.x),
         y = py(m.z)
-      c.fillStyle = m.id === 0 ? '#175851' : m.id === 2 ? '#9c3430' : '#493858'
+      c.fillStyle = m.id === 0 ? '#175851' : profiles[m.id].attack ? '#9c3430' : '#493858'
       c.beginPath()
-      c.arc(x, y, m.id < 3 ? 29 : 22, 0, Math.PI * 2)
+      c.arc(x, y, m.id === 0 || profiles[m.id].attack ? 29 : 22, 0, Math.PI * 2)
       c.fill()
       c.strokeStyle = '#fff6d7'
       c.lineWidth = 3
@@ -441,11 +442,11 @@ export function radar(
       // the longest alert ellipse. The atlas still shows the entire record.
       if (compass && Math.hypot(x - pos.x, z - pos.z) > compassRange + screen.x) continue
       const asleep = activity === 'sleep'
-      const danger = m.id === 2 && !blind
+      const danger = !blind && m.profile.attack
       if (asleep || danger) {
         const center = m.seen
-        const rx = danger ? rhinoRange : screen.x * m.profile.alert
-        const rz = danger ? rhinoRange : screen.z * m.profile.alert
+        const rx = danger ? danger.range : screen.x * m.profile.alert
+        const rz = danger ? danger.range : screen.z * m.profile.alert
         ctx.save()
         ctx.beginPath()
         ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
@@ -456,13 +457,13 @@ export function radar(
           ctx.fillStyle = '#ff453c42'
           ctx.fill()
         }
-        ctx.lineWidth = view === 'local' ? 2.8 : 4
+        ctx.lineWidth = view === 'local' ? 1.4 : 2
         ctx.strokeStyle = !live ? '#dec9ef9c' : danger ? '#ff7067' : '#ffcf79'
         ctx.stroke()
         ctx.restore()
       }
       if (activity === 'holding') continue
-      const r = compass ? 20 : mini ? 11 : m.id <= 2 ? 30 : 23
+      const r = compass ? 20 : mini ? 11 : m.id === 0 || m.profile.attack ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
       ctx.fillStyle = !live
@@ -580,7 +581,7 @@ export function radar(
     trip.textContent =
       message ??
       (run
-        ? '红圈为重拳范围 · 讯为信息怪 · 暗色为上次记录'
+        ? '犀、钻会主动攻击 · 讯为信息怪 · 暗色为上次记录'
         : showSamples
           ? '示例布点 · 点选龙珠看景'
           : '点击地名或空地规划路线')

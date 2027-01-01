@@ -1,4 +1,4 @@
-import { distance, rhinoRange, type Monster } from './encounters.ts'
+import { distance, type Monster } from './encounters.ts'
 import { relief } from './ridges.ts'
 import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
@@ -10,9 +10,9 @@ export const charge = 0.8
 export const beamDuration = charge + 0.4
 export const blindDuration = 7.5
 export const techniques = {
-  warp: { name: '瞬间移动', cost: 60, range: 18 },
+  warp: { name: '瞬间移动', cost: 30, range: 18 },
   beam: { name: '龟派气功', cost: 60, range: 21 },
-  flare: { name: '太阳拳', cost: 30, range: 20 },
+  flare: { name: '太阳拳', cost: 60, range: 20 },
 }
 export type Skill = keyof typeof techniques
 export const skills = Object.keys(techniques) as Skill[]
@@ -72,7 +72,9 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
       error,
       landing: { x: p.x, z: p.z },
       targets: nearby.filter(
-        (m) => m.alerts(p) || (m.id === 2 && !m.blind && distance(m, p) <= rhinoRange && nav.clear(p, m)),
+        (m) =>
+          m.alerts(p) ||
+          (m.profile.attack && !m.blind && distance(m, p) <= m.profile.attack.range && nav.clear(p, m)),
       ),
     }
   }

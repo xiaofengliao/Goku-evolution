@@ -25,14 +25,14 @@ import {
   type Skill,
 } from './techniques.ts'
 import { travelHeight } from './pace.ts'
-import { radiusOf, inRange, radarRange, senseRange, scatter, type Layout } from './placements.ts'
+import { radiusOf, inRange, radarRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
 export { screen, inRange, radarRange, senseRange, pickupRadius }
 export const maxWater = 20
 export const cost = maxWater
 export const duration = 8 * 60
 export const pickupSeconds = 2
-export const fullHp = 300
+export const fullHp = 600
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -88,7 +88,7 @@ export class Expedition {
   readonly clarity = new Uint8Array(cells)
   readonly fog = new Uint8Array(cells)
   private readonly terrain = (classification ??= classify())
-  readonly position: Point = { ...spawn }
+  readonly position: Point
   readonly seed?: number
   readonly balls: Orb[]
   readonly monsters: Monster[]
@@ -106,6 +106,7 @@ export class Expedition {
   lastHit?: { at: number; attacker: Monster; damage: number; interrupted: boolean }
   pickup?: { ball: Orb; seconds: number }
   private readonly random: () => number
+  private readonly dropRandom: () => number
   readonly clues: Clue[] = []
   private pendingStar?: number
   get offer() {
@@ -138,12 +139,14 @@ export class Expedition {
   outcome?: Outcome
 
   constructor(nav: Navigation, layout: Layout = scatter(nav)) {
+    this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
+    this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
     this.random = randomSource((this.seed ?? 42) ^ 0x38b675f1)
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
     this.nav = nav
-    this.visit(spawn)
+    this.visit(this.position)
     this.scan()
   }
   get remaining() {
@@ -365,13 +368,14 @@ export class Expedition {
     if (!this.selected) this.locked = undefined
     for (const ball of this.balls) {
       if (ball.state === 'collected') continue
+      const known = !!ball.seen
       this.observe(ball, pulse)
       if (!ball.seen) continue
       if (ball.found === undefined) {
         ball.found = this.elapsed
         ball.source = pulse ? 'sense' : 'radar'
-        found++
       }
+      if (!known) found++
     }
     return found
   }
@@ -407,17 +411,24 @@ export class Expedition {
     this.fighting = this.pursuing = this.locked = undefined
     this.lastCast = undefined
     this.lost = undefined
-    // Recover the most recently taken star at the exact knockout location.
+    // Drop the newest prize. Keep the first discovery in the journal, but
+    // invalidate all map sightings and location clues for the old site.
     for (const [i, ball] of this.balls.entries()) {
       if (ball.taken !== undefined && (this.lost === undefined || ball.taken > this.balls[this.lost].taken!))
         this.lost = i
     }
     if (this.lost !== undefined) {
-      const ball = this.balls[this.lost]
-      Object.assign(ball, this.position)
-      ball.state = 'ground'
-      ball.taken = undefined
-      this.observe(ball)
+      const { found, source } = this.balls[this.lost]
+      const occupied = this.balls.filter((b) => b.state !== 'collected')
+      // A toad already in flight must finish at the old, collected target.
+      this.balls[this.lost] = {
+        ...dropSite(this.nav, this.position, occupied, this.dropRandom),
+        state: 'ground',
+        found,
+        source,
+      }
+      for (let i = this.clues.length - 1; i >= 0; i--)
+        if (this.clues[i].star === this.lost) this.clues.splice(i, 1)
       this.collected--
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
@@ -475,15 +486,13 @@ export class Expedition {
         if (this.respawning < 1e-8) {
           this.respawning = 0
           this.hp = fullHp
-          Object.assign(this.position, spawn)
-          this.visit(spawn)
         }
         continue
       }
       if (!moving) this.recoverKi(dt)
       for (const m of this.monsters) {
         const engaged = m === this.fighting || m === cast?.target
-        if (m.id !== 2 && !engaged && !m.attackLeft) continue
+        if (!m.profile.attack && !engaged && !m.attackLeft) continue
         const damage = m.strike(this.position, this.nav, dt, engaged)
         if (damage) this.hurt(m, damage)
         if (!this.hp) break

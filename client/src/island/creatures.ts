@@ -5,6 +5,9 @@ import {
   rhinoRange,
   rhinoDamage,
   strikePeriod,
+  rhinoWindup,
+  drillRange,
+  drillDamage,
   type Monster,
 } from './encounters'
 import { Batch, solid, tau, type XYZ } from './batch'
@@ -26,7 +29,7 @@ export const species = [
     name: '铁拳犀',
     role: '重拳',
     height: 2.5,
-    text: `进入 ${rhinoRange} 格的红圈后，它会主动挥拳，每击造成 ${rhinoDamage} 点伤害。瞬移出圈避拳，或用太阳拳致盲。`,
+    text: `进入 ${rhinoRange} 格的红圈后，它会每隔 ${strikePeriod} 秒挥拳一次，造成 ${rhinoDamage} 点伤害。瞬移出圈避拳，或用太阳拳致盲。`,
   },
   {
     name: '巡光蝠',
@@ -35,10 +38,10 @@ export const species = [
     text: '独眼透过金色镜环观察地面。扇翼时露出的亮色翼膜让它在远处也容易辨认。',
   },
   {
-    name: '穿岩兽',
-    role: '掘地',
+    name: '裂岩钻兽',
+    role: '钻击',
     height: 2.07,
-    text: '叠甲保护背部，铲爪和螺旋钻头用来钻过岩层。地面上的碎石会暴露它的去向。',
+    text: `巡逻速度是铁拳犀的两倍，进入 ${drillRange} 格的红圈就会遭到钻击，每击 ${drillDamage} 点。站在圈外用连拳反击。`,
   },
   {
     name: '豆芽怪',
@@ -678,6 +681,7 @@ export function creature(index: number) {
   const wings = sides.map((s) => rig.getObjectByName('Wing' + s))
   const fists = sides.map((s) => rig.getObjectByName('Fist' + s))
   const rest = rig.position.y
+  const drillRest = drill?.position.z ?? 0
   const feet = sides.flatMap((s) =>
     ['Foot', 'Hind'].map((key, i) => ({ joint: rig.getObjectByName(key + s), side: i ? -s : s })),
   )
@@ -717,6 +721,7 @@ export function creature(index: number) {
     if (tail) tail.rotation.z = 0.16 * Math.sin(t * 3)
     if (drill) {
       drill.rotation.z = t * 3.3
+      drill.position.z = drillRest
       head.rotation.set(0, 0, 0)
     }
     for (const [i, s] of sides.entries()) {
@@ -727,10 +732,16 @@ export function creature(index: number) {
         fist.rotation.x = motion * s * Math.cos(phase) * 0.45 - 0.18 + 0.15 * Math.sin(t * 2.1 + i * 2)
     }
     if (m?.activity === 'attack') {
-      const draw = 1 - T.MathUtils.smoothstep(m.attackLeft, 0, 0.85)
-      const punch = 1 - T.MathUtils.smoothstep(strikePeriod - m.attackLeft, 0.06, 0.36)
-      rig.rotation.x += 0.21 * punch - 0.13 * draw
-      for (const fist of fists) if (fist) fist.rotation.x += 0.6 * draw - 1.54 * punch
+      const draw = 1 - T.MathUtils.smoothstep(m.attackLeft, 0, rhinoWindup)
+      const punch = 1 - T.MathUtils.smoothstep(m.impactAge, 0.06, 0.32)
+      if (drill) {
+        drill.position.z += 0.36 * punch - 0.12 * draw
+        drill.rotation.z += (draw - punch) * Math.PI * 2
+        rig.rotation.x += 0.1 * punch - 0.08 * draw
+      } else {
+        rig.rotation.x += 0.21 * punch - 0.13 * draw
+        for (const fist of fists) if (fist) fist.rotation.x += 0.6 * draw - 1.54 * punch
+      }
     }
     if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
     rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)

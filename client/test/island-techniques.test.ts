@@ -51,8 +51,10 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   assert.deepEqual(run.position, bridge(-7))
   assert.equal(run.ki, maxKi - techniques.warp.cost)
   assert.equal(run.uses.warp, 1)
-  assert.ok(!run.cast({ skill: 'warp', point: bridge(6) }))
-  assert.ok(!run.cast({ skill: 'beam', target: m }))
+  assert.equal(techniques.warp.cost, 30)
+  assert.equal(techniques.flare.cost, 60)
+  assert.equal(run.previewSkill({ skill: 'warp', point: bridge(6) }).error, undefined)
+  assert.equal(run.previewSkill({ skill: 'beam', target: m }).error, undefined)
   assert.equal(run.uses.warp, 1)
   assert.ok(run.cast({ skill: 'flare' }))
   assert.equal(run.ki, 10)
@@ -205,7 +207,7 @@ test('solar flare interrupts the rhino windup and suppresses attacks for its ful
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[4],
     p = bridge(4)
-  run.advance(p, 0.6)
+  run.advance(p, 0.4)
   assert.equal(m.activity, 'attack')
   assert.ok(run.cast({ skill: 'flare' }))
   assert.equal(blindDuration, 7.5)

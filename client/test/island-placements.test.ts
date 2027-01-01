@@ -1,12 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance, informant } from '../src/island/encounters.ts'
+import { distance, informant, driller } from '../src/island/encounters.ts'
 import { Expedition, pickupRadius } from '../src/island/exploration.ts'
-import { zone } from '../src/island/map.ts'
+import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
-import { bridges, screen, spawn, tunnels, wildlife, type Point } from '../src/island/plan.ts'
-import { scatter, parseSeed, formatSeed, inRange, radarRange, senseRange } from '../src/island/placements.ts'
+import { bridges, screen, tunnels, wildlife, type Point } from '../src/island/plan.ts'
+import {
+  scatter,
+  parseSeed,
+  formatSeed,
+  inRange,
+  radarRange,
+  senseRange,
+  dropSite,
+} from '../src/island/placements.ts'
 
 const nav = new Navigation()
 
@@ -56,19 +64,24 @@ function maxScan(points: Point[], radius: number) {
 }
 
 test('scattered hunts balance coverage, reachable clustered finds, races and supplies', () => {
+  const starts = new Set<number>()
   const zones = new Set<number>()
   const scans = new Set<number>()
   const unguarded = new Set<number>()
   for (let i = 0; i < 200; i++) {
     const layout = scatter(nav, i * 499979)
     const run = new Expedition(nav, layout)
-    const { balls, monsters } = run
+    const { balls, monsters, position: spawn } = run
+    assert.deepEqual(spawn, layout.start)
+    assert.ok(nav.reachable(spawn.x, spawn.z))
+    assert.ok(run.known(spawn.x, spawn.z))
+    starts.add(zone(spawn.x, spawn.z))
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
       Array.from({ length: 5 }, () => wildlife.map((m) => m.id))
         .flat()
-        .concat(Array(15).fill(informant)),
+        .concat(Array(15).fill(informant), Array(10).fill(driller)),
     )
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
     assert.ok(run.sense()!.found <= 1)
@@ -117,18 +130,33 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     assert.ok(prizes.size >= 3 && prizes.size <= 6)
     assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
     assert.ok(monsters.some((m) => m.id === informant && m.seen))
-    const rhinos = monsters.filter((m) => m.id === 2)
-    assert.equal(rhinos.length, 10)
-    for (const m of rhinos) {
+    assert.equal(monsters.filter((m) => m.id === 2).length, 10)
+    assert.equal(monsters.filter((m) => m.id === driller).length, 10)
+    for (const m of monsters.filter((m) => m.profile.attack)) {
       assert.ok([...bridges, ...tunnels].every((p) => distance(p, m) > 15))
       assert.equal(run.blocker(spawn, m), undefined)
       m.advance(m.home, nav, balls, 2)
       assert.ok(m.walked > 0)
     }
   }
+  assert.equal(starts.size, 10)
   assert.equal(zones.size, 10)
   assert.deepEqual(scans, new Set([2, 3, 4]))
   assert.deepEqual(unguarded, new Set([0, 1]))
+})
+
+test('lost stars scatter across all regions on open land away from the fall and other stars', () => {
+  const zones = new Set<number>()
+  const run = new Expedition(nav, scatter(nav, 42))
+  const random = randomSource(7)
+  for (let i = 0; i < 300; i++) {
+    const p = dropSite(nav, run.position, run.balls, random)
+    assert.ok(nav.reachable(p.x, p.z))
+    assert.ok(distance(p, run.position) > pickupRadius)
+    assert.ok(run.balls.every((b) => distance(b, p) > 2 * pickupRadius))
+    zones.add(zone(p.x, p.z))
+  }
+  assert.equal(zones.size, 10)
 })
 
 test('a toad winning a close race stops the player stepping through it but allows retreat', () => {
@@ -140,10 +168,10 @@ test('a toad winning a close race stops the player stepping through it but allow
   assert.equal(run.blocker(p, { ...p, x: p.x + 0.04 }), undefined)
 })
 
-test('known routes allow a full hunt on foot, blinding nearby rhinos and fighting holders', () => {
+test('known routes allow a full hunt on foot, prioritizing attackers before holders', () => {
   for (const seed of [0, 42, 12345678, 52576917, 99999999]) {
     const run = new Expedition(nav, scatter(nav, seed))
-    const pos = { ...spawn },
+    const pos = { ...run.position },
       pace = new Pace()
     for (const ball of run.balls) {
       if (ball.state === 'collected') continue
@@ -151,18 +179,14 @@ test('known routes allow a full hunt on foot, blinding nearby rhinos and fightin
       let target: (typeof run.monsters)[number] | undefined
       while (ball.state !== 'collected' && !run.outcome) {
         const danger = run.monsters.find((m) => m.activity === 'attack' && m.attackLeft < 0.4)
-        const race = run.monsters.some(
-          (m) =>
-            m.seen?.live && m.activity === 'charge' && !m.blind && distance(m, ball) < 24 && m.chargeLeft < 1,
-        )
-        // Leave a long combo to deal with a nearby rhino first.
-        if (danger || race) {
-          const holding = run.fighting?.carrying
-          if (run.cast({ skill: 'flare' }) && danger && holding) {
-            target = danger
-            path = run.pursuitRoute(target)
-          }
-        }
+        // Save 60 ki for dangerous fights. Don't let an attacker strike
+        // uninterrupted through a 30-second combo on a fortified toad.
+        if (!target && danger && (run.fighting?.carrying || distance(danger, ball) < 10)) {
+          run.cast({ skill: 'flare' })
+          run.fighting = undefined
+          target = danger
+          path = run.pursuitRoute(target)
+        } else if (danger && run.hp < 260) run.cast({ skill: 'flare' })
         assert.equal(run.deaths, 0, 'seed ' + seed)
         if (target && !target.hp) {
           target = undefined

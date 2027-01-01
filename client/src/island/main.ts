@@ -305,7 +305,8 @@ function start() {
         ' / ' +
         focus.maxHp +
         ' · ' +
-        Math.ceil(distance(focus, pos)) +
+        // Keep half-tile attack limits readable without rounding a point outside the ring down.
+        Math.ceil(distance(focus, pos) * 10) / 10 +
         ' 格'
       if (locked.textContent !== status) locked.textContent = status
     }
@@ -340,12 +341,12 @@ function start() {
   function focus(value: number) {
     zoom = clamp(value, farZoom, 2.24)
   }
-  function home() {
+  function home(point: Point = spawn) {
     aimWarp(false)
     roamSelection = undefined
     cancelAttack()
     route = []
-    Object.assign(pos, spawn)
+    Object.assign(pos, point)
     zoom = farZoom
     releaseInputs()
     hero.reset()
@@ -376,9 +377,9 @@ function start() {
     (clue) => openMap(true, clue),
   )
   function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
-    home()
     camera.zoom = farZoom
     run = mode === 'hunt' ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed))) : undefined
+    home(run?.position)
     map.setRun(run)
     log.setMode(mode, run)
     if (mode === 'title') story.title(code)

@@ -27,9 +27,14 @@ export function alertOpacity(time?: number) {
 }
 
 export const rhinoRange = 7.5
-export const rhinoWindup = 0.9
+export const rhinoWindup = 0.45
 export const rhinoDamage = 34
-export const strikePeriod = 1.6
+export const strikePeriod = 0.8
+const retaliationPeriod = 1.6
+const rhinoSpeed = 2.1
+export const driller = 4
+export const drillRange = rhinoRange / 3
+export const drillDamage = rhinoDamage * 3
 export const holderRadius = 1.65
 export const informant = 9
 export const orbHpMultiplier = 5
@@ -37,10 +42,35 @@ export const windupSeconds = 3
 export const leapSeconds = 0.6
 export const profiles: Record<
   number,
-  { alert: number; radius: number; speed: number; hp: number; water: number; ki: number }
+  {
+    alert: number
+    radius: number
+    speed: number
+    hp: number
+    water: number
+    ki: number
+    attack?: { range: number; damage: number; name: string }
+  }
 > = {
   0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6, ki: 0 },
-  2: { alert: 0, radius: 5, speed: 2.1, hp: 80, water: 8, ki: 0 },
+  2: {
+    alert: 0,
+    radius: 5,
+    speed: rhinoSpeed,
+    hp: 80,
+    water: 8,
+    ki: 0,
+    attack: { range: rhinoRange, damage: rhinoDamage, name: '重拳' },
+  },
+  [driller]: {
+    alert: 0,
+    radius: 5,
+    speed: rhinoSpeed * 2,
+    hp: 80,
+    water: 8,
+    ki: 0,
+    attack: { range: drillRange, damage: drillDamage, name: '钻击' },
+  },
   5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 3, ki: 0 },
   6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 6, ki: 0 },
   7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5, water: 0, ki: 10 },
@@ -61,7 +91,7 @@ export const activities: Record<Activity, string> = {
   charge: '蓄力',
   leap: '飞扑',
   patrol: '巡逻',
-  attack: '重拳',
+  attack: '攻击',
   holding: '持珠强化',
   defeated: '已击败',
 }
@@ -153,31 +183,39 @@ export class Monster implements Point {
     if (this.activity === 'leap') return Math.max(this.blind, leapSeconds - this.flight)
     return Infinity
   }
-  // Only rhinos initiate combat. Other species retaliate at close range.
+  // Only monsters with an attack profile initiate combat inside their red circle.
   attackLeft = 0
+  private struck = false
+  get impactAge() {
+    return this.struck && this.activity === 'attack' ? strikePeriod - this.attackLeft : Infinity
+  }
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
-    const rhino = this.id === 2
+    const attack = this.profile.attack
     const ready = this.hp > 0 && !this.blind && !this.airborne && this.activity !== 'sleep'
     if (
       !ready ||
-      !(rhino || engaged) ||
-      distance(this, player) > (rhino ? rhinoRange : reach) ||
+      !(attack || engaged) ||
+      distance(this, player) > (attack?.range ?? reach) ||
       !nav.clear(this, player)
     ) {
       this.attackLeft = 0
       if (this.activity === 'attack') this.activity = 'patrol'
       return 0
     }
-    if (rhino) {
+    if (attack) {
       this.activity = 'attack'
       this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
       this.moving = false
     }
-    if (!this.attackLeft) this.attackLeft = rhino ? rhinoWindup : this.id === 6 ? tuskDelay : 0.55
+    if (!this.attackLeft) {
+      this.struck = false
+      this.attackLeft = attack ? rhinoWindup : this.id === 6 ? tuskDelay : 0.55
+    }
     this.attackLeft -= seconds
     if (this.attackLeft > 1e-9) return 0
-    this.attackLeft += this.id === 6 ? tuskPeriod : strikePeriod
-    return rhino ? rhinoDamage : 2
+    this.struck = true
+    this.attackLeft += attack ? strikePeriod : this.id === 6 ? tuskPeriod : retaliationPeriod
+    return attack?.damage ?? 2
   }
   private patrol(nav: Navigation) {
     this.activity = 'patrol'

@@ -4,7 +4,6 @@ import {
   distance,
   activities,
   alertOpacity,
-  rhinoRange,
   informant,
   profiles,
   shownHp,
@@ -24,7 +23,7 @@ function statusText(m?: Monster) {
     if (m.recoil !== undefined) return '顶撞'
     return m.counter > -0.55 ? '蓄力' : '迎战'
   }
-  if (m.activity === 'attack') return '重拳 ' + m.attackLeft.toFixed(1) + 's'
+  if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
   if (m.id === informant) return '线索'
   if (m.carrying) return '持珠'
   if (m.activity === 'charge') return '蓄力 ' + Math.ceil(m.chargeLeft)
@@ -32,7 +31,7 @@ function statusText(m?: Monster) {
   return m.activity === 'sleep' ? 'Zz' : ''
 }
 
-// Keep the sleeping toad boundary fixed. Rhino ranges move with their owners.
+// Keep the sleeping toad boundary fixed. Red attack circles follow their owners.
 function boundary(center: Point, rx: number, rz: number, danger: boolean) {
   const vertices: number[] = []
   const segments = danger ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
@@ -42,7 +41,7 @@ function boundary(center: Point, rx: number, rz: number, danger: boolean) {
       z = center.z + (rz + w) * Math.cos(a)
     return [x, floor(x, z) + 0.08, z]
   }
-  const width = danger ? 0.085 : 0.055
+  const width = danger ? 0.0425 : 0.0275
   for (let i = 0; i < segments; i += danger ? 1 : 2) {
     const a = point(i, -width),
       b = point(i, width),
@@ -156,7 +155,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       const p = run.position
       strike.position.set(p.x, floor(p.x, p.z) + 1, p.z)
       strike.quaternion.copy(camera.quaternion)
-      strike.scale.setScalar((hit.attacker.id === 2 ? 1.7 : 0.86) * (0.18 + age))
+      strike.scale.setScalar((hit.attacker.profile.attack ? 1.7 : 0.86) * (0.18 + age))
       strike.material.opacity = 1 - age
     }
     const fighting = run?.fighting
@@ -195,12 +194,12 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     for (const [i, { tag, hp, signal, status }] of tags.entries()) {
       const m = run?.monsters[i]
       const sleep = m?.activity === 'sleep',
-        danger = m?.id === 2 && !m.blind
+        danger = m && !m.blind && m.profile.attack
       if (!hidden && m?.seen?.live && (sleep || danger)) {
         let ring = rings.get(i)
         if (!ring) {
           ring = danger
-            ? boundary(m, rhinoRange, rhinoRange, true)
+            ? boundary(m, danger.range, danger.range, true)
             : boundary(m.home, screen.x * m.profile.alert, screen.z * m.profile.alert, false)
           scene.add(ring)
           rings.set(i, ring)

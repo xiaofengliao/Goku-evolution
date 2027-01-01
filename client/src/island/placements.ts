@@ -7,17 +7,18 @@ import {
   midZ,
   orbs,
   screen,
-  spawn,
+  spawn as village,
   tunnels,
   wildlife,
   type Point,
 } from './plan.ts'
 import { passage } from './ridges.ts'
-import { distance, profiles, informant, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { distance, driller, profiles, informant, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
 import type { Navigation } from './navigation.ts'
 
 export type Layout = {
   seed?: number
+  start?: Point
   orbs: Point[]
   wildlife: Spawn[]
 }
@@ -71,26 +72,39 @@ function open(nav: Navigation, { x, z }: Point) {
   return true
 }
 
-// Keep the original seed stream for the seven stars and their first 24
-// neighbours. Add four more of each slot using a separate deterministic draw.
-const roster = Array.from({ length: 5 }, () => wildlife.map((m) => m.id))
-  .flat()
-  .concat(Array(15).fill(informant))
-const sitesByIsland = new WeakMap<Navigation, ReturnType<typeof extraSites>>()
-function extraSites(nav: Navigation) {
+// Reuse the same actor slots in the gallery and every seeded hunt.
+const regulars = Array.from({ length: 5 }, () => wildlife.map((m) => m.id)).flat()
+const roster = regulars.concat(
+  Array(15).fill(informant),
+  regulars.filter((id) => id === 2).map(() => driller),
+)
+const sitesByIsland = new WeakMap<Navigation, Point[]>()
+function openSites(nav: Navigation) {
+  const cached = sitesByIsland.get(nav)
+  if (cached) return cached
   const fields: Point[] = []
   for (let x = midX - limits.x + 1; x < midX + limits.x; x += 3) {
     for (let z = midZ - limits.z + 1; z < midZ + limits.z; z += 3) {
       const p = { x, z }
-      if (!inRange(spawn, p, 1.05) && open(nav, p)) fields.push(p)
+      if (open(nav, p)) fields.push(p)
     }
   }
+  sitesByIsland.set(nav, fields)
   return fields
 }
 
+// Sample the whole connected island, including the original starting area.
+// Leave separate pickup circles for the lost star and any other loose stars.
+export function dropSite(nav: Navigation, death: Point, occupied: Point[], random: () => number) {
+  const options = openSites(nav).filter(
+    (p) => distance(p, death) > 3 && occupied.every((q) => distance(p, q) > 3),
+  )
+  return options[Math.floor(random() * options.length)]
+}
+
 function fillIsland(nav: Navigation, base: Layout): Layout {
-  if (!sitesByIsland.has(nav)) sitesByIsland.set(nav, extraSites(nav))
-  const fields = sitesByIsland.get(nav)!
+  const spawn = base.start ?? village
+  const fields = openSites(nav).filter((p) => !inRange(spawn, p, 1.05))
   const random = randomSource((base.seed ?? 42) ^ 0x4d39ea1)
   // Fixed model slots are shared by the gallery and live runs. Replace the
   // former crossing posts with free patrols, leaving the indices intact.
@@ -116,15 +130,19 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       !homes.some((m) => m.id === 0 && distance(b, m) <= screen.x),
   )
   const slots = roster.map((id, i) => ({ id, i })).filter(({ i }) => !homes[i])
-  slots.sort((a, b) => Number(b.id === 2) - Number(a.id === 2) || a.id - b.id)
+  // Reserve a nearby informant before long patrols fill a narrow starting bay.
+  const firstInformant = regulars.length
+  const priority = ({ id, i }: { id: number; i: number }) =>
+    i === firstInformant ? -2 : profiles[id].attack ? -1 : id
+  slots.sort((a, b) => priority(a) - priority(b))
   const protectedStars = balls.filter((b) => homes.some((m) => distance(m, b) <= nearStar))
   let extraRaces = 0
   for (const { id, i } of slots) {
-    if (id === 2) {
+    if (profiles[id].attack) {
       // A couple of stars have a nearby threat, but bridges and tunnels remain clear.
       const patrol = (p: Point) =>
         space(p, 10) &&
-        homes.every((m) => m.id !== 2 || distance(m, p) > 26) &&
+        homes.every((m) => !profiles[m.id].attack || distance(m, p) > 26) &&
         [...bridges, ...tunnels].every((c) => distance(p, c) > 15) &&
         !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
       const star =
@@ -143,7 +161,7 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
               balls.every((b) => b === star || distance(b, p) > nearStar),
           )) ||
         pick(fields, (p) => patrol(p) && balls.every((b) => distance(b, p) > nearStar))
-      if (!site) throw new Error('No open rhino patrol')
+      if (!site) throw new Error('No open attack patrol')
       homes[i] = { ...site, id }
       continue
     }
@@ -173,7 +191,7 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
     const home =
       (id === informant &&
-        i === roster.length - 15 &&
+        i === firstInformant &&
         pick(fields, (p) => inRange(spawn, p, senseRange) && valid(p))) ||
       pick(fields, valid)
     if (!home) throw new Error('No open patrol area')
@@ -210,6 +228,11 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     }
     return result
   }
+  // Mix the seed before indexing the west-to-east grid so consecutive
+  // challenge codes do not all start in neighbouring columns.
+  const fields = openSites(nav)
+  const drawStart = randomSource(Math.imul(seed, 0x9e3779b1))
+  const spawn = fields[Math.floor(drawStart() * fields.length)]
   function find(sample: () => Point, accept: (p: Point) => boolean) {
     for (let i = 0; i < 160; i++) {
       const p = sample()
@@ -316,7 +339,7 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     const balls = stars()
     if (!balls) continue
     const monsters = populate(balls)
-    if (monsters) return fillIsland(nav, { seed, orbs: balls, wildlife: monsters })
+    if (monsters) return fillIsland(nav, { seed, start: { ...spawn }, orbs: balls, wildlife: monsters })
   }
   // A tested reserve draw keeps an unlucky seed playable.
   if (seed !== 0) return { ...scatter(nav, 0), seed }
