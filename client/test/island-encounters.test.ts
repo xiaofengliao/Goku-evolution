@@ -227,7 +227,7 @@ test('combo range ends at two tiles without shrinking the driller attack radius'
 test('boars face a charging beam and cannot counter a remote hit', () => {
   const { run, m, p } = boarEncounter()
   assert.ok(run.cast({ skill: 'beam', target: m }))
-  run.advance(p, 1.79)
+  run.advance(p, 1.19)
   assert.equal(m.activity, 'counter')
   assert.equal(m.walked, 0)
   run.advance(p, 0.05)
@@ -332,7 +332,7 @@ test('big guards give no parts or exchange offers, but still count as defeats an
         assert.ok(run.cast({ skill: 'beam', target: m }))
       } else assert.ok(run.engage())
       const before = JSON.stringify(run.gear)
-      run.advance(spawn, beam ? 1.8 : 1.01)
+      run.advance(spawn, beam ? 1.2 : 1.01)
       assert.equal(run.defeated, 1)
       assert.equal(m.hp, 0)
       assert.equal(lootText(id), '无掉落')

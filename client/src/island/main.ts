@@ -244,7 +244,8 @@ function start() {
     }
     actions[action].classList.add('primed')
     const name = techniques[action].name
-    const target = action === 'warp' ? '场景或小地图（' + techniques.warp.range + ' 格）' : '怪物'
+    const target =
+      action === 'warp' ? '场景或小地图（' + techniques.warp.range + ' 格）' : techniques.beam.range + ' 格内的怪物'
     notify(name + (touch ? ' · 点选' : ' · 左键点选') + target + (touch ? '，再点招式取消' : '，右键取消'))
   }
   function cancelAttack() {

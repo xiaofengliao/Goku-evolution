@@ -41,7 +41,7 @@ const skills = [
   [
     '[data-skill="beam"]',
     '龟派气功',
-    `蓄力 ${charge} 秒打出 ${beamDamage} 点伤害。锁定目标，蓄力时冷却。`,
+    `锁定 ${techniques.beam.range} 格内的目标，蓄力 ${charge} 秒造成 ${beamDamage} 点伤害。蓄力时冷却。`,
     techniques.beam.cooldown,
   ],
   [

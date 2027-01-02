@@ -117,6 +117,30 @@ test('cleared and revealed tiles follow a circular scan clipped at each map edge
     }
   }
 })
+test('both maps and part filters reveal only living monsters currently inside explored terrain', () => {
+  const run = new Expedition(nav, {
+    orbs: [],
+    wildlife: [
+      { ...local(5), id: 5 },
+      { ...local(60), id: 4 },
+      { ...local(120), id: 6 },
+    ],
+  })
+  const [near, guard, distant] = run.monsters
+  assert.deepEqual(run.mapMonsters(), [near])
+  assert.deepEqual(run.mapMonsters(1), [])
+  run.sense()
+  assert.deepEqual(run.mapMonsters(), [near, guard])
+  assert.deepEqual(run.mapMonsters(0), [near])
+  assert.deepEqual(run.mapMonsters(1), [])
+  Object.assign(guard, local(110))
+  Object.assign(distant, local(70))
+  near.hp = 0
+  assert.deepEqual(run.mapMonsters(), [distant])
+  assert.deepEqual(run.mapMonsters(1), [distant])
+  run.advance(local(120), 0)
+  assert.deepEqual(run.mapMonsters(), [guard, distant])
+})
 test('out-of-view monsters remain unavailable for combat even when surveyed', () => {
   const run = new Expedition(nav, { orbs: [], wildlife: [{ ...orbs[6], id: 5 }] })
   const m = run.monsters[0]

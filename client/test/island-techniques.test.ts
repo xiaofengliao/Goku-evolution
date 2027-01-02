@@ -52,7 +52,7 @@ test('a beam needs a live target, locks movement and awards only its component',
   assert.ok(far.seen && !far.seen.live)
   assert.ok(!run.cast({ skill: 'beam', target: far }))
   assert.ok(run.cast({ skill: 'beam', target: near }))
-  run.advance(orbs[0], 1.79)
+  run.advance(orbs[0], 1.19)
   assert.equal(near.hp, 20)
   assert.deepEqual(run.position, spawn)
   run.advance(spawn, 0.02)
@@ -62,15 +62,26 @@ test('a beam needs a live target, locks movement and awards only its component',
   assert.ok(run.dig())
   assert.equal(run.cooldown('beam'), 0)
 })
-test('five successive beams can hit a full guard in nine seconds with no recovery lock', () => {
+test('beam range includes ten tiles and rejects a visible target just beyond it without starting cooldown', () => {
+  const run = new Expedition(nav, {
+    orbs: [],
+    wildlife: [10, 10.01].map((d) => ({ ...spawn, x: spawn.x + d, id: 5 })),
+  })
+  const [edge, beyond] = run.monsters
+  assert.ok(edge.seen?.live && beyond.seen?.live)
+  assert.ok(!run.cast({ skill: 'beam', target: beyond }))
+  assert.equal(run.cooldown('beam'), 0)
+  assert.ok(run.cast({ skill: 'beam', target: edge }))
+})
+test('five successive beams can hit a full guard in six seconds with no recovery lock', () => {
   const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id: 2 }] })
   const target = run.monsters[0]
   const aim = { skill: 'beam', target } as const
   assert.equal(target.hp, 100)
-  assert.equal(techniques.beam.cooldown, 1.8)
+  assert.equal(techniques.beam.cooldown, 1.2)
   for (let i = 0; i < 5; i++) {
     assert.ok(run.cast(aim))
-    run.advance(spawn, 1.79)
+    run.advance(spawn, 1.19)
     assert.ok(run.channeling)
     assert.ok(!run.cast(aim))
     assert.equal(target.hp, 100 - i * 20)
@@ -79,7 +90,7 @@ test('five successive beams can hit a full guard in nine seconds with no recover
     assert.equal(run.cooldown('beam'), 0)
     assert.ok(!run.channeling)
   }
-  assert.ok(Math.abs(run.elapsed - 9) < 1e-8)
+  assert.ok(Math.abs(run.elapsed - 6) < 1e-8)
   assert.equal(run.uses.beam, 5)
   assert.equal(run.defeated, 1)
 })

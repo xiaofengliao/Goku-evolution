@@ -188,6 +188,13 @@ export class Expedition {
 
   known = (x: number, z: number) => this.fog[index(x, z)] === 1
 
+  // Both maps use explored terrain. A radar miss only rules out buried orbs.
+  mapMonsters(part = -1) {
+    return this.monsters.filter(
+      (m) => m.hp > 0 && this.known(m.x, m.z) && (part < 0 || partFor(m.id) === part),
+    )
+  }
+
   // The same frame is used for sightings, map fog and reachable paths.
   // Keep the position current on simulation ticks and recheck stationary zoom changes.
   setView(view: Viewport) {

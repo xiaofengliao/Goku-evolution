@@ -388,8 +388,7 @@ export function radar(
       circle(c, run.position, senseRadius, '#3f3019', '#ffdf6720', 12)
       circle(c, run.position, senseRadius, '#ffeb85', 'transparent', 7)
     }
-    // Atlas positions are independent of camera visibility and combat targeting.
-    const markers = (run?.monsters ?? []).filter((m) => m.hp && (filter < 0 || partFor(m.id) === filter))
+    const markers = run?.mapMonsters(filter) ?? []
     const r = filter >= 0 ? 22 : 13
     // Try nearby label positions, keeping markers exactly on their world coordinates.
     const occupied = markers.map((m) => ({ x: px(m.x), y: py(m.z), w: r, h: r }))
@@ -482,6 +481,35 @@ export function radar(
       }
     arrow(c, px(pos.x), py(pos.z), facing, 1.7)
   }
+  function miniMonsters(session: Expedition, cx: number, cy: number, factor: number) {
+    mini.save()
+    mini.strokeStyle = '#10222c'
+    mini.lineWidth = 2.6
+    mini.lineJoin = 'round'
+    for (const m of session.mapMonsters()) {
+      const dx = (m.x - pos.x) * factor,
+        dy = (m.z - pos.z) * factor
+      if (dx * dx + dy * dy > cx * cx) continue
+      const x = cx + dx,
+        y = cy + dy
+      const id = partFor(m.id)
+      mini.beginPath()
+      if (id < 0) {
+        mini.moveTo(x, y - 7)
+        mini.lineTo(x + 7, y)
+        mini.lineTo(x, y + 7)
+        mini.lineTo(x - 7, y)
+        mini.closePath()
+        mini.fillStyle = '#ff5544'
+      } else {
+        mini.arc(x, y, 4.5, 0, Math.PI * 2)
+        mini.fillStyle = parts[id].color
+      }
+      mini.fill()
+      mini.stroke()
+    }
+    mini.restore()
+  }
   function draw(yaw: number, warp: boolean) {
     facing = yaw
     shade(false)
@@ -498,6 +526,7 @@ export function radar(
     if (run) {
       layer(film)
       drawClues(mini, cx, cy, factor)
+      miniMonsters(run, cx, cy, factor)
     }
     if (warp) {
       mini.strokeStyle = '#8ffffa'
@@ -549,7 +578,7 @@ export function radar(
       commit.textContent = '起飞'
     } else {
       info.textContent = run
-        ? '点地图预览路线，右键直接出发。用 A–E 筛选掉落零件的小怪。'
+        ? '点地图预览路线，右键出发。A–E 筛选已探查区域内的小怪。'
         : '自由漫游 · 点选空地，步行或直接传送。'
       commit.textContent = run ? '前往' : '传送'
     }
@@ -612,13 +641,13 @@ export function radar(
     const i = index === parts.length ? -1 : index
     const key = document.createElement('button')
     key.textContent = part.key
-    key.title = i === -1 ? '所有存活怪物' : '只看' + part.name + '掉落位置'
+    key.title = i === -1 ? '已探查区域内的所有怪物' : '只看' + part.name + '掉落位置'
     key.style.borderBottom = '3px solid ' + part.color
     key.onclick = () => {
       setFilter(filter === i ? -1 : i)
       note.textContent =
         filter === -1
-          ? '显示全岛存活怪物'
+          ? '显示已探查区域内的所有怪物'
           : '仅显示 ' + part.key + ' · ' + part.name + '，再点一次取消筛选'
       redraw()
     }
