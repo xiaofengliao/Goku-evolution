@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MathUtils, OrthographicCamera, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { initialZoom } from '../src/island/view.ts'
 import { groundWindow } from '../src/island/pitch.ts'
 
 test('loaded terrain covers the camera edges from the coast to the uplands', () => {
   for (const height of [13.5, 17])
-    for (const zoom of [0.84, 1, 2.24])
+    for (const zoom of [initialZoom, 1, 2.24])
       for (const targetY of [0.9, 4.6, 8.2])
         for (const degrees of [25, 30, 34, 46, 70]) {
           const camera = new OrthographicCamera(-12, 12, height * 0.58, -height * 0.42, 0.1, 95)

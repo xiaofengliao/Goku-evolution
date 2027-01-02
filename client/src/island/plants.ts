@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Batch, tau, type XYZ } from './batch'
 import { floor } from './map'
-import { supplies, harvestSeconds, type Plant, type SupplyKind } from './supplies'
+import { supplies, type Plant, type SupplyKind } from './supplies'
 import type { Expedition } from './exploration'
 import type { ScenePick } from './picking'
 import type { Walker } from './walker'
@@ -196,7 +196,8 @@ export function islandPlants(scene: T.Scene, samples: Plant[]) {
         ring.material.color.set(colors[supplies[kind].resource])
         ring.scale.setScalar(k * (1 + 0.08 * sin(time * 4)))
         if (run.pickup && palms) {
-          const grasp = palms.weight * T.MathUtils.smoothstep(run.pickup.seconds / harvestSeconds, 0.17, 0.46)
+          const grasp =
+            palms.weight * T.MathUtils.smoothstep(run.pickup.seconds / supplies[kind].seconds, 0.17, 0.46)
           mesh.scale.setScalar(k * (1 - grasp) + 0.46 * grasp)
           mesh.position.lerp(palms.center, grasp)
           mesh.position.y -= 0.29 * grasp

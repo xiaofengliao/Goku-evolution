@@ -1,4 +1,4 @@
-import { harvestSeconds, supplies, type Plant, type SupplyKind } from './supplies.ts'
+import { supplies, type Plant, type SupplyKind } from './supplies.ts'
 import { viewport, inFrame, focusHeight, type Viewport } from './view.ts'
 import { floor, crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
@@ -12,6 +12,7 @@ import {
   beamDuration,
   blindDuration,
   charge,
+  initialKi,
   maxKi,
   plan,
   techniques,
@@ -81,7 +82,8 @@ export type Orb = Point & {
 }
 export type Supply = Plant & { state: 'ground' | 'collected'; seen?: Observation; taken?: number }
 export type Collectible = Orb | Supply
-export const pickupDuration = (item: Collectible) => ('kind' in item ? harvestSeconds : pickupSeconds)
+export const pickupDuration = (item: Collectible) =>
+  'kind' in item ? supplies[item.kind].seconds : pickupSeconds
 export type Pulse = Point & { time: number; land: number; found: number }
 export type Outcome = 'complete' | 'timeout'
 
@@ -123,7 +125,7 @@ export class Expedition {
   distance = 0
   repeated = 0
   elapsed = 0
-  ki = maxKi
+  ki = initialKi
   private partialKi = 0
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast

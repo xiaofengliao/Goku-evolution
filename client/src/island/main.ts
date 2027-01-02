@@ -1,6 +1,6 @@
 import { divineView, islandRelief } from './vision'
 import { cloudRide } from './cloud-ride'
-import { focusHeight, initialZoom, minZoom, viewport } from './view'
+import { focusHeight, initialZoom, minZoom, zoomStep, viewport } from './view'
 import { islandPlants } from './plants'
 import { supplyText } from './supplies'
 import { questUi } from './quest-ui'
@@ -195,7 +195,10 @@ function start() {
   const ride = cloudRide(scene)
   let relief: ReturnType<typeof islandRelief> | undefined
   const aerialTerrain = () => (relief ??= islandRelief(map.base, map.scale))
-  const vision = divineView(scene, aerialTerrain)
+  const vision = divineView(scene, aerialTerrain, () => {
+    mist(run)
+    log.update()
+  })
   let backdrop: ReturnType<typeof islandRelief> | undefined
   function activateSense() {
     if (!run?.canSense || vision.active) return
@@ -203,8 +206,6 @@ function start() {
     log.dismissHint()
     vision.start(run, camera.zoom)
     overlay.hidden = true
-    mist(run)
-    log.update()
   }
   const menu = techniqueMenu(
     () => run,
@@ -459,15 +460,16 @@ function start() {
     stick.reset()
     overlay.classList.toggle('hidden')
   }
-  byId('near').onclick = () => focus(zoom * 1.22)
-  byId('far').onclick = () => focus(zoom / 1.22)
+  byId('near').onclick = () => focus(zoom * zoomStep)
+  byId('far').onclick = () => focus(zoom / zoomStep)
   byId('home').onclick = () => {
     if (!run) home()
   }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (vision.active) {
-      e.preventDefault()
+      // Keep native dialog focus, button activation and Escape. Never repeat a cast.
+      if (e.repeat || !['Tab', 'Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) e.preventDefault()
       return
     }
     if (
@@ -780,7 +782,7 @@ function start() {
     }
     if (vision.active && run) {
       skipClock = true
-      const sky = vision.draw(camera, run, Math.min(elapsed, 0.14), T.MathUtils.degToRad(angle.degrees))
+      const sky = vision.draw(camera, Math.min(elapsed, 0.14), T.MathUtils.degToRad(angle.degrees))
       if (vision.active) {
         renderer.render(sky ?? scene, camera)
         requestAnimationFrame(frame)

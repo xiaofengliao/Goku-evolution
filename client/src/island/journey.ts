@@ -59,7 +59,7 @@ const skills = [
     '全岛选点，蓄力 1.5 秒后飞越山海。可飞进迷雾，途中不探查。',
     techniques.cloud.cost,
   ],
-  ['#sense', '神识', `探明周围半径 ${senseRange} 屏，永久标记龙珠。点击画面返回。`, senseCost],
+  ['#sense', '神识', `预览周围半径 ${senseRange} 屏，确认后消耗灵力并探明。点击画面返回。`, senseCost],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {

@@ -3,7 +3,7 @@ import * as T from 'three'
 import { floor, midX, midZ, trees } from './map'
 import { senseRadius as radius, inRange, senseRange } from './placements'
 import { focusHeight } from './view'
-import type { Expedition, Pulse } from './exploration'
+import { cost, type Expedition, type Pulse } from './exploration'
 import { orbImages } from '../relics'
 
 const smooth = T.MathUtils.smoothstep
@@ -65,14 +65,27 @@ function distantGround(surface: ReturnType<typeof islandRelief>) {
   return distant
 }
 
-export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof islandRelief>) {
+export function divineView(
+  scene: T.Scene,
+  getTerrain: () => ReturnType<typeof islandRelief>,
+  onReveal: () => void,
+) {
   let relief: ReturnType<typeof distantGround> | undefined
-  const layer = document.getElementById('vision') as HTMLButtonElement
+  const layer = document.getElementById('vision') as HTMLDialogElement
+  const title = layer.querySelector<HTMLElement>('#visionTitle')!
+  const actions = layer.querySelector<HTMLElement>('#visionActions')!
+  const confirm = layer.querySelector<HTMLButtonElement>('#visionConfirm')!
+  const cancel = layer.querySelector<HTMLButtonElement>('#visionCancel')!
+  const done = layer.querySelector<HTMLButtonElement>('#visionDone')!
+  const status = done.querySelector('span')!
+  confirm.querySelector('span')!.textContent = '消耗 ' + cost + ' 灵力'
   const hud = layer.querySelector('canvas')!
   const ctx = hud.getContext('2d')!
   const icon = new Image()
   icon.src = orbImages[0]
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  // The preview owns only a paused run and a camera. A pulse is a committed survey.
+  let session: Expedition | undefined
   let pulse: Pulse | undefined,
     age = 0
   let returning = false
@@ -80,25 +93,43 @@ export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof i
   let oldZoom = 1
   const point = new T.Vector3()
   function start(run: Expedition, zoom: number) {
-    if (pulse || !run.canSense) return
-    pulse = run.sense()
-    if (!pulse) return
-    if (!relief) {
-      relief = distantGround(getTerrain())
-    }
+    if (session || !run.canSense) return
+    relief ??= distantGround(getTerrain())
+    session = run
     oldZoom = zoom
-    layer.hidden = false
     age = 0
     returning = false
     lift = 0
-    layer.focus({ preventScroll: true })
+    title.textContent = '神识预览 · 半径 ' + senseRange + ' 屏'
+    actions.hidden = false
+    done.hidden = true
+    layer.showModal()
   }
-  layer.onclick = () => {
-    if (pulse) returning = true
+  function leave() {
+    if (!session || returning) return
+    returning = true
+    actions.hidden = done.hidden = true
   }
-  function draw(camera: T.OrthographicCamera, run: Expedition, dt: number, pitch: number) {
-    if (!pulse || !relief) return
-    age += dt
+  cancel.onclick = done.onclick = leave
+  layer.oncancel = (event) => {
+    event.preventDefault()
+    leave()
+  }
+  confirm.onclick = () => {
+    if (!session || returning || pulse) return
+    pulse = session.sense()
+    if (!pulse) return leave()
+    title.textContent = '神识 · 半径 ' + senseRange + ' 屏'
+    actions.hidden = true
+    status.textContent = '感知中…'
+    done.hidden = false
+    done.focus({ preventScroll: true })
+    onReveal()
+  }
+  function draw(camera: T.OrthographicCamera, dt: number, pitch: number) {
+    const run = session
+    if (!run || !relief) return
+    if (pulse) age += dt
     // Hold the survey at full height until the player clicks the view.
     lift = reduced.matches
       ? returning
@@ -151,8 +182,6 @@ export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof i
     ctx.setLineDash([2, 7])
     ring(full + 6, '#fff2b5', 2)
     ctx.setLineDash([])
-    const wave = reduced.matches ? 1 : smooth(age, 0.45, 1.6)
-    if (wave < 1) ring(wave * full, '#ffeb87', 3)
     ring(7, 'white', 2)
     ctx.fillStyle = '#11eeff'
     ctx.beginPath()
@@ -163,39 +192,43 @@ export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof i
       ctx.save()
       ctx.translate((point.x * w) / 2, (h * (1 - point.y)) / 2 - cy)
     }
-    for (const b of run.plants) {
-      if (b.state !== 'ground' || !inRange(center, b, senseRange * wave)) continue
-      project(b.x, b.z)
-      drawPlant(ctx, b.kind, 0, 0, 4.6)
-      ctx.restore()
-    }
-    for (const m of run.monsters) {
-      if (!m.hp || !inRange(center, m, senseRange * wave)) continue
-      project(m.x, m.z)
-      ctx.fillStyle = m.profile.attack ? '#ff5551' : '#e29aff'
-      ctx.beginPath()
-      ctx.arc(0, 0, 4, 0, tau)
-      ctx.fill()
-      ring(4, '#351d37', 1.3)
-      ctx.restore()
-    }
-    for (const b of run.balls) {
-      if (!b.seen || b.taken !== undefined || !inRange(center, b, senseRange * wave)) continue
-      project(b.x, b.z)
-      const carried = b.state === 'carried'
-      ctx.shadowColor = carried ? '#fa2814' : '#ffc600'
-      ctx.shadowBlur = 10
-      ring(14 + (reduced.matches ? 0 : Math.sin(age * 6)), carried ? '#ff6561' : '#fff385', 2)
-      if (icon.naturalWidth) ctx.drawImage(icon, -11, -11, 22, 22)
-      ctx.restore()
+    if (pulse) {
+      const wave = reduced.matches ? 1 : smooth(age, 0, 1.15)
+      if (wave < 1) ring(wave * full, '#ffeb87', 3)
+      for (const b of run.plants) {
+        if (b.state !== 'ground' || !inRange(center, b, senseRange * wave)) continue
+        project(b.x, b.z)
+        drawPlant(ctx, b.kind, 0, 0, 4.6)
+        ctx.restore()
+      }
+      for (const m of run.monsters) {
+        if (!m.hp || !inRange(center, m, senseRange * wave)) continue
+        project(m.x, m.z)
+        ctx.fillStyle = m.profile.attack ? '#ff5551' : '#e29aff'
+        ctx.beginPath()
+        ctx.arc(0, 0, 4, 0, tau)
+        ctx.fill()
+        ring(4, '#351d37', 1.3)
+        ctx.restore()
+      }
+      for (const b of run.balls) {
+        if (!b.seen || b.taken !== undefined || !inRange(center, b, senseRange * wave)) continue
+        project(b.x, b.z)
+        const carried = b.state === 'carried'
+        ctx.shadowColor = carried ? '#fa2814' : '#ffc600'
+        ctx.shadowBlur = 10
+        ring(14 + (reduced.matches ? 0 : Math.sin(age * 6)), carried ? '#ff6561' : '#fff385', 2)
+        if (icon.naturalWidth) ctx.drawImage(icon, -11, -11, 22, 22)
+        ctx.restore()
+      }
+      const result = wave === 1 ? '新发现 ' + pulse.found + ' 颗龙珠　·　点击返回' : '感知中…'
+      if (status.textContent !== result) status.textContent = result
     }
     ctx.restore()
-    const result = wave === 1 ? '新发现 ' + pulse.found + ' 颗龙珠　·　点击返回' : '感知中…'
-    const status = layer.querySelector('span')!
-    if (status.textContent !== result) status.textContent = result
     if (returning && lift === 0) {
       pulse = undefined
-      layer.hidden = true
+      session = undefined
+      layer.close()
       camera.zoom = oldZoom
     }
     return mix < 0.06 ? scene : relief
@@ -204,7 +237,7 @@ export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof i
     start,
     draw,
     get active() {
-      return !!pulse
+      return !!session
     },
   }
 }

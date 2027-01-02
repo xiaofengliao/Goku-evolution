@@ -43,6 +43,7 @@ export function routeDistance(start: Point, route: Point[]) {
   return distance
 }
 
+export const defaultSpeed = 0.8
 const maxStep = 0.064
 
 // Speed, braking distance and the returned travel budget are measured along the surface.

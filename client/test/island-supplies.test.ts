@@ -19,12 +19,12 @@ function session(kind: SupplyKind = 'marigold', guard = false) {
   return run
 }
 
-test('each kind takes three seconds after an explicit order and grants its own resource only once', () => {
-  for (const [kind, spirit, ki] of [
-    ['marigold', 6, 0],
-    ['largeMarigold', 12, 0],
-    ['bluegrass', 0, 20],
-    ['largeBluegrass', 0, 40],
+test('small herbs take two seconds and large herbs take three, each granting one harvest', () => {
+  for (const [kind, spirit, ki, seconds] of [
+    ['marigold', 6, 0, 2],
+    ['largeMarigold', 12, 0, 3],
+    ['bluegrass', 0, 20, 2],
+    ['largeBluegrass', 0, 40, 3],
   ] as const) {
     const run = session(kind)
     const [b] = run.plants
@@ -32,17 +32,17 @@ test('each kind takes three seconds after an explicit order and grants its own r
     assert.equal(b.state, 'ground')
     assert.equal(run.pickup, undefined)
     assert.ok(run.requestPickup(b))
-    run.advance(spawn, 2.99)
+    run.advance(spawn, seconds - 0.01)
     assert.equal(b.state, 'ground')
     assert.equal(run.spirit, 0)
-    assert.equal(run.ki, 16)
+    assert.equal(run.ki, 13 + seconds)
     assert.ok(run.requestPickup(b))
     run.advance(spawn, 0.01)
     assert.equal(b.state, 'collected')
     assert.equal(run.collected, 0)
     assert.equal(run.earned, spirit)
     assert.equal(run.spirit, spirit)
-    assert.equal(run.ki, 17 + ki)
+    assert.equal(run.ki, 14 + seconds + ki)
     assert.deepEqual(run.lastHarvest, { kind, amount: spirit + ki })
     assert.equal(run.requestPickup(b), false)
     assert.equal(run.pickupTarget, undefined)
@@ -83,11 +83,11 @@ test('damage, cancellation and timeout discard unfinished harvests', () => {
   const run = session()
   const [b] = run.plants
   assert.ok(run.requestPickup(b))
-  run.advance(spawn, 2.5)
+  run.advance(spawn, 1.5)
   run.cancelPickup()
   run.advance(spawn, 1)
   assert.ok(run.requestPickup(b))
-  run.advance(spawn, 2)
+  run.advance(spawn, 1.99)
   assert.equal(run.spirit, 0)
   run.advance(spawn, duration)
   assert.equal(run.spirit, 0)
@@ -101,7 +101,7 @@ test('full meters still consume each plant exactly once without overfill or phan
     const [plant] = run.plants
     assert.equal(run.harvestGain(plant), 0)
     assert.ok(run.requestPickup(plant))
-    run.advance(spawn, 2.99)
+    run.advance(spawn, kind === 'marigold' || kind === 'bluegrass' ? 1.99 : 2.99)
     assert.equal(plant.state, 'ground')
     run.advance(spawn, 0.01)
     assert.equal(plant.state, 'collected')

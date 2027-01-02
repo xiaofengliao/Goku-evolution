@@ -1,5 +1,5 @@
 import { senseRadius as compassRange } from './placements'
-import { supplyText, harvestSeconds, type Plant } from './supplies'
+import { supplyText, supplies, type Plant } from './supplies'
 import { drawPlant } from './plants'
 import { techniques, cloudCharge } from './techniques'
 import { grid, screen, clock, type Expedition, type Collectible } from './exploration'
@@ -781,7 +781,7 @@ export function radar(
         return select(
           plant.seen,
           supplyText(plant.kind, run.harvestGain(plant)),
-          '采集 ' + harvestSeconds + ' 秒',
+          '采集 ' + supplies[plant.kind].seconds + ' 秒',
           plant,
         )
       }

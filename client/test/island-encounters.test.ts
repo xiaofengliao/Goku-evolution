@@ -84,7 +84,7 @@ test('patrol routes stay on navigable ground with bounded, distinct small monste
   for (const property of ['hp', 'radius'] as const)
     assert.equal(new Set([...small].map((id) => profiles[id][property])).size, 4)
 })
-test('rhinos and drillers rest at both ends of a longer route but react immediately during a stop', () => {
+test('rhinos and drillers rest for 4.5 seconds at both ends of a longer route but react immediately during a stop', () => {
   const run = new Expedition(nav, scatter(nav, 42))
   for (const m of run.monsters.filter((m) => m.profile.attack)) {
     assert.equal(m.profile.radius, 7.5)
@@ -92,14 +92,14 @@ test('rhinos and drillers rest at both ends of a longer route but react immediat
     m.advance(spawn, nav, leg + 0.01)
     assert.ok(Math.abs(distance(m, m.home) - 7.5) < 1e-6)
     const stop = { x: m.x, z: m.z }
-    m.advance(spawn, nav, 2.98)
+    m.advance(spawn, nav, 4.48)
     assert.equal(distance(m, stop), 0)
     assert.equal(m.moving, false)
     m.advance(spawn, nav, 0.02)
     assert.ok(m.moving && distance(m, stop) > 0)
     m.advance(spawn, nav, leg)
     assert.ok(distance(m, m.home) < 1e-6)
-    m.advance(spawn, nav, 2.98)
+    m.advance(spawn, nav, 4.48)
     assert.equal(m.moving, false)
     assert.equal(distance(m, m.home), 0)
     assert.equal(m.strike(m.home, nav, 0.01, false), 0)

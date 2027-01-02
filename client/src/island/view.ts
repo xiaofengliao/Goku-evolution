@@ -2,9 +2,11 @@ import { floor, type Point } from './map.ts'
 import { travelHeight } from './pace.ts'
 import { heroScale } from './scale.ts'
 
-export const initialZoom = 0.84
 export const minZoom = 0.55
-export const orbHeight = 0.57
+export const zoomStep = 1.22
+export const initialZoom = minZoom * zoomStep * zoomStep
+export const orbDiameter = 1.1
+export const orbHeight = orbDiameter / 2 + 0.13
 export const focusHeight = (p: Point) => travelHeight(p.x, p.z) + 1.19 * heroScale
 
 // The ortho frame is offset upwards by 8% of the unzoomed height.

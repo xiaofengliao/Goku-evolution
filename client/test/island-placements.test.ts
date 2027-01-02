@@ -4,7 +4,7 @@ import { distance, driller } from '../src/island/encounters.ts'
 import { Expedition, cost, pickupRadius } from '../src/island/exploration.ts'
 import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
-import { Pace } from '../src/island/pace.ts'
+import { Pace, defaultSpeed } from '../src/island/pace.ts'
 import { bridges, screen, tunnels, midX, midZ, limits, type Point } from '../src/island/plan.ts'
 import {
   scatter,
@@ -174,8 +174,12 @@ test('known routes allow a full hunt on foot, stunning dangerous patrols instead
     // Approximate the default landscape camera, including the body at either edge.
     const run = new Expedition(nav, layout, (p) => Math.abs(p.x - pos.x) < 15.5 && Math.abs(p.z - pos.z) < 17)
     const pace = new Pace()
-    for (const ball of run.balls) {
-      if (ball.state === 'collected') continue
+    pace.multiplier = defaultSpeed
+    // Visit the nearest remaining prize instead of following the arbitrary star numbers.
+    const remaining = [...run.balls]
+    while (remaining.length) {
+      remaining.sort((a, b) => distance(pos, a) - distance(pos, b))
+      const ball = remaining.shift()!
       let path = nav.route(pos, { x: ball.x, z: ball.z })
       while (ball.state !== 'collected' && !run.outcome) {
         // Rest well outside patrol routes. A blinded rhino can still wake up during a long rest.

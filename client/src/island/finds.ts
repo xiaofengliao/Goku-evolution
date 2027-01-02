@@ -7,9 +7,10 @@ import { pickupSeconds, type Expedition } from './exploration'
 import type { Walker } from './walker'
 import type { ScenePick } from './picking'
 import { orbs } from './plan'
+import { orbDiameter, orbHeight as hover } from './view'
 
-// The mesh radius is 0.435. Leave a small margin for the bob and sloping ground.
-import { orbHeight as hover } from './view'
+const heldDiameter = 0.49
+const haloSize = 2.85
 export function islandOrbs(scene: T.Scene) {
   const light = new T.SpriteMaterial({
     depthWrite: false,
@@ -40,10 +41,10 @@ export function islandOrbs(scene: T.Scene) {
     const mesh = makeOrb(starCounts[i])
     mesh.position.set(x, floor(x, z) + hover, z)
     mesh.rotation.x = -0.78
-    mesh.scale.setScalar(0.87)
+    mesh.scale.setScalar(orbDiameter)
     mesh.castShadow = true
     const glow = new T.Sprite(light)
-    glow.scale.setScalar(2.45)
+    glow.scale.setScalar(haloSize)
     mesh.add(glow)
     scene.add(mesh)
     return { mesh, glow, pickable: false }
@@ -88,27 +89,27 @@ export function islandOrbs(scene: T.Scene) {
         mesh.visible = true
         mesh.position.copy(release)
         mesh.position.y += 1.6 * t
-        mesh.scale.setScalar(0.49 * (1 - t * t))
+        mesh.scale.setScalar(heldDiameter * (1 - t * t))
         continue
       }
       if (released === i) released = undefined
-      mesh.scale.setScalar(0.87)
+      mesh.scale.setScalar(orbDiameter)
       mesh.position.x = x
       mesh.position.z = z
       mesh.position.y = rest + 0.045 * Math.sin(time * 2 + i)
       if (palms && run?.pickup && run.pickup.item === ball) {
         const grab = palms.weight * T.MathUtils.smoothstep(run.pickup.seconds / pickupSeconds, 0.17, 0.46)
         mesh.position.lerp(palms.center, grab)
-        mesh.scale.setScalar(0.87 - 0.38 * grab)
+        mesh.scale.setScalar(T.MathUtils.lerp(orbDiameter, heldDiameter, grab))
       }
-      glow.scale.setScalar(2.36 + 0.28 * Math.sin(time * 3 + i))
+      glow.scale.setScalar(haloSize + 0.32 * Math.sin(time * 3 + i))
     }
     if (selected !== undefined && !balls[selected].pickable && !run?.pickupTarget) selected = undefined
     focus.visible = selected !== undefined && balls[selected].pickable
     if (selected !== undefined && focus.visible) {
       const mesh = balls[selected].mesh
       focus.position.copy(mesh.position)
-      const size = (1.94 * mesh.scale.x) / 0.87
+      const size = 2.23 * mesh.scale.x
       focus.scale.setScalar(reducedMotion.matches ? size : size * (1 + 0.05 * Math.sin(time * 5)))
     }
   }

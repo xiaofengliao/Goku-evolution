@@ -3,7 +3,7 @@
 import { Navigation } from '../src/island/navigation.ts'
 import { Expedition, initialSpirit, cost, duration } from '../src/island/exploration.ts'
 import { scatter, inRange, senseRange } from '../src/island/placements.ts'
-import { Pace } from '../src/island/pace.ts'
+import { Pace, defaultSpeed } from '../src/island/pace.ts'
 import { distance, profiles, driller } from '../src/island/encounters.ts'
 import { supplies } from '../src/island/supplies.ts'
 import { techniques } from '../src/island/techniques.ts'
@@ -23,7 +23,7 @@ for (let x = midX - limits.x + 9; x < midX + limits.x; x += 18)
 function scout(
   layout,
   {
-    speed = 1,
+    speed = defaultSpeed,
     zoom = initialZoom,
     survey = true,
     legacy = false,

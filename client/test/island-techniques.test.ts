@@ -15,6 +15,7 @@ import {
   beamDuration,
   blindDuration,
   charge,
+  initialKi,
   maxKi,
   techniques,
 } from '../src/island/techniques.ts'
@@ -38,7 +39,7 @@ test('preview and invalid casts cannot spend energy, reveal terrain, cancel an e
   assert.ok(!run.cast({ skill: 'beam' }))
   assert.equal(run.fighting, m)
   assert.equal(run.elapsed, 0.1)
-  assert.equal(run.ki, maxKi)
+  assert.equal(run.ki, initialKi)
   assert.equal(run.lastCast, undefined)
   assert.deepEqual(run.fog, fog)
   assert.equal(m.hp, m.maxHp)
@@ -53,7 +54,7 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   assert.equal(m.attackLeft, 0)
   assert.equal(run.distance, walked)
   assert.deepEqual(run.position, bridge(-7))
-  assert.equal(run.ki, maxKi - techniques.warp.cost)
+  assert.equal(run.ki, initialKi - techniques.warp.cost)
   assert.equal(run.uses.warp, 1)
   assert.equal(techniques.warp.cost, 30)
   assert.equal(techniques.flare.cost, 60)
@@ -61,7 +62,7 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   assert.equal(run.previewSkill({ skill: 'beam', target: m }).error, undefined)
   assert.equal(run.uses.warp, 1)
   assert.ok(run.cast({ skill: 'flare' }))
-  assert.equal(run.ki, 60)
+  assert.equal(run.ki, 10)
   run.advance(run.position, 1)
   assert.equal(run.hp, fullHp)
 })
@@ -89,6 +90,8 @@ test('warping close wakes a carrier but cannot take the prize from its bag', () 
 })
 test('only stationary game time restores ki at 1/s, including partial seconds across stops', () => {
   const run = new Expedition(nav, displayLayout)
+  assert.equal(initialKi, 100)
+  assert.equal(maxKi, 150)
   run.ki = 50
   for (let i = 0; i < 60; i++) run.advance(spawn, 1 / 60)
   assert.equal(run.ki, 51)
@@ -138,7 +141,7 @@ test('beam targets must be live and belong to this run, never a remote sensing r
   other.advance(m.home, 0.1)
   assert.ok(!run.cast({ skill: 'beam', target: other.monsters[0] }))
   assert.ok(!run.cast({ skill: 'flare' }))
-  assert.equal(run.ki, maxKi)
+  assert.equal(run.ki, initialKi)
 })
 test('charging wakes the target, commits movement and releases damage exactly once across frame boundaries', () => {
   const run = new Expedition(nav, displayLayout),
@@ -166,7 +169,7 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.equal(m.hp, m.maxHp - beamDamage)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(run.spirit, initialSpirit)
-  assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
+  assert.equal(run.ki, initialKi - techniques.beam.cost + 3)
 })
 test('one beam during windup drops the star without granting spirit', () => {
   const run = new Expedition(nav, displayLayout),
@@ -246,7 +249,7 @@ test('an attack cannot settle after timeout and new hunts reset all skill state'
   assert.equal(m.hp, m.maxHp)
   assert.ok(!run.cast({ skill: 'flare' }))
   const fresh = new Expedition(nav, displayLayout)
-  assert.equal(fresh.ki, maxKi)
+  assert.equal(fresh.ki, initialKi)
   assert.equal(fresh.lastCast, undefined)
   assert.equal(fresh.monsters[4].blind, 0)
   assert.deepEqual(fresh.uses, { warp: 0, beam: 0, flare: 0, cloud: 0 })
@@ -265,7 +268,7 @@ test('a visible monster on the other side of a mountain cannot be shot or woken 
   assert.match(run.previewSkill({ skill: 'beam', target: m }).error!, /山脊/)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(m.activity, 'sleep')
-  assert.equal(run.ki, maxKi)
+  assert.equal(run.ki, initialKi)
 })
 
 test('cloud ride charges on site, flies over fog and reveals only the landing', () => {
@@ -275,7 +278,7 @@ test('cloud ride charges on site, flies over fog and reveals only the landing', 
   const run = new Expedition(nav, { start, orbs: [to, mid], wildlife: [] })
   assert.ok(!run.known(to.x, to.z))
   assert.ok(!run.cast({ skill: 'cloud', point: { x: -900, z: 3 } }))
-  assert.equal(run.ki, 150)
+  assert.equal(run.ki, 100)
   run.ki = 79
   assert.ok(!run.cast({ skill: 'cloud', point: to }))
   run.ki = 80

@@ -1,4 +1,5 @@
 import type { OrthographicCamera } from 'three'
+import { defaultSpeed } from './pace.ts'
 
 // Project the upper and lower edges onto the lowest seabed and highest hill.
 // Keep the original load margins when looking down or zooming in.
@@ -40,6 +41,7 @@ function rangeControl(id: 'speed' | 'pitch', storageKey: string, unit: string) {
   const readout = document.getElementById(id + 'Value')!
   const slider = document.getElementById(id) as HTMLInputElement
 
+  if (id === 'speed') slider.defaultValue = String(defaultSpeed)
   function display() {
     readout.textContent = slider.value + unit
     slider.setAttribute('aria-valuetext', slider.value + (id === 'pitch' ? ' 度' : ' 倍'))
