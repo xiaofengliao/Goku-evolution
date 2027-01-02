@@ -25,7 +25,7 @@ import { spawn, wildlife, orbs, displayLayout } from '../src/island/plan.ts'
 
 const nav = new Navigation()
 
-test('all rhinos and small monsters are active outside radar from the start', () => {
+test('all rhinos and small monsters are active off camera from the start', () => {
   const run = new Expedition(nav, displayLayout)
   run.advance(spawn, 1)
   for (const m of run.monsters) {
@@ -40,14 +40,15 @@ test('all rhinos and small monsters are active outside radar from the start', ()
   }
 })
 test('only toads can wake, sensing cannot wake them and leaving the alert alone does not put them back to sleep', () => {
-  assert.ok(profiles[0].alert > 0 && profiles[0].alert < 1)
+  assert.equal(profiles[0].alert, 0.36)
+  assert.equal(profiles[0].speed, 6.3)
   for (const [i, home] of wildlife.entries()) {
     if (home.id !== 0) continue
     const run = new Expedition(nav, displayLayout)
     const m = run.monsters[i]
     const edge = (r: number) => ({ x: m.home.x + screen.x * r, z: m.home.z })
     run.advance(edge(1.5), 0.1)
-    run.sense(m.home)
+    run.sense()
     assert.equal(m.seen?.activity, 'sleep')
     assert.equal(m.seen?.live, false)
     run.advance(edge(m.profile.alert + 0.01), 1)
@@ -92,7 +93,7 @@ test('each sleeping carrier flees on open terrain with its own prize and stays o
     m.advance(player, nav, 2.1)
     assert.equal(m.activity, 'flee')
     assert.ok(distance(m, player) > 2)
-    assert.ok(Math.abs(m.walked - 0.42) < 1e-6)
+    assert.ok(Math.abs(m.walked - 0.63) < 1e-6)
     for (let tick = 0; tick < 600; tick++) {
       const prev = { x: m.x, z: m.z }
       m.advance(player, nav, 1 / 30)
@@ -123,7 +124,7 @@ test('carriers stop and sleep at the screen edge, keeping the prize, injury and 
     assert.ok(Math.abs(m.windupLeft - 0.01) < 1e-6)
     run.advance(start, 0.11)
     assert.equal(m.activity, 'flee')
-    assert.ok(Math.abs(distance(start, m) - 0.42) < 1e-6)
+    assert.ok(Math.abs(distance(start, m) - 0.63) < 1e-6)
     assert.equal(run.checkEscapes(), false)
     assert.ok(run.select(m))
     run.pursuing = m
@@ -314,7 +315,8 @@ test('knockout scatters the newest prize, clears stale intel and revives in plac
   assert.deepEqual(run.position, p)
   assert.equal(run.hp, 600)
   assert.equal(b.seen, undefined)
-  assert.ok(run.sense(b)!.found >= 1)
+  run.advance({ x: b.x - 31, z: b.z }, 0)
+  assert.ok(run.sense()!.found >= 1)
   assert.equal(distance(b.seen!, b), 0)
   assert.ok(run.requestPickup(b))
   run.advance(b, 2)
@@ -423,18 +425,18 @@ test('water from small monsters alone can pay for a second scan, without a free 
   assert.equal(run.pulses.length, 2)
 })
 
-test('locking a visible sleeper does not wake it, and losing radar clears the lock', () => {
+test('locking a visible sleeper does not wake it, and leaving the camera clears the lock', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters[0]
   assert.equal(run.select(m), false)
-  run.advance({ x: m.x + 21, z: m.z }, 0)
+  run.advance({ x: m.x + 12, z: m.z }, 0)
   assert.ok(run.select(m))
   assert.equal(m.activity, 'sleep')
   assert.ok(!run.engage())
   assert.equal(m.activity, 'sleep')
   run.advance(spawn, 0)
   assert.equal(run.selected, undefined)
-  run.advance({ x: m.x + 21, z: m.z }, 0)
+  run.advance({ x: m.x + 12, z: m.z }, 0)
   assert.equal(run.selected, undefined)
 })
 

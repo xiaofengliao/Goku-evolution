@@ -51,7 +51,7 @@ export const profiles: Record<
     attack?: { alertRange: number; range: number; damage: number; name: string }
   }
 > = {
-  0: { alert: 0.54, radius: 0, speed: 4.2, hp: 60, water: 0, ki: 0 },
+  0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60, water: 0, ki: 0 },
   2: {
     alert: 0,
     radius: 5,

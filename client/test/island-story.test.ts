@@ -80,7 +80,10 @@ test('the previous wish is granted before scattering, followed by the next chall
   assert.equal(openingCue(scatterAt).line, '')
   assert.equal(openingCue(questionAt - 0.01).line, '')
   assert.equal(openingCue(questionAt).line, '下一个有缘人是谁呢？')
-  assert.ok(filmLength - questionAt >= 2)
+  assert.ok(lines[1].at - lines[0].at >= 7)
+  assert.ok(lines[2].at - lines[1].at >= 7)
+  assert.equal(openingCue(filmLength - 0.1).line, '你是下一个有缘人！')
+  assert.ok(filmLength - questionAt >= 4)
 })
 
 test('each reduced-motion still belongs to its own dialogue or effect', () => {

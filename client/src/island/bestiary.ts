@@ -144,7 +144,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
       for (const [i, home] of samples.entries()) {
         const m = run?.monsters[i]
         const { x, z, id } = m ?? home
-        const visible = (!m || m.seen?.live) && Math.abs(p.x - x) < 21 && Math.abs(p.z - z) < 42
+        const visible = m ? m.seen?.live : Math.abs(p.x - x) < 28 && Math.abs(p.z - z) < 64
         let actor = active.get(i)
         if (!visible) {
           if (actor) {

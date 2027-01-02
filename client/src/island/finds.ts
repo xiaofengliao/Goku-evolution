@@ -9,7 +9,7 @@ import type { ScenePick } from './picking'
 import { orbs } from './plan'
 
 // The mesh radius is 0.435. Leave a small margin for the bob and sloping ground.
-const hover = 0.57
+import { orbHeight as hover } from './view'
 export function islandOrbs(scene: T.Scene) {
   const light = new T.SpriteMaterial({
     depthWrite: false,

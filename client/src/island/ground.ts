@@ -128,13 +128,13 @@ export function terrain(feet: T.Vector3) {
       worker = undefined
     }
   }
-  function update(p: Point, { north, south }: { north: number; south: number }) {
+  function update(p: Point, { north, south }: { north: number; south: number }, halfWidth: number) {
     // Center the tile cache on the visible ground, which shifts north at low pitches.
     center.x = p.x
     center.z = p.z + (south - north) / 2
     preload = Math.max(33, (north + south) / 2 + 10)
     for (let j = floor((p.z - north) / span); j <= floor((p.z + south) / span); j++) {
-      for (let i = floor((p.x - 18) / span); i <= floor((p.x + 18) / span); i++) {
+      for (let i = floor((p.x - halfWidth) / span); i <= floor((p.x + halfWidth) / span); i++) {
         const x = i * span,
           z = j * span
         if (!cache.has(key(x, z))) add(x, z)

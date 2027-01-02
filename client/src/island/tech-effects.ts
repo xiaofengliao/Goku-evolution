@@ -1,3 +1,4 @@
+import { cloudRide } from './cloud-ride'
 import * as T from 'three'
 import { canvasMap } from '../shapes'
 import type { Expedition } from './exploration'
@@ -18,6 +19,7 @@ const material = (color: number, opacity = 1) =>
 // Create once, then drive the effect from expedition time so pausing freezes
 // the charge, the impact and the affected monsters together.
 export function techniqueEffects(scene: T.Scene) {
+  const ride = cloudRide(scene)
   const wave = new T.Group(),
     burst = new T.Group()
   scene.add(wave, burst)
@@ -79,8 +81,9 @@ export function techniqueEffects(scene: T.Scene) {
     }
     dazed.children.forEach((s, i) => (s.visible = i < count))
     wave.visible = burst.visible = false
+    ride(run, hero)
     const cast = run?.lastCast
-    if (!run || !cast) return
+    if (!run || !cast || cast.skill === 'cloud') return
     const age = run.elapsed - cast.at
     if (cast.skill === 'beam') {
       if (age > beamDuration) return

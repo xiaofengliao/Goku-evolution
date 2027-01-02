@@ -7,7 +7,7 @@
   bottom: calc(var(--pad) + 62px + env(safe-area-inset-bottom, 0px));
   right: calc(var(--pad) + env(safe-area-inset-right, 0px));
   display: grid;
-  grid-template-columns: 4.2em repeat(4, 3.6em) auto;
+  grid-template-columns: 4.2em repeat(5, 3.6em) auto;
   grid-auto-rows: 4.55em;
   align-items: stretch;
   gap: 0.35em 0.5em;
@@ -140,7 +140,6 @@
 }
 #deck #sense {
   inset: auto;
-  grid-column: 6;
   position: relative;
   display: grid;
   place-items: center;
@@ -382,7 +381,7 @@
     bottom: calc(var(--pad) + 4px);
   }
   #overlay.hunt #hint {
-    max-width: calc(50vw - 255px);
+    max-width: calc(50vw - 295px);
     white-space: normal;
   }
 }
@@ -406,10 +405,58 @@
 }
 @media (max-width: 680px) and (orientation: portrait) {
   #deck {
-    font-size: clamp(11px, 3.6vw, 14px);
+    font-size: clamp(9px, 3.04vw, 14px);
     bottom: calc(var(--pad) + 132px + env(safe-area-inset-bottom, 0px));
   }
   #overlay.hunt #hint.feedback {
     top: calc(var(--pad) + 223px);
   }
+}
+
+[data-skill='cloud'] {
+  --tint: #fff5aa;
+  --tone: #965437;
+}
+#vision:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: transparent;
+  z-index: 40;
+  border: 0;
+  border-radius: 0;
+  color: #ffeb99;
+  text-align: center;
+  font-weight: 900;
+  text-shadow: 0 2px 4px #021b33;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2dvh 0;
+  cursor: pointer;
+}
+#vision canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+#vision b {
+  font-size: clamp(14px, 3.3dvh, 24px);
+  letter-spacing: 0.15em;
+}
+#vision span {
+  font-size: clamp(12px, 2.5dvh, 18px);
+  color: white;
+}
+#cloudSlip {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(165deg, #fffad900 0px, #fffdf478 2px, #fffdfa00 6px, #fffefa00 45px),
+    radial-gradient(ellipse at 65% 45%, #fffce6, #ffe7a3 48%, #e6a44c);
 }

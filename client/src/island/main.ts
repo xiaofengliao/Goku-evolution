@@ -1,3 +1,5 @@
+import { divineView } from './vision'
+import { focusHeight, initialZoom, minZoom, viewport } from './view'
 import type { Clue } from './clues'
 import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
@@ -25,7 +27,7 @@ import { monuments } from './monuments'
 import { butterflies } from './wildlife'
 import { playerLocator } from './locator'
 import { Walker } from './walker'
-import { Pace, travelHeight } from './pace'
+import { Pace } from './pace'
 import { joystick } from './joystick'
 import { groundWindow, pitchControl } from './pitch'
 import { radar } from './radar'
@@ -54,7 +56,7 @@ function start() {
   let run: Expedition | undefined
   let roamSelection: number | undefined
   let repath = 0
-  type Action = Skill | 'melee'
+  type Action = Exclude<Skill, 'cloud'> | 'melee'
   let aiming: Action | undefined
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
@@ -67,16 +69,16 @@ function start() {
   sun.shadow.normalBias = 0.017
   sun.shadow.bias = -0.00019
   scene.add(sun, sun.target, new T.HemisphereLight(0xfff9ff, 0xb9bdf4, 1.65))
-  const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 95)
+  const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 350)
   const angle = pitchControl()
   const nav = new Navigation()
   const samples = roamLayout(nav).wildlife
   const encounters = encounterDisplay(scene, targetMonster, samples)
-  const farZoom = 0.84
+
   const pos = { ...spawn }
   const pace = new Pace()
   let route: Point[] = [],
-    zoom = farZoom,
+    zoom = initialZoom,
     time = 0
   const keys = new Set<string>()
   // Capture directional taps that begin and end between two render frames.
@@ -149,6 +151,7 @@ function start() {
   scene.add(marker)
   function go(target: Point, star?: number) {
     if (stick.active) return
+    if (run?.channeling) return notify('正在施放招式')
     if (run && star !== undefined) {
       const ball = run.balls[star]
       if (run.pickupTarget === ball) return
@@ -182,7 +185,7 @@ function start() {
     (destination) => {
       route = []
       Object.assign(pos, destination)
-      zoom = farZoom
+      zoom = initialZoom
       camera.zoom = zoom
       camera.updateProjectionMatrix()
       hero.reset()
@@ -190,7 +193,17 @@ function start() {
       renderer.shadowMap.needsUpdate = true
     },
     select,
+    () => onCast('cloud'),
   )
+  const vision = divineView(scene, map.base, map.scale)
+  function activateSense() {
+    if (!run?.canSense || vision.active) return
+    pauseInput()
+    vision.start(run, camera.zoom)
+    overlay.hidden = true
+    mist(run)
+    log.update()
+  }
   const menu = techniqueMenu(
     () => run,
     map.localMap,
@@ -353,16 +366,18 @@ function start() {
     if (!run) return
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
-  function openMap(sense = false, clue?: Clue) {
-    if (sense && !run?.canSense) return
+  function openMap(fly = false, clue?: Clue) {
+    if (run?.channeling || vision.active) return
+    if (fly && (!run || run.ki < techniques.cloud.cost)) return notify('筋斗云需要 80 气')
     setAim()
     angle.close()
     releaseInputs()
-    map.open(route, sense, clue)
+    map.open(route, fly, clue)
   }
+  document.querySelector<HTMLButtonElement>('#deck [data-skill="cloud"]')!.onclick = () => openMap(true)
   byId('chart').onclick = () => openMap()
   function focus(value: number) {
-    zoom = clamp(value, farZoom, 2.24)
+    zoom = clamp(value, minZoom, 2.24)
   }
   function home(point: Point = spawn) {
     setAim()
@@ -371,7 +386,7 @@ function start() {
     cancelAttack()
     route = []
     Object.assign(pos, point)
-    zoom = farZoom
+    zoom = initialZoom
     releaseInputs()
     hero.reset()
     pace.stop()
@@ -383,7 +398,7 @@ function start() {
     releaseInputs()
   }
   const log = journal(
-    openMap,
+    activateSense,
     (mode, code) => {
       if (mode === 'hunt') story.retry(code)
       else reset(mode)
@@ -398,13 +413,16 @@ function start() {
   const quest = questUi(
     () => run,
     pauseInput,
-    (clue) => openMap(true, clue),
+    (clue) => openMap(false, clue),
   )
+  function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
+    return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)
+  }
   function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
-    camera.zoom = farZoom
+    camera.zoom = initialZoom
     run =
       mode === 'hunt'
-        ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed)), toadVisible)
+        ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed)), toadVisible, currentView())
         : undefined
     home(run?.position)
     map.setRun(run)
@@ -435,6 +453,11 @@ function start() {
   }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
+    if (vision.active) {
+      if (!e.repeat && ['Escape', 'KeyF', 'Space', 'Enter'].includes(e.code)) vision.close()
+      e.preventDefault()
+      return
+    }
     if (
       e.ctrlKey ||
       e.metaKey ||
@@ -467,6 +490,10 @@ function start() {
       log.open()
       return
     }
+    if (run && ['KeyT', 'Digit4', 'Numpad4'].includes(e.code)) {
+      if (!e.repeat) openMap(true)
+      return
+    }
     const skill = shortcut(e.code)
     if (run && skill && !e.repeat) {
       if (e.shiftKey) menu.open(skill)
@@ -487,7 +514,7 @@ function start() {
         case 'KeyR':
           return setAim('flare')
         case 'KeyF':
-          return openMap(true)
+          return activateSense()
         case 'KeyS':
           setAim()
           run.cancelPickup()
@@ -584,7 +611,7 @@ function start() {
   }
   canvas.onpointerup = (e) => {
     stick.release(e)
-    if (!pointers.delete(e.pointerId) || dragged || run?.respawning) return
+    if (!pointers.delete(e.pointerId) || dragged || run?.respawning || run?.channeling) return
     // Accept a tap only after ruling out a joystick drag or pinch. Prefer
     // the target under the original press even if it has since moved.
     const start = pressed
@@ -618,6 +645,7 @@ function start() {
       releaseInputs()
       if (
         run &&
+        !vision.active &&
         !story.busy() &&
         !quest.dialog.open &&
         !menu.dialog.open &&
@@ -634,7 +662,7 @@ function start() {
   }
   function advance(dt: number, seconds: number) {
     if (run?.respawning) {
-      run.advance(run.position, seconds, dt)
+      run.advance(run.position, seconds, dt, false)
       if (!run.respawning) {
         Object.assign(pos, run.position)
         hero.reset()
@@ -644,8 +672,16 @@ function start() {
     }
     if (run?.channeling) {
       const cast = run.lastCast!
-      run.advance(pos, seconds, dt)
-      hero.update(pos, 0, 0, dt, time, Infinity, cast.target ?? cast.to, run.elapsed - cast.at)
+      run.advance(pos, seconds, dt, false)
+      if (cast.skill === 'cloud') {
+        if (!run.channeling && !run.respawning) {
+          const yaw = Math.atan2(cast.from.x - cast.to.x, cast.from.z - cast.to.z)
+          Object.assign(pos, run.position)
+          hero.reset(yaw)
+          notify('筋斗云 · 已抵达')
+        }
+        hero.update(pos, 0, 0, dt, time, Infinity, run.channeling ? cast.to : undefined)
+      } else hero.update(pos, 0, 0, dt, time, Infinity, cast.target ?? cast.to, run.elapsed - cast.at)
       return
     }
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
@@ -658,7 +694,7 @@ function start() {
     pace.multiplier = angle.speed
     const step = pace.advance(pos, dx, dz, route, nav, dt)
     const approaching = run?.pickupTarget && !run.pickup
-    run?.advance(pos, seconds, dt)
+    run?.advance(pos, seconds, dt, false)
     // Stop within reach and never leave an order armed at a clipped endpoint.
     if (approaching && run) {
       if (run.pickup || !run.pickupTarget) {
@@ -718,6 +754,16 @@ function start() {
       requestAnimationFrame(frame)
       return
     }
+    if (vision.active && run) {
+      skipClock = true
+      const sky = vision.draw(camera, run, Math.min(elapsed, 0.14), T.MathUtils.degToRad(angle.degrees))
+      if (vision.active) {
+        renderer.render(sky ?? scene, camera)
+        requestAnimationFrame(frame)
+        return
+      }
+      overlay.hidden = false
+    }
     const activeSeconds = skipClock ? 0 : elapsed
     skipClock = false
     const x = pos.x,
@@ -741,13 +787,17 @@ function start() {
       }
     }
     taps.clear()
-    const y = travelHeight(pos.x, pos.z) + 1.19 * heroScale
+    const y = focusHeight(pos)
     const pitch = T.MathUtils.degToRad(angle.degrees)
-    camera.position.set(pos.x, y + 36 * Math.sin(pitch), pos.z + 36 * Math.cos(pitch))
+    camera.position.set(pos.x, y + 90 * Math.sin(pitch), pos.z + 90 * Math.cos(pitch))
     camera.lookAt(pos.x, y, pos.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
+    if (Math.abs(camera.zoom - zoom) < 0.0001) camera.zoom = zoom
     camera.updateProjectionMatrix()
-    landscape.update(pos, groundWindow(camera, pitch, y))
+    const view = currentView(pitch)
+    // Discover only once per displayed frame, never along simulation substeps.
+    run?.setView(view)
+    landscape.update(pos, groundWindow(camera, pitch, y), Math.max(18, view.halfX + 1))
     locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle || run?.channeling || hero.gathering || run?.pickup)

@@ -37,7 +37,7 @@ export function mist() {
   }
 }
 
-// At shallow pitches a thin strip beyond radar range can enter the 3D view.
+// Fade the edge of newly explored terrain at the border of the camera.
 // Tint it from the same world-space survey grid, never from screen pixels.
 export function veil(scene: T.Scene) {
   const mask = new T.DataTexture(

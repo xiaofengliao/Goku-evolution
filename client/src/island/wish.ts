@@ -1,3 +1,4 @@
+import { tempest } from './tempest'
 import * as T from 'three'
 import { Batch, tau } from './batch'
 
@@ -53,7 +54,7 @@ function pilgrim(material: T.Material) {
   person.rotation.y = 2.48
   person.scale.setScalar(1.12)
   function animate(t: number) {
-    const bow = ease(t, 9.45, 10.3) - ease(t, 11.4, 12.4)
+    const bow = ease(t, 15.75, 16.7) - ease(t, 19.4, 20.85)
     brim.rotation.x = -0.26 + 0.34 * bow + 0.025 * Math.cos(t * 3)
     person.rotation.x = 0.12 * bow
     const pos = cloth.attributes.position
@@ -116,19 +117,21 @@ export function wishScene(scene: T.Scene, material: T.Material, radiance: T.Spri
   const start = new T.Vector3(),
     end = new T.Vector3(),
     mid = new T.Vector3()
+  const storm = tempest(scene, radiance)
   const arc = new T.QuadraticBezierCurve3(start, mid, end)
   return (t: number, head: T.Mesh, poster: boolean) => {
-    ground.visible = !poster && t < 18
-    ground.position.y = -2.3 - 3.6 * ease(t, 16.3, 18)
+    ground.visible = !poster && t < 34.3
+    ground.position.y = -2.3 - 3.6 * ease(t, 32.6, 34.3)
     if (ground.visible) animate(t)
-    const casting = !poster && t > 12.5 && t < 16
+    const casting = !poster && t > 22.5 && t < 30.6
     glow.visible = casting
     start.set(-0.68, 0.715, 0).applyQuaternion(head.quaternion).add(head.position)
     end.copy(ground.position).add(new T.Vector3(0, 1.19, 0.42))
+    storm(poster ? 0 : t, start)
     mid.set(-3.94, 1.48, 4.4)
-    const light = ease(t, 12.5, 13.38) * (1 - ease(t, 14.56, 15.86))
+    const light = ease(t, 22.5, 27.35) * (1 - ease(t, 28.95, 30.5))
     for (const [i, star] of streak.entries()) {
-      const progress = ease(t - i * 0.011, 13.31, 14.22)
+      const progress = ease(t - i * 0.011, 27.5, 28.55)
       star.visible = casting && (!i || (progress > 0 && progress < 1))
       if (!star.visible) continue
       arc.getPoint(progress, star.position)
@@ -140,7 +143,7 @@ export function wishScene(scene: T.Scene, material: T.Material, radiance: T.Spri
     glow.position.copy(streak[0].position)
     glow.intensity = light * 9
     for (const [i, ring] of rings.entries()) {
-      const f = ease(t - 0.16 * i, 14.1, 15.58)
+      const f = ease(t - 0.16 * i, 28.44, 30.14)
       ring.visible = casting && f > 0 && f < 1
       ring.position.copy(end)
       ring.rotation.x = i === 1 ? 1.12 : 0

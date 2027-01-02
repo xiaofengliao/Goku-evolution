@@ -35,11 +35,11 @@ export function randomSeed(previous?: number) {
   return value === previous ? (value + 1) % possibilities : value
 }
 
-export const radarRange = 1
+export const clusterRange = 1
 export const senseRange = 2.5
 // Use the width of one reference screen in both world axes.
 export const radiusOf = (range: number) => screen.x * range
-export function inRange(a: Point, b: Point, range = radarRange) {
+export function inRange(a: Point, b: Point, range = clusterRange) {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radiusOf(range) ** 2
 }
 
@@ -242,7 +242,7 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     )
       return
     if (balls.filter((b) => inRange(spawn, b, senseRange)).length > 1) return
-    if (crowded(balls, radarRange, 2) || crowded(balls, senseRange, 4)) return
+    if (crowded(balls, clusterRange, 2) || crowded(balls, senseRange, 4)) return
     return shuffle(balls)
   }
 

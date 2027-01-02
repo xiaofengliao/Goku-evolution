@@ -32,7 +32,7 @@ function report(run: Expedition) {
           '</td><td>' +
           stamp(b.found) +
           '</td><td>' +
-          (b.source === 'radar' ? '雷达' : b.source ? '神识' : '—') +
+          (b.source === 'camera' ? '镜头' : b.source ? '神识' : '—') +
           '</td><td>' +
           stamp(b.taken) +
           '</td></tr>',
@@ -53,6 +53,8 @@ function report(run: Expedition) {
     beam +
     ' 次　太阳拳 ' +
     flare +
+    ' 次　筋斗云 ' +
+    run.uses.cloud +
     ' 次</div>'
   el('history').innerHTML += run.pulses.length
     ? '<b>神识记录</b>' +
@@ -63,7 +65,7 @@ function report(run: Expedition) {
 }
 
 export function journal(
-  openMap: (sense: boolean) => void,
+  activateSense: () => void,
   reset: (mode: 'hunt' | 'roam' | 'title', code?: number) => void,
   pause: () => void,
 ) {
@@ -109,11 +111,13 @@ export function journal(
     if (run.lastCast && run.lastCast !== lastCast) {
       lastCast = run.lastCast
       news.textContent =
-        lastCast.skill === 'warp'
-          ? '瞬间移动 · 已抵达'
-          : lastCast.skill === 'beam'
-            ? '龟派气功 · 蓄力中'
-            : '太阳拳 · 致盲 ' + blindDuration + ' 秒'
+        lastCast.skill === 'cloud'
+          ? '筋斗云 · 蓄力中'
+          : lastCast.skill === 'warp'
+            ? '瞬间移动 · 已抵达'
+            : lastCast.skill === 'beam'
+              ? '龟派气功 · 蓄力中'
+              : '太阳拳 · 致盲 ' + blindDuration + ' 秒'
       until = run.elapsed + (lastCast.skill === 'beam' ? charge : 1.8)
       news.classList.add('show')
     }
@@ -242,7 +246,7 @@ export function journal(
   el('restart').onclick = () => change('hunt')
   el('quit').onclick = () => change('title')
   el('roam').onclick = () => reset('roam')
-  sense.onclick = () => openMap(true)
+  sense.onclick = activateSense
   el('time').onclick = open
   el('menu').onclick = open
   return { dialog, launch, open, setMode, update }

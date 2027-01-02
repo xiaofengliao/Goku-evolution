@@ -1,6 +1,6 @@
 import type { Clue } from './clues'
-import { radiusOf, radarRange } from './placements'
-import { cost, grid, screen, senseRange, clock, type Expedition } from './exploration'
+import { techniques, cloudCharge } from './techniques'
+import { grid, screen, clock, type Expedition } from './exploration'
 import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles, informant } from './encounters'
 import { mist, fogOpacity } from './fog'
 import { orbImages, orbReticle } from '../relics'
@@ -26,10 +26,10 @@ import {
 import { routeDistance } from './pace'
 import type { Navigation } from './navigation'
 
-// Leave a little room beyond the radar so the north and south edges
+// Leave a little room around attack ranges so the north and south edges
 // stay visible in the rectangular skill picker. Clicks use the same scale.
 export function localScale(canvas: HTMLCanvasElement) {
-  return Math.min(canvas.width, canvas.height) / (2.16 * radiusOf(radarRange))
+  return Math.min(canvas.width, canvas.height) / (2.16 * screen.x)
 }
 
 // One north-up chart for both the moving compass and the full island.
@@ -250,6 +250,7 @@ export function radar(
   go: (p: Point, star?: number) => void,
   jump: (p: Point) => void,
   lock: (i: number) => void,
+  onFly: () => void,
 ) {
   const base = chart()
   const orbIcon = new Image()
@@ -279,17 +280,17 @@ export function radar(
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
-  const preview = element('preview') as HTMLButtonElement,
+  const preview = element('cloudPlan') as HTMLButtonElement,
     forecast = element('forecast'),
     inspect = element('inspect')
-  const cast = element('castSense') as HTMLButtonElement
+  const cast = element('castCloud') as HTMLButtonElement
   const fog = mist()
   let run: Expedition | undefined
   let forecasting = false,
     quick = false
   let center: Point | undefined
   let clue: Clue | undefined
-  let sweep = 0
+
   let showSamples = false
   let current: Point[] = []
   function drawSamples() {
@@ -336,35 +337,7 @@ export function radar(
     } else ctx.drawImage(base, 0, 0)
     itinerary(ctx, pos, path)
   }
-  function field(ctx: CanvasRenderingContext2D, p: Point, r: number, gold = false, flash = false) {
-    const x = px(p.x),
-      y = py(p.z)
-    const rgb = gold ? '255,209,87' : '109,255,221'
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 1.065)
-    const tint = (opacity: number) => 'rgba(' + rgb + ',' + opacity + ')'
-    glow.addColorStop(0, tint(flash ? 0.01 : 0.06))
-    glow.addColorStop(0.76, tint(gold ? 0.15 : 0.07))
-    glow.addColorStop(0.92, tint(flash ? 0.55 : 0.24))
-    glow.addColorStop(1 / 1.065, tint(flash ? 0.96 : 0.64))
-    glow.addColorStop(1, tint(0))
-    ctx.save()
-    ctx.fillStyle = glow
-    ctx.fillRect(x - r * 1.07, y - r * 1.07, r * 2.14, r * 2.14)
-    if (gold && !flash) {
-      ctx.beginPath()
-      ctx.arc(x, y, 11, 0, Math.PI * 2)
-      ctx.strokeStyle = '#ffe793'
-      ctx.lineWidth = 5
-      ctx.shadowColor = '#351e05'
-      ctx.shadowBlur = 6
-      ctx.stroke()
-      ctx.fillStyle = '#fff2b3'
-      ctx.fillRect(x - 3, y - 3, 6, 6)
-    }
-    ctx.restore()
-  }
-  // The atlas is paused. Composite only the pulses, without repainting
-  // terrain or letting the new sightings leak ahead of a sense sweep.
+  // Keep the orb highlights independent of the terrain layer.
   const signals = element('atlasSignals')
   signals.style.setProperty('--orb-reticle', 'url("' + orbReticle + '")')
   // The route can stop at a fog boundary. Highlight the actual sighting,
@@ -442,8 +415,6 @@ export function radar(
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    field(ctx, pos, radiusOf(radarRange) * scale)
-    if (forecasting && !mini && center) field(ctx, center, radiusOf(senseRange) * scale, true)
     for (const m of run.monsters) {
       if (!m.seen) continue
       const { x, z, live, activity, blind } = m.seen
@@ -503,10 +474,38 @@ export function radar(
       ctx.fillStyle = '#fff3e4'
       ctx.fillText(symbols[m.id], px(x), py(z))
     }
+    const bearings: number[] = []
     for (const ball of run.balls) {
       if (!ball.seen || ball.taken !== undefined) continue
       const { x, z, live, state } = ball.seen
-      if (compass && Math.hypot(x - pos.x, z - pos.z) > compassRange + 8) continue
+      // Keep a bearing for every discovered pearl, even beyond the compass.
+      // Separate coincident arrows without changing the actual atlas coordinates.
+      const rim = compassRange - 10
+      if (compass && Math.hypot(x - pos.x, z - pos.z) > rim) {
+        const dir = Math.atan2(z - pos.z, x - pos.x)
+        let angle = dir
+        for (let k = 1; k <= 12 && bearings.some((a) => Math.cos(a - angle) > 0.984); k++) {
+          angle = dir + (k % 2 === 0 ? -1 : 1) * Math.ceil(k / 2) * 0.19
+        }
+        bearings.push(angle)
+        const marker = { x: pos.x + rim * Math.cos(angle), z: pos.z + rim * Math.sin(angle) }
+        drawOrb(ctx, marker, 21, true, state === 'carried', time)
+        ctx.save()
+        ctx.translate(px(marker.x), py(marker.z))
+        ctx.rotate(dir)
+        ctx.fillStyle = '#fff6a6'
+        ctx.strokeStyle = '#633412'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(42, 0)
+        ctx.lineTo(22, 14)
+        ctx.lineTo(22, -14)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        ctx.restore()
+        continue
+      }
       const r = compass ? 25 : mini ? 13 : 32
       drawOrb(ctx, ball.seen, r, live, state === 'carried', compass ? time : undefined)
     }
@@ -525,8 +524,7 @@ export function radar(
     c.textAlign = 'center'
     if (run) {
       intelligence(c, 'atlas')
-      // Keep the clue on its landmark when the player moves the scan circle.
-      if (forecasting && clue) {
+      if (clue) {
         const x = px(clue.anchor.x),
           y = py(clue.anchor.z)
         const text = '龙珠线索 · ' + clue.text
@@ -556,7 +554,7 @@ export function radar(
       c.fillText('陆地探索 ' + (run.coverage * 100).toFixed(1) + '%', 150, 76)
       c.textAlign = 'right'
       c.fillStyle = '#ffda81'
-      c.fillText(forecasting ? '神识 · 半径 2.5 屏' : '雷达 · 半径 1 屏', w - 48, 76)
+      c.fillText(forecasting ? '筋斗云 · 跨越山海' : '亮色为当前视野', w - 48, 76)
       c.textAlign = 'center'
     } else if (showSamples) {
       drawSamples()
@@ -590,6 +588,28 @@ export function radar(
         c.stroke()
       }
     }
+    if (forecasting && center) {
+      c.save()
+      const x = px(center.x),
+        y = py(center.z)
+      c.beginPath()
+      c.moveTo(px(pos.x), py(pos.z))
+      c.quadraticCurveTo((px(pos.x) + x) / 2, Math.max(30, (py(pos.z) + y) / 2 - 150), x, y)
+      c.strokeStyle = '#ffeb99'
+      c.lineWidth = 8
+      c.shadowColor = '#3c1611'
+      c.shadowBlur = 8
+      c.setLineDash([20, 14])
+      c.stroke()
+      c.setLineDash([])
+      c.strokeStyle = cast.disabled ? '#ff6542' : '#fff194'
+      for (const r of [15, 42]) {
+        c.beginPath()
+        c.arc(x, y, r, 0, Math.PI * 2)
+        c.stroke()
+      }
+      c.restore()
+    }
     arrow(c, px(pos.x), py(pos.z), heading, 1.43)
     c.fillStyle = '#fff4cf'
     c.font = 'bold 34px Georgia,serif'
@@ -620,119 +640,59 @@ export function radar(
   }
   function setForecast(active: boolean) {
     forecasting = active
-    if (!active) {
-      center = undefined
-      clue = undefined
-    }
+    if (!active) center = undefined
     atlas.classList.toggle('aiming', active)
     forecast.hidden = !active
     trip.hidden = active
     preview.hidden = !run || active
-    preview.disabled = !run?.canSense
-    element('mapTitle').textContent = active ? '神识 · 选点' : '全岛地图'
+    preview.disabled = !run || run.channeling || run.ki < techniques.cloud.cost
+    element('notes').hidden = active || !run?.clues.length
+    element('mapTitle').textContent = active ? '筋斗云 · 选落点' : '全岛地图'
     if (!run || !active) return
-    cast.disabled = !center || !run.canSense
-    cast.textContent = run.water < cost ? '打怪再得 ' + (cost - run.water) + ' 瓶' : '释放 · ' + cost + ' 瓶'
-    if (!center) {
-      element('yield').innerHTML = '<b>点击地图选择圆心</b><span>可选迷雾区 · 确认后消耗神水</span>'
-      return
-    }
-    const { land, water, ridge, known, total } = run.preview(center)
-    const pct = (n: number) => ((100 * n) / total).toFixed(0) + '%'
+    const error = center ? run.previewSkill({ skill: 'cloud', point: center }).error : '点击地图选择落点'
+    cast.disabled = !!error
+    cast.textContent = '起飞 · ' + techniques.cloud.cost + ' 气'
     element('yield').innerHTML =
-      '<b>新陆地 ' +
-      land +
-      ' 格</b><span>已探 ' +
-      pct(known) +
-      ' · 水域 ' +
-      pct(water) +
-      ' · 山脊 ' +
-      pct(ridge) +
-      '</span>'
+      '<b>' +
+      (error ??
+        region(center!.x, center!.z) +
+          ' · ' +
+          Math.round(Math.hypot(pos.x - center!.x, pos.z - center!.z)) +
+          ' 格') +
+      '</b><span>可飞入迷雾 · 蓄力 ' +
+      cloudCharge +
+      ' 秒</span>'
   }
   preview.onclick = () => {
     quick = false
     setForecast(true)
     resetSelection()
   }
-  element('cancelSense').onclick = () => {
+  element('cancelCloud').onclick = () => {
     if (quick) dialog.close()
     else {
       setForecast(false)
       resetSelection()
     }
   }
-  function stopSweep() {
-    cancelAnimationFrame(sweep)
-    sweep = 0
-    preview.hidden = !run
-    element('notes').hidden = !run?.clues.length
-  }
   cast.onclick = () => {
-    if (!forecasting || !run || !center || sweep || cast.disabled) return
-    const origin = center
-
-    // Use snapshots so the map need not survey or draw every actor per frame.
-    // The newly discovered markers appear only as the wave reaches them.
-    function snapshot() {
-      const image = document.createElement('canvas')
-      image.width = w
-      image.height = h
-      image.getContext('2d')!.drawImage(atlas, 0, 0)
-      return image
-    }
-    forecasting = false
-    paint(current)
-    const before = snapshot()
-    const pulse = run.sense(origin)
-    if (!pulse) {
-      setForecast(true)
-      paint(current)
-      return
-    }
-    setForecast(false)
-    resetSelection('神识扩散中…')
-    const after = snapshot()
-    preview.hidden = true
-    element('notes').hidden = true
-    const started = performance.now()
-    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 920
-    const animate = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - started) / duration))
-      c.drawImage(before, 0, 0)
-      const radius = 1 + (radiusOf(senseRange) * scale + 36) * (1 - (1 - t) ** 2)
-      c.save()
-      c.beginPath()
-      c.arc(px(origin.x), py(origin.z), radius, 0, Math.PI * 2)
-      c.clip()
-      c.drawImage(after, 0, 0)
-      c.restore()
-      c.save()
-      c.globalAlpha = Math.min(1, (1 - t) * 4)
-      field(c, origin, radius, true, true)
-      c.restore()
-      if (t < 1) sweep = requestAnimationFrame(animate)
-      else {
-        stopSweep()
-        syncSignals()
-        resetSelection('新探 ' + pulse.land + ' 格 · 发现 ' + pulse.found + ' 颗龙珠')
-      }
-    }
-    animate(started)
+    if (!run || !forecasting || !center || cast.disabled) return
+    if (!run.cast({ skill: 'cloud', point: center })) return
+    dialog.close()
+    onFly()
   }
   dialog.onkeydown = (e) => {
     if (!forecasting || e.repeat) return
     if (
-      (e.code === 'Enter' && e.target !== element('cancelSense') && e.target !== element('notes')) ||
-      e.code === 'KeyF'
+      (e.code === 'Enter' && e.target !== element('cancelCloud') && e.target !== element('closeMap')) ||
+      e.code === 'KeyT'
     ) {
       e.preventDefault()
       cast.click()
     }
   }
   dialog.addEventListener('close', () => {
-    stopSweep()
-    setForecast(false)
+    if (!dialog.open) setForecast(false)
   })
   function select(p: Point, name?: string, details?: string, star?: number) {
     const path = nav.route(pos, p, run?.known),
@@ -759,12 +719,11 @@ export function radar(
       seen.state === 'ground' ? i : undefined,
     )
   }
-  function open(path: Point[], sense = false, hint?: Clue) {
-    stopSweep()
+  function open(path: Point[], fly = false, hint?: Clue) {
     clue = hint
-    center = clue?.anchor
+    center = undefined
     current = path
-    quick = !!run && sense
+    quick = !!run && fly
     syncSignals()
     if (!dialog.open) dialog.showModal()
     setForecast(quick)
@@ -781,15 +740,23 @@ export function radar(
     dialog.close()
   }
   atlas.onclick = (e) => {
-    if (sweep) return
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
     const p = { x: (u - w / 2) / scale + midX, z: (v - h / 2) / scale + midZ }
     if (forecasting) {
-      center = {
-        x: Math.max(grid.west, Math.min(grid.west + grid.width - 0.01, p.x)),
-        z: Math.max(grid.north, Math.min(grid.north + grid.height - 0.01, p.z)),
+      center = p
+      // Allow a small miss on the densely scaled chart, using only static terrain.
+      if (!nav.reachable(p.x, p.z)) {
+        outer: for (let r = 0.5; r <= 2.5; r += 0.5)
+          for (let i = 0; i < 16; i++) {
+            const x = p.x + r * Math.cos((i * Math.PI) / 8),
+              z = p.z + r * Math.sin((i * Math.PI) / 8)
+            if (nav.reachable(x, z)) {
+              center = { x, z }
+              break outer
+            }
+          }
       }
       setForecast(true)
       paint(current)
@@ -874,5 +841,5 @@ export function radar(
     intelligence(g, 'local')
     g.restore()
   }
-  return { dialog, draw, open, setRun, localMap }
+  return { dialog, draw, open, setRun, localMap, base, scale }
 }

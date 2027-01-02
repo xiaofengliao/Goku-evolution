@@ -1,3 +1,4 @@
+import { viewport, minZoom } from '../src/island/view.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -17,10 +18,11 @@ import { Pace } from '../src/island/pace.ts'
 const nav = new Navigation()
 const start = { x: 0, z: 0 }
 
-test('radar discovers a circle with soft inner edges and permanently records explored tiles', () => {
+test('the camera discovers its ground footprint with soft inner edges and permanently records explored tiles', () => {
   const run = new Expedition(nav, displayLayout)
   assert.deepEqual(screen, { x: 24, z: 19 })
-  assert.ok(Math.abs(run.fog.reduce((a, b) => a + b, 0) - Math.PI * 24 * 24) < 20)
+  assert.ok(run.known(spawn.x + 13, spawn.z))
+  assert.ok(!run.known(spawn.x + 15, spawn.z))
   assert.ok(run.clarity.some((v) => v > 0 && v < 255))
   assert.ok(run.clarity.every((v, i) => !!v === !!run.fog[i]))
   assert.ok(!run.known(spawn.x + 20, spawn.z + 18))
@@ -155,7 +157,7 @@ test('an atlas order uses the last known ownership until the theft is discovered
   const site = { ...spawn, x: spawn.x + 32 }
   const run = new Expedition(nav, { orbs: [site], wildlife: [] })
   const star = run.balls[0]
-  run.sense(site)
+  run.sense()
   star.state = 'carried'
   assert.ok(run.requestPickup(star))
   run.advance(spawn, 1)
@@ -172,7 +174,7 @@ test('discovery and pickup occur separately and each star counts exactly once', 
   const p = orbs[5]
   run.advance({ x: p.x - 10, z: p.z }, 15)
   assert.equal(run.balls[5].found, 15)
-  assert.equal(run.balls[5].source, 'radar')
+  assert.equal(run.balls[5].source, 'camera')
   assert.equal(run.balls[5].taken, undefined)
   assert.ok(run.requestPickup(run.balls[5]))
   run.advance({ x: p.x - pickupRadius - 0.01, z: p.z }, 1)
@@ -257,7 +259,7 @@ test('every star is collectable on foot in one run without teleportation or divi
   assert.equal(run.outcome, 'complete')
   assert.ok(
     run.balls.every(
-      (b) => b.source === 'radar' && b.found !== undefined && b.taken !== undefined && b.found <= b.taken,
+      (b) => b.source === 'camera' && b.found !== undefined && b.taken !== undefined && b.found <= b.taken,
     ),
   )
   assert.equal(run.pulses.length, 0)
@@ -268,38 +270,59 @@ test('every star is collectable on foot in one run without teleportation or divi
   assert.equal(run.elapsed, at)
 })
 
-test('remote divine sense previews the chosen disc without moving, provoking, collecting or granting live targets', () => {
-  const run = new Expedition(nav, displayLayout)
-  const center = { x: 0, z: -155 }
-  const [a, b, c] = run.balls
-  Object.assign(a, center)
-  Object.assign(b, { x: 36, z: center.z + 48 })
-  Object.assign(c, { x: 36.01, z: center.z + 48 })
+test('divine sense stays centered on the player and does not wake distant monsters or grant live targets', () => {
+  const center = spawn
+  const a = { x: spawn.x + 30, z: spawn.z },
+    b = { x: spawn.x + 36, z: spawn.z + 48 },
+    c = { x: b.x + 0.01, z: b.z }
+  const run = new Expedition(nav, { orbs: [a, b, c], wildlife: [{ ...a, id: 0 }] })
   const rival = run.monsters[0]
-  Object.assign(rival, center)
   const original = run.clarity.slice()
-  const preview = run.preview(center)
+  const preview = run.preview()
   assert.deepEqual(run.clarity, original)
-  assert.equal(a.seen, undefined)
   assert.equal(rival.seen, undefined)
-  assert.equal(run.sense({ x: Infinity, z: 0 }), undefined)
-  assert.equal(run.sense({ x: 1e6, z: 1e6 }), undefined)
-  assert.equal(run.water, cost)
-  const pulse = run.sense(center)!
+  const pulse = run.sense()!
   assert.equal(pulse.land, preview.land)
   assert.equal(pulse.x, center.x)
   assert.equal(pulse.z, center.z)
   assert.deepEqual(run.position, spawn)
   assert.equal(run.collected, 0)
-  assert.equal(a.source, 'sense')
-  assert.equal(b.source, 'sense')
-  assert.equal(c.seen, undefined)
+  assert.equal(run.balls[0].source, 'sense')
+  assert.equal(run.balls[1].source, 'sense')
+  assert.equal(run.balls[2].seen, undefined)
   assert.equal(rival.seen?.live, false)
   assert.equal(rival.activity, 'sleep')
   assert.ok(!run.select(rival))
   assert.ok(run.known(center.x, center.z))
   assert.ok(!run.known(center.x + 47, center.z - 47))
   assert.equal(run.water, 0)
-  assert.equal(run.sense(center), undefined)
-  assert.equal(run.preview(center).land, 0)
+  assert.equal(run.sense(), undefined)
+  assert.equal(run.preview().land, 0)
+})
+
+test('zoom and aspect changes discover only onscreen pearls and retain them when they leave', () => {
+  const narrow = viewport(8, 17)
+  const run = new Expedition(
+    nav,
+    {
+      orbs: [
+        { x: spawn.x + 9, z: spawn.z },
+        { x: spawn.x + 19, z: spawn.z },
+      ],
+      wildlife: [],
+    },
+    undefined,
+    narrow,
+  )
+  const [near, far] = run.balls
+  assert.ok(!near.seen && !far.seen)
+  run.setView(viewport())
+  assert.ok(near.seen?.live && !far.seen)
+  run.setView(viewport(24, 13.5, minZoom))
+  assert.ok(far.seen?.live)
+  run.setView(narrow)
+  assert.equal(far.seen?.live, false)
+  assert.equal(far.source, 'camera')
+  assert.equal(near.seen?.x, near.x)
+  assert.equal(run.pulses.length, 0)
 })

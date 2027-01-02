@@ -12,6 +12,7 @@
   </head>
   <body style="margin: 0; background: #143e39">
     <canvas id="island" aria-label="龟仙岛三维漫游，点击地面、拖动摇杆或用方向键移动"></canvas>
+    <button id="vision" hidden><canvas></canvas><b>神识 · 方圆 2.5 屏</b><span></span></button>
     <main id="overlay" hidden>
       <div id="signs" aria-hidden="true"></div>
       <button id="menu" title="打开菜单和记录 (P)">
@@ -99,7 +100,15 @@
           </svg>
           <span>太阳拳</span><kbd>R</kbd>
         </button>
-        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 集满 50 瓶神水后在全岛地图选点">
+        <button data-skill="cloud" aria-keyshortcuts="T" title="筋斗云 (T) · 全岛选点，蓄力 1.5 秒，消耗 80 气">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M5 23Q0 16 9 15Q8 9 14 10C18 0 33 6 29 15C38 18 32 26 26 24H10Q3 24 1 29Q1 25 5 23Z" fill="currentColor"/>
+            <path d="M9 20Q16 21 16 16C14 11 10 17 14 17M20 15C23 18 28 12 23 10" stroke="#ad591c" fill="none"/>
+            <path d="M9 28H25M5 31H14"/>
+          </svg>
+          <span>筋斗云</span><kbd>T</kbd>
+        </button>
+        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 消耗 50 瓶神水，俯瞰周围 2.5 屏">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
@@ -195,7 +204,7 @@
             id="targetMap"
             width="960"
             height="760"
-            aria-label="招式范围与雷达实时目标，点击选择"
+            aria-label="招式范围与镜头内目标，点击选择"
           ></canvas>
           <span>↑ 北</span>
         </div>
@@ -217,7 +226,7 @@
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
         <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
-        <button id="notes" hidden>线索</button><button id="preview" hidden>神识预览</button>
+        <button id="notes" hidden>线索</button><button id="cloudPlan" hidden>筋斗云 · 80气</button>
         <button id="samples" aria-pressed="false">查看布点</button>
         <button id="closeMap" aria-label="关闭地图">
           <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
@@ -231,8 +240,8 @@
         <div id="forecast" hidden>
           <div id="yield"></div>
           <div class="choices">
-            <button id="cancelSense">取消</button>
-            <button id="castSense">释放神识</button>
+            <button id="cancelCloud">取消</button>
+            <button id="castCloud">乘云起飞</button>
           </div>
         </div>
         <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
@@ -325,7 +334,7 @@
         <button id="changeName">换个名字</button>
       </header>
       <p class="mission">
-        雷达自动探测周围 1 屏。点击龙珠，悟空会走近并用 <b>2 秒</b>拾取。受击后需再点一次。倒地时 1
+        进入镜头的龙珠会永久标记在地图上。点击龙珠，悟空会走近并用 <b>2 秒</b>拾取。受击后需再点一次。倒地时 1
         颗已收集的龙珠会随机飞往岛上别处，5 秒后原地满血复活。
       </p>
       <div class="pages">

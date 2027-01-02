@@ -329,8 +329,9 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
   function frame(t: number, poster = false) {
     const cue = openingCue(t)
     const speaking = !poster && cue.speaker === '神龙'
-    const nod = ease(t, 12.7, 13.7) - ease(t, 14, 14.8)
-    const reply = ease(t, 8.95, 9.95) - ease(t, 12.1, 12.95)
+    const nod = ease(t, 21.3, 22.3) - ease(t, 27.6, 28.45)
+    const reply = ease(t, 15.2, 16.2) - ease(t, 20.65, 21.5)
+    const gathering = ease(t, 21.5, 23.9) - ease(t, 27, 28.35)
     const appear = ease(t, 0, 1.22)
     const split = t - scatterAt + 2
     const fly = ease(split, 4.1, 5.63)
@@ -347,8 +348,10 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
     camera.bottom = -span / 2
     camera.right = (span * ratio) / 2
     camera.left = -camera.right
-    const push = ease(t, 1.5, 8.94) - ease(t, 9, 10.1)
-    camera.zoom = poster ? 0.99 : 1.07 - 0.075 * appear + 0.19 * push + 0.42 * reply + 0.07 * converge
+    const push = ease(t, 1.5, 15.1) - ease(t, 15.25, 16.35)
+    camera.zoom = poster
+      ? 0.99
+      : 1.07 - 0.075 * appear + 0.19 * push + 0.42 * reply + 0.07 * converge - 0.14 * gathering
     camera.position.x = poster ? 0 : -0.63 * push - 1.94 * reply
     camera.position.y = poster ? 0 : -span * 0.079 + 0.6 * push - 0.52 * reply + span * 0.079 * converge
     camera.updateProjectionMatrix()
@@ -375,6 +378,7 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
           0.07 * Math.cos(phase) -
             0.035 +
             0.18 * nod +
+            0.29 * gathering +
             0.12 * reply +
             (speaking ? 0.023 * Math.sin(6 * t) : 0),
         )

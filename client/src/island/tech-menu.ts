@@ -51,7 +51,7 @@ export function techniqueMenu(
     button.append(price)
   }
   const scale = localScale(canvas)
-  let aim: Aim = { skill: 'warp' },
+  let aim: Exclude<Aim, { skill: 'cloud' }> = { skill: 'warp' },
     lastKi = -1
   function update() {
     const run = getRun()
@@ -137,7 +137,7 @@ export function techniqueMenu(
             ? '落点在' + name(chase) + '的警戒范围内，会被追击'
             : targets.length
               ? '将惊醒' + targets.map(name).join('、')
-              : '未发现警戒威胁 · 仅预判雷达内怪物'
+              : '未发现警戒威胁 · 仅预判镜头内怪物'
       }
     } else if (aim.skill === 'beam' && aim.target) {
       const m = aim.target
@@ -167,7 +167,7 @@ export function techniqueMenu(
     confirm.textContent = '释放 · ' + info.cost + ' 气'
     paint(run, points, error)
   }
-  function open(skill: Skill) {
+  function open(skill: Exclude<Skill, 'cloud'>) {
     const run = getRun()
     if (!run || run.outcome || run.channeling) return
     if (!dialog.open) {
@@ -198,7 +198,7 @@ export function techniqueMenu(
     dialog.close()
     update()
   }
-  for (const b of tabs) b.onclick = () => open(b.dataset.skill as Skill)
+  for (const b of tabs) b.onclick = () => open(b.dataset.skill as Exclude<Skill, 'cloud'>)
   confirm.onclick = fire
   el('dismissTech').onclick = () => dialog.close()
   canvas.onclick = (e) => {

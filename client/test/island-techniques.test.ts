@@ -1,3 +1,4 @@
+import { viewport, minZoom } from '../src/island/view.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayLayout } from '../src/island/plan.ts'
@@ -73,7 +74,7 @@ test('a warp onto an orb cancels the previous approach and does not start a pick
 test('warping close wakes a carrier but cannot take the prize from its bag', () => {
   const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id: 0 }] })
   const m = run.monsters[0]
-  run.advance({ ...spawn, x: spawn.x + 16 }, 0)
+  run.advance({ ...spawn, x: spawn.x + 13 }, 0)
   assert.equal(m.activity, 'sleep')
   const aim = { skill: 'warp', point: { ...spawn, x: spawn.x + 2 } } as const
   assert.ok(run.previewSkill(aim).targets.includes(m))
@@ -241,12 +242,13 @@ test('an attack cannot settle after timeout and new hunts reset all skill state'
   assert.equal(fresh.ki, maxKi)
   assert.equal(fresh.lastCast, undefined)
   assert.equal(fresh.monsters[4].blind, 0)
-  assert.deepEqual(fresh.uses, { warp: 0, beam: 0, flare: 0 })
+  assert.deepEqual(fresh.uses, { warp: 0, beam: 0, flare: 0, cloud: 0 })
 })
 
 test('a visible monster on the other side of a mountain cannot be shot or woken through it', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
+  run.setView(viewport(24, 13.5, minZoom))
   m.hideWith(m.carrying!, displayLayout.wildlife[0])
   const p = { x: m.x + 17, z: m.z - 12 }
   assert.ok(nav.valid(p.x, p.z))
@@ -257,4 +259,48 @@ test('a visible monster on the other side of a mountain cannot be shot or woken 
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(m.activity, 'sleep')
   assert.equal(run.ki, maxKi)
+})
+
+test('cloud ride charges on site, flies over fog and reveals only the landing', () => {
+  const start = bridge(-6),
+    to = { ...spawn }
+  const mid = { x: (start.x + to.x) / 2, z: (start.z + to.z) / 2 }
+  const run = new Expedition(nav, { start, orbs: [to, mid], wildlife: [] })
+  assert.ok(!run.known(to.x, to.z))
+  assert.ok(!run.cast({ skill: 'cloud', point: { x: -900, z: 3 } }))
+  assert.equal(run.ki, 100)
+  run.ki = 79
+  assert.ok(!run.cast({ skill: 'cloud', point: to }))
+  run.ki = 80
+  assert.ok(run.cast({ skill: 'cloud', point: to }))
+  assert.equal(run.ki, 0)
+  assert.equal(run.uses.cloud, 1)
+  assert.equal(run.canSense, false)
+  assert.ok(!run.cast({ skill: 'cloud', point: to }))
+  run.advance(mid, 1.49)
+  assert.equal(run.airborne, false)
+  assert.deepEqual(run.position, start)
+  run.advance(mid, 0.02)
+  assert.equal(run.airborne, true)
+  assert.equal(run.balls[0].seen, undefined)
+  run.advance(mid, 0.75)
+  assert.equal(run.channeling, false)
+  assert.deepEqual(run.position, to)
+  assert.ok(run.balls[0].seen?.live)
+  assert.equal(run.balls[1].seen, undefined)
+  assert.equal(run.distance, 0)
+  assert.equal(run.pickup, undefined)
+  assert.equal(run.ki, 0)
+})
+
+test('a knockout during the cloud charge cancels takeoff', () => {
+  const start = bridge(-6)
+  const run = new Expedition(nav, { start, orbs: [spawn], wildlife: [{ ...start, id: 2 }] })
+  run.hp = 10
+  assert.ok(run.cast({ skill: 'cloud', point: spawn }))
+  run.advance(start, 2.5)
+  assert.equal(run.deaths, 1)
+  assert.equal(run.lastCast, undefined)
+  assert.deepEqual(run.position, start)
+  assert.equal(run.balls[0].seen, undefined)
 })

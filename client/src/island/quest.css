@@ -216,3 +216,21 @@
     padding-top: 29vh;
   }
 }
+
+#overlay.hunt #pickup.summoning {
+  top: 34%;
+  bottom: auto;
+  left: 50%;
+}
+#overlay.hunt:has(#pickup.summoning:not([hidden])) #news {
+  opacity: 0;
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  #overlay.hunt #pickup {
+    bottom: calc(var(--pad) + 124px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+  }
+  #overlay.hunt #pickup.summoning {
+    bottom: auto;
+  }
+}

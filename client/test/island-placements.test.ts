@@ -11,7 +11,7 @@ import {
   parseSeed,
   formatSeed,
   inRange,
-  radarRange,
+  clusterRange,
   senseRange,
   dropSite,
 } from '../src/island/placements.ts'
@@ -104,7 +104,7 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
       for (let x = -pickupRadius; x <= pickupRadius; x += 0.25)
         for (let z = -pickupRadius; z <= pickupRadius; z += 0.25) assert.ok(nav.valid(p.x + x, p.z + z))
     }
-    assert.ok(maxScan(balls, radarRange) <= 2)
+    assert.ok(maxScan(balls, clusterRange) <= 2)
     assert.ok(maxScan(balls, senseRange) <= 4)
     const cluster = Math.max(...balls.map((b) => balls.filter((p) => inRange(b, p, senseRange)).length))
     assert.ok(cluster >= 2)

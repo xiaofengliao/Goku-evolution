@@ -9,14 +9,21 @@ export const beamDamage = 60
 export const charge = 0.8
 export const beamDuration = charge + 0.4
 export const blindDuration = 7.5
+export const cloudCharge = 1.5
+export const cloudDuration = cloudCharge + 0.75
 export const techniques = {
+  cloud: { name: '筋斗云', cost: 80, range: Infinity },
   warp: { name: '瞬间移动', cost: 30, range: 18 },
   beam: { name: '龟派气功', cost: 60, range: 21 },
   flare: { name: '太阳拳', cost: 60, range: 20 },
 }
 export type Skill = keyof typeof techniques
-export const skills = Object.keys(techniques) as Skill[]
-export type Aim = { skill: 'warp'; point?: Point } | { skill: 'beam'; target?: Monster } | { skill: 'flare' }
+export const skills = ['warp', 'beam', 'flare'] as const
+export type Aim =
+  | { skill: 'cloud'; point?: Point }
+  | { skill: 'warp'; point?: Point }
+  | { skill: 'beam'; target?: Monster }
+  | { skill: 'flare' }
 export type Cast = {
   skill: Skill
   at: number
@@ -56,8 +63,16 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
   const invalid = (error: string) => ({ error, targets: [] })
   if (run.respawning || run.offer) return invalid('现在无法施放')
   if (run.outcome) return invalid('本局已结束')
-  if (run.channeling) return invalid('正在释放龟派气功')
+  if (run.channeling) return invalid('正在施放招式')
   const error = run.ki < spec.cost ? '气不足 · 还差 ' + (spec.cost - run.ki) + ' 点' : undefined
+  if (aim.skill === 'cloud') {
+    if (error) return invalid(error)
+    const p = aim.point
+    if (!p || !Number.isFinite(p.x + p.z) || !nav.reachable(p.x, p.z))
+      return invalid('请点选岛上的平地，避开山、水和障碍物')
+    if (distance(run.position, p) < 1) return invalid('落点离自己太近')
+    return { landing: { x: p.x, z: p.z }, targets: [] }
+  }
   if (aim.skill === 'warp') {
     const p = aim.point
     if (!p) return invalid('轻触地图选择落点')

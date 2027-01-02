@@ -55,11 +55,12 @@ const skills = [
     techniques.flare.cost,
   ],
   [
-    '#sense',
-    '神识',
-    `在全岛地图任意选点，永久探明半径 ${senseRange} 屏。神水集满后可预览，确认才扣除。`,
-    senseCost,
+    '[data-skill="cloud"]',
+    '筋斗云',
+    '全岛选点，蓄力 1.5 秒后飞越山海。可飞进迷雾，途中不探查。',
+    techniques.cloud.cost,
   ],
+  ['#sense', '神识', `原地升高镜头，探明周围半径 ${senseRange} 屏，龙珠位置永久记在地图上。`, senseCost],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {
@@ -96,9 +97,6 @@ export function journey(start: (code?: number) => void, home: () => void, report
       : '浏览器未开启存储，名字和挑战记录仅本页有效。'
   }
   function briefing() {
-    titlePage.close()
-    same.close()
-    dialog('journal').close()
     if (!el('guideMonsters').childElementCount) {
       for (const [id, tip] of enemies) {
         const profile = profiles[id]
@@ -172,7 +170,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
     input.blur()
     const previous = records.read(name)
     if (previous) confirm(previous)
-    else briefing()
+    else showFilm()
   }
   function reenter() {
     name = ''
@@ -185,7 +183,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
     reenter()
   }
   el('different').onclick = reenter
-  el('same').onclick = briefing
+  el('same').onclick = showFilm
   function back() {
     guide.close()
     home()
@@ -197,14 +195,20 @@ export function journey(start: (code?: number) => void, home: () => void, report
   }
   el('changeName').onclick = back
   let request = 0
-  function begin() {
+  function finishFilm() {
     if (!opening.open) return
     cancelAnimationFrame(request)
     opening.close()
-    start(seed)
+    briefing()
   }
   el('departStory').onclick = () => {
     guide.close()
+    start(seed)
+  }
+  function showFilm() {
+    same.close()
+    titlePage.close()
+    dialog('journal').close()
     opening.showModal()
     film ??= dragonFilm(renderer)
     let time = 0,
@@ -217,7 +221,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
       if (!opening.open) return
       if (!document.hidden) time += Math.max(0, Math.min(0.16, (now - previous) / 1000))
       previous = now
-      if (time >= filmLength) return begin()
+      if (time >= filmLength) return finishFilm()
       const cue = openingCue(time)
       if (caption.textContent !== cue.line || time === 0) {
         caption.textContent = cue.line
@@ -242,9 +246,9 @@ export function journey(start: (code?: number) => void, home: () => void, report
   }
   opening.oncancel = (e) => {
     e.preventDefault()
-    begin()
+    finishFilm()
   }
-  el('skipFilm').onclick = begin
+  el('skipFilm').onclick = finishFilm
   function toReport() {
     comic.close()
     report()
@@ -304,7 +308,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
     retry(code?: number) {
       if (!name) return home()
       seed = code
-      briefing()
+      showFilm()
     },
   }
 }

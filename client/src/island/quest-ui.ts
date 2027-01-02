@@ -1,4 +1,5 @@
-import { fullHp, cost, pickupSeconds, type Expedition } from './exploration'
+import { cloudCharge } from './techniques'
+import { fullHp, pickupSeconds, type Expedition } from './exploration'
 import { rhinoDamage } from './encounters'
 import { orbs } from './plan'
 import type { Clue, ClueKind } from './clues'
@@ -32,9 +33,7 @@ export function questUi(
     el('intelTitle').textContent = run.offer ? '选一条寻珠线索' : '龙珠线索'
     el('intelHelp').textContent = run.offer
       ? '两条线索指向同一颗龙珠，只能选一条。'
-      : run.canSense
-        ? '预览可调整圆心，确认释放才消耗 ' + cost + ' 瓶神水。'
-        : '再收集 ' + (cost - run.water) + ' 瓶神水即可预览。'
+      : '查看地图上的线索位置，到附近后可用神识搜索。'
     list.replaceChildren()
     if (!run.offer) {
       for (const clue of run.clues.slice().reverse()) {
@@ -44,8 +43,8 @@ export function questUi(
         const star = document.createElement('b')
         star.textContent = orbs[clue.star].name
         const action = document.createElement('button')
-        action.textContent = found ? '已发现' : '神识预览'
-        action.disabled = !!found || !run.canSense
+        action.textContent = found ? '已发现' : '查看位置'
+        action.disabled = !!found
         action.onclick = () => {
           dialog.close()
           focus(clue)
@@ -101,7 +100,17 @@ export function questUi(
       damage.style.opacity = String(Math.min(1, (0.75 - run.elapsed + hit.at) * 2))
       label(damage.querySelector('b')!, '−' + hit.damage + (hit.interrupted ? ' · 拾取中断' : ''))
     }
-    pickup.hidden = !run.pickup
+    const cloud = run.channeling && run.lastCast?.skill === 'cloud'
+    pickup.classList.toggle('summoning', !!cloud)
+    pickup.hidden = !run.pickup && !cloud
+    if (cloud) {
+      const t = run.elapsed - run.lastCast!.at
+      label(
+        pickup.querySelector('b')!,
+        t >= cloudCharge ? '筋斗云 · 腾空！' : '召唤筋斗云 · ' + (cloudCharge - t).toFixed(1) + ' 秒',
+      )
+      pickup.querySelector('i')!.style.width = 100 * Math.min(1, t / cloudCharge) + '%'
+    }
     if (run.pickup) {
       const { seconds, ball } = run.pickup
       label(

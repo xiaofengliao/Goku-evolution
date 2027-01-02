@@ -82,7 +82,7 @@ button {
 #launch .gold,
 #journal .gold,
 #journal #restart,
-#atlas #castSense:not(:disabled) {
+#atlas #castCloud:not(:disabled) {
   color: #432411;
   background: linear-gradient(#ffe891, #ffbf45 72%, #ffad38);
   border: 1.5px solid #fff0b6;
@@ -232,7 +232,7 @@ button {
 #news.show {
   opacity: 1;
 }
-#atlas #preview {
+#atlas #cloudPlan {
   border-radius: 24px;
   width: auto;
   margin-left: auto;
@@ -265,8 +265,8 @@ button {
   font-size: 14px;
   padding: 8px 13px;
 }
-#atlas #preview:disabled,
-#atlas #castSense:disabled {
+#atlas #cloudPlan:disabled,
+#atlas #castCloud:disabled {
   opacity: 0.48;
   cursor: default;
 }

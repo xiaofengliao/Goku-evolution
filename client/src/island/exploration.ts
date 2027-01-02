@@ -1,10 +1,13 @@
 import { clueFor, rollClue, type Clue, type ClueKind } from './clues.ts'
-import { crossing, dry, seed as randomSource } from './map.ts'
+import { viewport, inFrame, focusHeight, type Viewport } from './view.ts'
+import { floor, crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
 import { distance, reach, pickupRadius, Monster, informant } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
+  cloudDuration,
+  cloudCharge,
   beamDamage,
   beamDuration,
   blindDuration,
@@ -17,9 +20,9 @@ import {
   type Skill,
 } from './techniques.ts'
 import { travelHeight } from './pace.ts'
-import { radiusOf, inRange, radarRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
+import { radiusOf, inRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
-export { screen, inRange, radarRange, senseRange, pickupRadius }
+export { screen, inRange, senseRange, pickupRadius }
 export const maxWater = 50
 export const cost = maxWater
 export const duration = 8 * 60
@@ -34,6 +37,7 @@ export const grid = {
   height: limits.z * 2,
 }
 const cells = grid.width * grid.height
+const terrainHeights = new Float32Array(cells).fill(NaN)
 const index = (x: number, z: number) => {
   const i = Math.floor(x - grid.west),
     j = Math.floor(z - grid.north)
@@ -71,7 +75,7 @@ export type Orb = Point & {
   seen?: Observation
   found?: number
   taken?: number
-  source?: 'radar' | 'sense'
+  source?: 'camera' | 'sense'
 }
 export type Pulse = Point & { time: number; land: number; found: number }
 export type Outcome = 'complete' | 'timeout'
@@ -119,7 +123,9 @@ export class Expedition {
   private visited = new Uint8Array(cells)
   private previousCell = -1
   private returning = false
-  private lastRadar?: Point
+  private view: Viewport
+  private eye = 0
+  private lastFrame?: Point & Viewport
   revealed = 0
   revision = 0
   distance = 0
@@ -127,13 +133,19 @@ export class Expedition {
   elapsed = 0
   ki = maxKi
   private partialKi = 0
-  readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0 }
+  readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast
   water = maxWater
   collected = 0
   outcome?: Outcome
 
-  constructor(nav: Navigation, layout: Layout = scatter(nav), inView: (p: Point) => boolean = () => true) {
+  constructor(
+    nav: Navigation,
+    layout: Layout = scatter(nav),
+    inView: (p: Point) => boolean = () => true,
+    view = viewport(),
+  ) {
+    this.view = view
     this.inView = inView
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
@@ -164,6 +176,52 @@ export class Expedition {
 
   known = (x: number, z: number) => this.fog[index(x, z)] === 1
 
+  // The same frame is used for sightings, map fog and reachable paths.
+  // Keep the position current on simulation ticks and recheck stationary zoom changes.
+  setView(view: Viewport) {
+    this.view = view
+    if (!this.respawning && !this.outcome && !this.airborne) this.scan()
+  }
+  private surveyView() {
+    const { x, z } = this.position
+    const { halfX, halfY, cos, sin, offset } = this.view
+    const last = this.lastFrame
+    if (
+      last &&
+      last.x === x &&
+      last.z === z &&
+      last.halfX === halfX &&
+      last.halfY === halfY &&
+      last.sin === sin &&
+      last.offset === offset
+    )
+      return
+    this.lastFrame = { x, z, ...this.view }
+    const cx = x - grid.west - 0.5,
+      cz = z - grid.north - 0.5
+    let changed = false
+    const left = Math.max(0, Math.ceil(cx - halfX)),
+      right = Math.min(grid.width - 1, cx + halfX)
+    const top = Math.max(0, Math.ceil(cz - (halfY + offset + (this.eye + 2) * cos) / sin))
+    const bottom = Math.min(grid.height - 1, cz + (halfY - offset + (8 - this.eye) * cos) / sin)
+    for (let j = top; j <= bottom; j++)
+      for (let i = left; i <= right; i++) {
+        const k = j * grid.width + i
+        if (this.clarity[k] === 255) continue
+        if (Number.isNaN(terrainHeights[k]))
+          terrainHeights[k] = floor(i + grid.west + 0.5, j + grid.north + 0.5)
+        const up = (terrainHeights[k] - this.eye) * cos - (j - cz) * sin - offset
+        const edge = Math.min(halfX - Math.abs(i - cx), (halfY - Math.abs(up)) / sin)
+        if (edge < 0) continue
+        const value = Math.round(54 + 201 * Math.min(1, edge / 1.75))
+        if (value <= this.clarity[k]) continue
+        if (!this.fog[k] && this.terrain.types[k] === 1) this.revealed++
+        this.clarity[k] = value
+        this.fog[k] = 1
+        changed = true
+      }
+    if (changed) this.revision++
+  }
   // Count land already seen, never objects. Outside the rectangular world is sea.
   private survey(center: Point, range: number, apply: boolean): Area {
     if (
@@ -212,11 +270,22 @@ export class Expedition {
     }
     return { total: land + known + water + ridge, land, known, water, ridge }
   }
-  preview(center: Point = this.position) {
-    return this.survey(center, senseRange, false)
+  preview() {
+    return this.survey(this.position, senseRange, false)
   }
   get channeling() {
-    return this.lastCast?.skill === 'beam' && this.elapsed - this.lastCast.at < beamDuration
+    const cast = this.lastCast
+    if (!cast) return false
+    const age = this.elapsed - cast.at
+    return (
+      (cast.skill === 'beam' && age < beamDuration) ||
+      (cast.skill === 'cloud' && this.elapsed < cast.at + cloudDuration)
+    )
+  }
+  get airborne() {
+    return (
+      this.lastCast?.skill === 'cloud' && this.channeling && this.elapsed >= this.lastCast.at + cloudCharge
+    )
   }
   previewSkill(aim: Aim) {
     return plan(this, this.nav, aim)
@@ -233,6 +302,10 @@ export class Expedition {
     const target = aim.skill === 'beam' ? aim.target : undefined
     const to = result.landing ?? (target ? { x: target.x, z: target.z } : from)
     this.lastCast = { skill, at: this.elapsed, from, to, target }
+    if (skill === 'cloud') {
+      this.pursuing = this.locked = undefined
+      return true
+    }
     if (result.landing) {
       // Only the destination is entered. Do not trace, scout or recharge
       // along the straight line through intervening obstacles.
@@ -319,9 +392,10 @@ export class Expedition {
     return escaped
   }
   get canSense() {
-    return !this.outcome && !this.respawning && !this.offer && this.water >= cost
+    return !this.outcome && !this.respawning && !this.offer && !this.channeling && this.water >= cost
   }
-  sense(center: Point = this.position) {
+  sense() {
+    const center = this.position
     if (!this.canSense || !Number.isFinite(center.x + center.z) || index(center.x, center.z) < 0) return
     this.water -= cost
     const area = this.survey(center, senseRange, true)
@@ -331,7 +405,7 @@ export class Expedition {
     return pulse
   }
   private observe(item: Monster | Orb, pulse?: Point) {
-    const live = inRange(this.position, item)
+    const live = inFrame(this.view, this.position, this.eye, item, item instanceof Monster ? 1 : undefined)
     if (live || (pulse && inRange(pulse, item, senseRange))) {
       if (item instanceof Monster) {
         item.seen ??= {
@@ -361,10 +435,8 @@ export class Expedition {
     }
   }
   private scan(pulse?: Point) {
-    if (!pulse && (this.lastRadar?.x !== this.position.x || this.lastRadar.z !== this.position.z)) {
-      this.survey(this.position, radarRange, true)
-      this.lastRadar = { ...this.position }
-    }
+    this.eye = focusHeight(this.position)
+    if (!pulse) this.surveyView()
     let found = 0
     for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
     if (!this.selected) this.locked = undefined
@@ -376,7 +448,7 @@ export class Expedition {
       if (ball === this.pickupTarget && ball.seen.state !== 'ground') this.cancelPickup()
       if (ball.found === undefined) {
         ball.found = this.elapsed
-        ball.source = pulse ? 'sense' : 'radar'
+        ball.source = pulse ? 'sense' : 'camera'
       }
       if (!known) found++
     }
@@ -468,14 +540,14 @@ export class Expedition {
     this.observe(ball)
     if (ball.found === undefined) {
       ball.found = this.elapsed
-      ball.source = 'radar'
+      ball.source = 'camera'
     }
     ball.state = ball.seen!.state = 'collected'
     ball.taken = this.elapsed
     this.cancelPickup()
     if (++this.collected === this.balls.length) this.outcome = 'complete'
   }
-  advance(p: Point, seconds: number, movementSeconds = seconds) {
+  advance(p: Point, seconds: number, movementSeconds = seconds, updateSight = true) {
     if (this.outcome || this.offer) return
     if (this.elapsed + seconds >= duration) {
       this.elapsed = duration
@@ -499,8 +571,17 @@ export class Expedition {
     do {
       const cast = this.lastCast
       const impact = cast?.target ? cast.at + charge : Infinity
+      const launch = cast?.skill === 'cloud' ? cast.at + cloudCharge : -Infinity
+      const arrival = cast?.skill === 'cloud' ? cast.at + cloudDuration : -Infinity
       const previous = this.elapsed
-      this.elapsed = Math.min(until, previous + 0.05, impact, previous + (this.respawning || Infinity))
+      this.elapsed = Math.min(
+        until,
+        previous + 0.05,
+        impact,
+        previous + (this.respawning || Infinity),
+        launch > previous ? launch : Infinity,
+        arrival > previous ? arrival : Infinity,
+      )
       const dt = this.elapsed - previous
       const motion = seconds ? (movementSeconds * dt) / seconds : 0
       if (this.respawning) {
@@ -512,7 +593,19 @@ export class Expedition {
         }
         continue
       }
-      if (!moving) this.recoverKi(dt)
+      if (cast && previous >= launch && previous < arrival) {
+        // No encounters, regen or discoveries between takeoff and landing.
+        for (const m of this.monsters) {
+          m.strike(absent, this.nav, 0, false)
+          m.advance(absent, this.nav, motion, false, dt)
+        }
+        if (this.elapsed >= arrival) {
+          Object.assign(this.position, cast.to)
+          this.visit(cast.to)
+        }
+        continue
+      }
+      if (!moving && previous >= arrival) this.recoverKi(dt)
       for (const m of this.monsters) {
         const engaged = m === this.fighting || m === cast?.target
         if (!m.profile.attack && !engaged && !m.attackLeft) continue
@@ -534,7 +627,7 @@ export class Expedition {
         }
       }
     } while (this.elapsed < until && !this.offer)
-    if (!this.respawning) this.scan()
+    if (updateSight && !this.respawning && !this.airborne) this.scan()
   }
   private reward(m: Monster) {
     this.defeated++

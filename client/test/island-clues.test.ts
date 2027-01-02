@@ -51,7 +51,7 @@ test('terrain and nearest building come from the map and do not expose exact sta
   }
 })
 
-test('a successful informant gives exactly one choice and preview costs nothing until confirmed', () => {
+test('a successful informant gives exactly one choice and viewing the clue never spends water', () => {
   const outcomes = Array.from({ length: 16 }, (_, i) => kill(i))
   const seed = outcomes.findIndex((r) => r.offer)
   assert.ok(seed >= 0 && outcomes.some((r) => !r.offer))
@@ -72,11 +72,11 @@ test('a successful informant gives exactly one choice and preview costs nothing 
   const alt = kill(seed).chooseClue('building')!
   assert.equal(alt.star, clue.star)
   assert.notEqual(alt.text, clue.text)
-  run.preview(clue.anchor)
+  run.preview()
   assert.equal(run.balls[clue.star].seen, undefined)
   assert.equal(run.water, cost)
   assert.deepEqual(run.fog, fog)
-  assert.ok(run.sense(clue.anchor))
+  assert.ok(run.sense())
   assert.equal(run.water, 0)
   assert.equal(run.pulses.length, 1)
 })
