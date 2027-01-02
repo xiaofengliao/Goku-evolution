@@ -266,6 +266,9 @@
   color: #ade7ca;
   font-size: 0.95em;
 }
+#guardKey {
+  color: #ff816a;
+}
 #legend span:first-child {
   color: #59d5ff;
 }

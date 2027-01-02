@@ -199,7 +199,7 @@
           <div class="mapTabs">
             <button id="walkTab">寻路</button><button id="scanTab">神识 F</button><button id="flyTab">筋斗云 T</button>
           </div>
-          <div id="legend"><span>▨ 已排查</span><span>▣ 龙珠线索</span><span>□ 随身雷达</span></div>
+          <div id="legend"><span>▨ 已排查</span><span>▣ 龙珠线索</span><span>□ 随身雷达</span><span id="guardKey">！大怪</span></div>
           <div id="partFilter" aria-label="筛选怪物掉落"></div>
           <div id="surveyInfo"></div>
           <output id="mapNote" aria-live="polite"></output>
@@ -274,10 +274,13 @@
       </p>
       <div class="pages">
         <section>
-          <h3>岛上怪物</h3>
+          <h3>小怪 · 每只掉一件配件</h3>
+          <p id="smallStats"></p>
           <div id="guideMonsters"></div>
+          <h3>大怪 · 主动攻击，无掉落</h3>
+          <div id="guideGuards"></div>
           <h3>寻珠仪 · 补充耐久与维修</h3>
-          <p>寻珠仪装齐 5 件才能施放神识。完整时每 15 秒回 1 点耐久，也能消耗任意备件补满，每点用 2 件。损坏后击败对应怪物，补齐缺件即回满耐久。</p>
+          <p>寻珠仪装齐 5 件才能施放神识。完整时每 15 秒回 1 点耐久，也能消耗任意备件补满，每点用 2 件。损坏后击败对应小怪，补齐缺件即回满耐久。</p>
           <p>脱战 5 秒后每秒回 15 生命。倒地 5 秒原地复活，已得龙珠会随机重埋一颗。</p>
         </section>
         <section>

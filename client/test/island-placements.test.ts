@@ -9,6 +9,7 @@ import {
   randomSeed,
   scatter,
   roamLayout,
+  patrolArea,
   sectorWidth,
   sectorHeight,
 } from '../src/island/placements.ts'
@@ -35,13 +36,36 @@ test('scattered balls, patrols and random starts are reachable on the enlarged i
       assert.ok(nav.reachable(b.x, b.z) && distance(b, start) >= 75)
       assert.ok(balls.every((q) => q === b || distance(q, b) >= 100))
     }
-    assert.equal(wildlife.length, demo.wildlife.length)
-    for (let j = 0; j < wildlife.length; j += 10) {
-      assert.deepEqual(
-        wildlife.slice(j, j + 10).map((m) => m.id),
-        [5, 6, 4, 9, 2, 5, 6, 4, 9, 2],
-      )
+    // An actor slot keeps its species across roaming and every new seed.
+    assert.deepEqual(
+      wildlife.map((m) => m.id),
+      demo.wildlife.map((m) => m.id),
+    )
+    const counts = new Map<number, number>()
+    for (const m of wildlife) counts.set(m.id, (counts.get(m.id) ?? 0) + 1)
+    assert.deepEqual(Object.fromEntries(counts), {
+      5: 195,
+      6: 195,
+      1: 195,
+      3: 195,
+      7: 195,
+      2: 168,
+      4: 168,
+      9: 96,
+    })
+    const areas = new Map<ReturnType<typeof patrolArea>, Set<number>>()
+    for (const p of wildlife) {
+      assert.ok(nav.reachable(p.x, p.z) && distance(start, p) > 10)
+      const area = patrolArea(nav, p)
+      if (!areas.has(area)) areas.set(area, new Set())
+      const ids = areas.get(area)!
+      assert.ok(!ids.has(p.id))
+      ids.add(p.id)
     }
-    for (const p of wildlife) assert.ok(nav.reachable(p.x, p.z) && distance(start, p) > 10)
+    assert.equal(areas.size, 195)
+    for (const ids of areas.values()) {
+      assert.ok(ids.size === 7 || ids.size === 8)
+      assert.ok([5, 6, 1, 3, 7].every((id) => ids.has(id)))
+    }
   }
 })

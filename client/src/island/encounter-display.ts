@@ -10,7 +10,7 @@ import {
   type Monster,
   type Spawn,
 } from './encounters'
-import { species } from './creatures'
+import { hoverHeight, species } from './creatures'
 import { type Expedition } from './exploration'
 import { floor, type Point } from './map'
 
@@ -193,7 +193,7 @@ export function encounterDisplay(
         end = fighting,
         id = end.id
       a.set(p.x, floor(p.x, p.z) + 1.16, p.z)
-      b.set(end.x, floor(end.x, end.z) + species[id].height * 0.55 + (id === 7 ? 0.63 : 0), end.z)
+      b.set(end.x, floor(end.x, end.z) + species[id].height * 0.55 + hoverHeight(id), end.z)
       const counter = fighting.recoil !== undefined
       const t = fighting.recoil ?? (time * 3 + 0.5) % 1
       halo.material.color.setHex(counter ? 0xff3322 : 0xffa132)
@@ -242,7 +242,7 @@ export function encounterDisplay(
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)
-      project.y += info.height * 1.04 + (id === 7 ? 0.7 : 0)
+      project.y += info.height * 1.04 + hoverHeight(id)
       project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true

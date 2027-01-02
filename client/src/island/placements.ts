@@ -11,7 +11,7 @@ import {
   type Point,
 } from './plan.ts'
 import { passage, relief } from './ridges.ts'
-import { distance, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { distance, driller, earthshaker, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
 import { parts } from './gear.ts'
 import type { Navigation } from './navigation.ts'
 
@@ -36,6 +36,13 @@ export const columns = 20,
 export const sectorWidth = (limits.x * 2) / columns,
   sectorHeight = (limits.z * 2) / rows
 export const restockSeconds = 20
+// Pre-expansion density: 14 rhinos, 14 drillers and 8 earthshakers on
+// ~55k walkable tiles. The new island has ~12 times as much usable land.
+export const guards = [
+  { id: 2, count: 168 },
+  { id: driller, count: 168 },
+  { id: earthshaker, count: 96 },
+] as const
 const west = midX - limits.x,
   north = midZ - limits.z
 export const sectorOf = (p: Point) =>
@@ -78,7 +85,7 @@ function habitat(nav: Navigation) {
   cache.set(nav, value)
   return value
 }
-function pick(sites: Point[], random: () => number, valid: (p: Point) => boolean) {
+function pick(sites: readonly Point[], random: () => number, valid: (p: Point) => boolean) {
   const start = Math.floor(random() * sites.length)
   for (let i = 0; i < sites.length; i++) {
     const p = sites[(start + i) % sites.length]
@@ -105,33 +112,47 @@ function populate(nav: Navigation, start: Point, random: () => number) {
       }
     return true
   }
-  for (const sector of habitat(nav).sectors) {
-    if (!sector.length) continue
-    for (let copy = 0; copy < 2; copy++)
-      for (const { monster: id } of parts) {
-        const slot = wildlife.length
-        let site: Point | undefined
-        for (const r of [13, 9, 6, 4]) {
-          site = pick(
-            sector,
-            random,
-            (p) =>
-              distance(start, p) > Math.min(18, r + 8) &&
-              spaced(p, r) &&
-              destinations.every((q) => distance(p, q) > 2) &&
-              orbs.every((q) => distance(p, q) > 2) &&
-              patrolSite(p, id, slot, nav),
-          )
-          if (site) break
-        }
-        if (!site) throw Error('No safe patrol site')
-        const k = bin(site)
-        if (!bins.has(k)) bins.set(k, [])
-        bins.get(k)!.push(site)
-        wildlife.push({ ...site, id })
-      }
+  function place(sector: Point[], id: number) {
+    const slot = wildlife.length
+    let site: Point | undefined
+    for (const r of [16, 13, 9, 6, 4]) {
+      site = pick(
+        sector,
+        random,
+        (p) =>
+          distance(start, p) > Math.min(18, r + 8) &&
+          spaced(p, r) &&
+          destinations.every((q) => distance(p, q) > 2) &&
+          orbs.every((q) => distance(p, q) > 2) &&
+          patrolSite(p, id, slot, nav),
+      )
+      if (site) break
+    }
+    if (!site) throw Error('No safe patrol site')
+    const k = bin(site)
+    if (!bins.has(k)) bins.set(k, [])
+    bins.get(k)!.push(site)
+    wildlife.push({ ...site, id })
+  }
+  // Visit a seeded permutation cyclically. Each sector gets two or three
+  // guards, never two of one species. Keep the actor IDs stable across runs.
+  const sectors = habitat(nav).sectors.filter((s) => s.length)
+  for (let i = sectors.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[sectors[i], sectors[j]] = [sectors[j], sectors[i]]
+  }
+  let cursor = 0
+  for (const { id, count } of guards) {
+    for (let i = 0; i < count; i++) place(sectors[cursor++ % sectors.length], id)
+  }
+  for (const sector of sectors) {
+    for (const { monster } of parts) place(sector, monster)
   }
   return wildlife
+}
+export function patrolArea(nav: Navigation, p: Point): readonly Point[] {
+  const { sectors, groups } = habitat(nav)
+  return sectors[groups[sectorOf(p)]]
 }
 export function replacePatrol(
   nav: Navigation,
@@ -142,8 +163,7 @@ export function replacePatrol(
   inView: (p: Point) => boolean,
   random: () => number,
 ) {
-  const { sectors, groups } = habitat(nav)
-  const sites = sectors[groups[sectorOf(old)]]
+  const sites = patrolArea(nav, old)
   const target = pick(
     sites,
     random,

@@ -28,6 +28,8 @@ export const rhinoRange = 7.5
 export const rhinoWindup = 0.45
 export const rhinoDamage = 34
 export const strikePeriod = 0.8
+export const smallHp = 20
+export const retaliationDamage = 2
 const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
 const patrolRadius = 7.5
@@ -90,8 +92,11 @@ export const profiles: Record<
     hp: 120,
     attack: slam,
   },
-  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 20 },
-  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 35 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: smallHp },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: smallHp },
+  1: { alert: 0, radius: 4.2, speed: 2.5, hp: smallHp },
+  3: { alert: 0, radius: 3.6, speed: 2.1, hp: smallHp },
+  7: { alert: 0, radius: 3.2, speed: 1.9, hp: smallHp },
 }
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
@@ -211,7 +216,7 @@ export class Monster implements Point {
     if (this.attackLeft > 1e-9) return 0
     this.struck = true
     this.attackLeft += attack ? attack.period : this.id === 6 ? tuskPeriod : retaliationPeriod
-    return attack?.damage ?? 2
+    return attack?.damage ?? retaliationDamage
   }
   private patrol(nav: Navigation) {
     this.activity = 'patrol'

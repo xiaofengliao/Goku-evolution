@@ -21,7 +21,7 @@ export const species = [
   },
   {
     name: '疾风狸',
-    role: '抢夺',
+    role: '风轮',
     height: 1.54,
     text: '红围巾和黑眼罩是它的标记。大尾巴在转弯时保持平衡，适合在树丛间抄近路。',
   },
@@ -33,7 +33,7 @@ export const species = [
   },
   {
     name: '巡光蝠',
-    role: '侦察',
+    role: '镜片',
     height: 1.25,
     text: '独眼透过金色镜环观察地面。扇翼时露出的亮色翼膜让它在远处也容易辨认。',
   },
@@ -47,15 +47,15 @@ export const species = [
     name: '豆芽怪',
     role: '叶芯',
     height: 1.25,
-    text: '头顶的双叶会随呼吸轻轻摇摆。常在草甸和林边成对出没。',
+    text: '头顶的双叶会随呼吸轻轻摇摆。在原地附近小范围巡逻。',
   },
   {
     name: '野猪怪',
-    role: '反击',
+    role: '兽牙',
     height: 1.56,
     text: '迎战时会停下巡逻，低头蓄力后用獠牙顶撞，短暂打断连拳。致盲期间无法还击。',
   },
-  { name: '飞翼蜥', role: '图鉴收藏', height: 1.34, text: '展开蓝紫色的翼膜，在树梢和山路上空盘旋。' },
+  { name: '飞翼蜥', role: '翼膜', height: 1.34, text: '展开蓝紫色的翼膜，在树梢和山路上空盘旋。' },
   {
     name: '岩甲兽',
     role: '图鉴收藏',
@@ -69,6 +69,8 @@ export const species = [
     text: `抬起前爪后猛击地面，攻击半径 ${slam.range} 格。首次蓄力 ${slam.windup} 秒，每隔 ${slam.period} 秒造成 ${slam.damage} 点伤害。趁它抬爪时撤出红圈，或用太阳拳打断。`,
   },
 ] as const
+
+export const hoverHeight = (id: number) => (id === 3 || id === 7 ? 0.63 : 0)
 
 const ink = '#23192d',
   ivory = '#ffefbf',
@@ -748,7 +750,7 @@ export function creature(index: number) {
         for (const fist of fists) if (fist) fist.rotation.x += 0.6 * draw - 1.54 * punch
       }
     }
-    if (wings[0]) rig.position.y = rest + 0.63 + 0.12 * breath
+    if (wings[0]) rig.position.y = rest + hoverHeight(index) + 0.12 * breath
     rig.scale.y = form!.scale.y * (1 + 0.017 * breath - 0.065 * kick)
     if (index === 0 && motion) {
       rig.rotation.x += (0.5 - lift) * 0.18

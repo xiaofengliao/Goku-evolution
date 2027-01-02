@@ -20,7 +20,7 @@ test('damage uses remaining durability and selects distinct installed parts', ()
 })
 test('two back-to-back scans break all five parts, repair keeps the load and restores full durability', () => {
   const g = new Gear()
-  for (const id of [5, 6, 4, 9, 2]) assert.ok(g.take(partFor(id)))
+  for (const id of [5, 6, 1, 3, 7]) assert.ok(g.take(partFor(id)))
   assert.equal(g.load, capacity)
   assert.deepEqual(g.use(Math.random), [])
   assert.equal(g.charge, 5)

@@ -7,9 +7,9 @@ export const sparesPerPoint = 2
 export const parts = [
   { key: 'A', name: '叶芯', color: '#99ed79', monster: 5 },
   { key: 'B', name: '兽牙', color: '#ffb275', monster: 6 },
-  { key: 'C', name: '钻头', color: '#88e0ff', monster: 4 },
-  { key: 'D', name: '甲片', color: '#eaabff', monster: 9 },
-  { key: 'E', name: '犀角', color: '#ffe16d', monster: 2 },
+  { key: 'C', name: '风轮', color: '#88e0ff', monster: 1 },
+  { key: 'D', name: '镜片', color: '#eaabff', monster: 3 },
+  { key: 'E', name: '翼膜', color: '#ffe16d', monster: 7 },
 ] as const
 export const partFor = (monster: number) => parts.findIndex((p) => p.monster === monster)
 export const partName = (i: number) => parts[i].key + '·' + parts[i].name

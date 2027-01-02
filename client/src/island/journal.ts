@@ -144,7 +144,11 @@ export function journal(
     }
     if (defeated !== run.defeated && run.lastDefeat) {
       const { id, part, stored } = run.lastDefeat
-      notify(species[id].name + ' · ' + partName(part) + (stored ? ' 已入包' : ' · 背包满，点备用件交换'))
+      notify(
+        part === undefined
+          ? '击败' + species[id].name + ' · 无掉落'
+          : species[id].name + ' · ' + partName(part) + (stored ? ' 已入包' : ' · 背包满，点备用件交换'),
+      )
       defeated = run.defeated
     }
     if (run.lastDig && run.lastDig !== lastDig) {

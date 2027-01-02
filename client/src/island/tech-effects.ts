@@ -2,7 +2,7 @@ import * as T from 'three'
 import { canvasMap } from '../shapes'
 import type { Expedition } from './exploration'
 import { floor } from './map'
-import { species } from './creatures'
+import { hoverHeight, species } from './creatures'
 import { beamDuration, charge } from './techniques'
 
 const tau = Math.PI * 2
@@ -70,7 +70,7 @@ export function techniqueEffects(scene: T.Scene) {
         const star = dazed.children[count++]
         star.position.set(
           m.x + 0.58 * Math.cos(a),
-          floor(m.x, m.z) + species[m.id].height + (m.id === 7 ? 0.86 : 0.18),
+          floor(m.x, m.z) + species[m.id].height + hoverHeight(m.id) + 0.18,
           m.z + 0.58 * Math.sin(a),
         )
         star.scale.set(0.11, 0.21, 0.11)
@@ -94,7 +94,8 @@ export function techniqueEffects(scene: T.Scene) {
         wave.position.addScaledVector(hand, 0.5)
       }
       const p = cast.target ?? cast.to
-      end.set(p.x, floor(p.x, p.z) + 1, p.z)
+      const aimHeight = cast.target ? species[cast.target.id].height * 0.55 + hoverHeight(cast.target.id) : 1
+      end.set(p.x, floor(p.x, p.z) + aimHeight, p.z)
       wave.lookAt(end)
       const t = Math.max(0, (age - charge) / (beamDuration - charge))
       const size = 0.11 + 0.34 * Math.min(1, age / charge) + 0.04 * Math.sin(age * 33)

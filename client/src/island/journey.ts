@@ -1,9 +1,11 @@
-import { partFor, partName } from './gear'
+import { parts, partName } from './gear'
 import * as T from 'three'
 import { orbImages } from '../relics'
 import type { Expedition } from './exploration'
 import {
   profiles,
+  smallHp,
+  retaliationDamage,
   earthshaker,
   slam,
   rhinoDamage,
@@ -24,9 +26,7 @@ import { scenery, giftArt, nightSky } from './story-art'
 const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
-const enemies: [number, string][] = [
-  [5, '不主动进攻。靠近后连拳即可击败。'],
-  [6, '会用獠牙反击，打断连拳节奏。'],
+const guardTips: [number, string][] = [
   [2, `红圈内每拳 ${rhinoDamage} 点。`],
   [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点。`],
   [
@@ -98,7 +98,26 @@ export function journey(start: (code?: number) => void, home: () => void, report
   }
   function briefing() {
     if (!el('guideMonsters').childElementCount) {
-      for (const [id, tip] of enemies.sort(([a], [b]) => partFor(a) - partFor(b))) {
+      el('smallStats').textContent =
+        '体力均为 ' +
+        smallHp +
+        '，受到攻击才会反击，每次 ' +
+        retaliationDamage +
+        ' 点伤害。野猪怪的顶撞会短暂打断连拳。'
+      for (const [i, { monster, color }] of parts.entries()) {
+        const item = document.createElement('div')
+        item.innerHTML =
+          '<img alt="" src="' +
+          art.monster(monster) +
+          '"/><div><b>' +
+          species[monster].name +
+          '</b><em>' +
+          partName(i) +
+          '</em></div>'
+        item.querySelector('em')!.style.color = color
+        el('guideMonsters').append(item)
+      }
+      for (const [id, tip] of guardTips) {
         const profile = profiles[id]
         const item = document.createElement('div')
         item.innerHTML =
@@ -106,14 +125,12 @@ export function journey(start: (code?: number) => void, home: () => void, report
           art.monster(id) +
           '"/><div><b>' +
           species[id].name +
-          '</b><em>' +
-          partName(partFor(id)) +
-          ' · 体力 ' +
+          '</b><em>体力 ' +
           profile.hp +
           '</em><p>' +
           tip +
           '</p></div>'
-        el('guideMonsters').append(item)
+        el('guideGuards').append(item)
       }
       for (const [selector, label, tip, cost] of skills) {
         const button = document.querySelector('#deck ' + selector)!

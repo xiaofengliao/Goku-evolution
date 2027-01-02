@@ -13,6 +13,7 @@ import {
   rhinoWindup,
   damagePerSecond,
   meleeSeconds,
+  lootText,
   profiles,
 } from '../src/island/encounters.ts'
 import { scatter } from '../src/island/placements.ts'
@@ -27,7 +28,7 @@ const displayLayout = {
 }
 test('patrol routes stay on navigable ground with distinct movement and damage profiles', () => {
   const run = new Expedition(nav, scatter(nav, 42))
-  for (const m of run.monsters.slice(0, 120)) {
+  for (const m of run.monsters) {
     let far = 0
     for (let i = 0; i < 60; i++) {
       const from = { x: m.x, z: m.z }
@@ -192,8 +193,8 @@ test('earthshaker stops to wind up, slams every 1.6 seconds and resets after a d
   assert.equal(m.strike(spawn, nav, 0.01, false), 48)
 })
 
-test('one part per kill, no duplicate drops, same species returns by 20 seconds', () => {
-  for (const [i, id] of [5, 6, 4, 9, 2].entries()) {
+test('one part per small kill, no duplicate drops, same species returns by 20 seconds', () => {
+  for (const [i, id] of [5, 6, 1, 3, 7].entries()) {
     const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id }] })
     const m = run.monsters[0]
     m.hp = 10
@@ -211,6 +212,46 @@ test('one part per kill, no duplicate drops, same species returns by 20 seconds'
     assert.equal(replacement.hp, profiles[id].hp)
     assert.equal(run.defeated, 1)
     assert.equal(run.gear.load, 6)
+  }
+})
+test('all five small species have the same health and only retaliate for two damage', () => {
+  for (const [part, id] of [5, 6, 1, 3, 7].entries()) {
+    const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id }] })
+    const m = run.monsters[0]
+    assert.equal(m.hp, 20)
+    assert.equal(m.strike(spawn, nav, 2, false), 0)
+    assert.ok(run.engage())
+    run.advance(spawn, 2.4)
+    assert.equal(run.hp, fullHp - 2)
+    assert.equal(m.hp, 0)
+    assert.deepEqual(run.lastDefeat, { id, part, stored: true })
+    assert.equal(lootText(id)[0], 'ABCDE'[part])
+  }
+})
+
+test('big guards give no parts or exchange offers, but still count as defeats and respawn', () => {
+  for (const id of [2, driller, earthshaker]) {
+    for (const beam of [false, true]) {
+      const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id }] })
+      const m = run.monsters[0]
+      m.hp = 10
+      if (beam) {
+        for (let i = 0; i < 5; i++) run.gear.take(i)
+        run.gear.take(3)
+        assert.ok(run.cast({ skill: 'beam', target: m }))
+      } else assert.ok(run.engage())
+      const before = JSON.stringify(run.gear)
+      run.advance(spawn, 1.01)
+      assert.equal(run.defeated, 1)
+      assert.equal(m.hp, 0)
+      assert.equal(lootText(id), '无掉落')
+      assert.deepEqual(run.lastDefeat, { id, stored: false })
+      assert.equal(JSON.stringify(run.gear), before)
+      run.advance(spawn, 20)
+      assert.notEqual(run.monsters[0], m)
+      assert.equal(run.monsters[0].id, id)
+      assert.equal(run.monsters[0].hp, profiles[id].hp)
+    }
   }
 })
 test('boar counter delays punches unless blinded', () => {

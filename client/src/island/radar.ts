@@ -22,6 +22,7 @@ import {
 } from './map'
 import type { Navigation } from './navigation'
 
+const guardMark = { key: '!', color: '#ff816a' }
 const scale = 2,
   w = grid.width * scale,
   h = grid.height * scale
@@ -335,7 +336,7 @@ export function radar(
         if (!p || !m.hp || (local && (Math.abs(pos.x - p.x) > 54 || Math.abs(pos.z - p.z) > 54))) continue
         const id = partFor(m.id)
         if (!local && (filter === -1 ? !p.live : filter >= 0 && filter !== id)) continue
-        const part = parts[id],
+        const part = id < 0 ? guardMark : parts[id],
           r = local ? 7 : filter >= 0 ? 15 : 11
         c.globalAlpha = p.live ? 1 : 0.88
         c.beginPath()
@@ -461,7 +462,7 @@ export function radar(
       commit.textContent = '起飞'
     } else {
       info.textContent = run
-        ? '点地图预览路线，右键直接出发。上方字母可筛选对应怪物最后出现的位置。'
+        ? '点地图预览路线，右键直接出发。用 A–E 筛选掉落零件的小怪。'
         : '自由漫游 · 点选空地，步行或直接传送。'
       commit.textContent = run ? '前往' : '传送'
     }
