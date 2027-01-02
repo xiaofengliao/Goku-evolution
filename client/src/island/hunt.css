@@ -1,7 +1,6 @@
 :root {
   --sense-yellow: #ffda48;
   --ki-blue: #50dfff;
-  --feedback-left: calc(clamp(30px, 6vw, 114px) + env(safe-area-inset-left));
 }
 [hidden] {
   display: none !important;
@@ -222,21 +221,18 @@ button {
 }
 #feedback {
   position: absolute;
-  bottom: calc(var(--pad) + env(safe-area-inset-bottom));
-  left: var(--feedback-left);
+  bottom: calc(var(--deck-bottom) + var(--deck-height) + 14px);
+  left: 0;
+  right: 0;
+  margin: auto;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
-  width: min(480px, 100vw - var(--feedback-left) - 405px - env(safe-area-inset-right));
+  width: min(600px, 92vw);
   text-align: center;
   pointer-events: none;
   z-index: 1;
-}
-@media (min-width: 1280px) and (min-height: 560px) and (pointer: fine) {
-  .hunt #feedback {
-    width: min(480px, 50vw - var(--feedback-left) - 262px);
-  }
 }
 #news,
 #visionDone span,
@@ -262,7 +258,6 @@ button {
 @media (max-width: 940px), (max-height: 520px) {
   #feedback {
     gap: 4px;
-    width: min(400px, 100vw - var(--feedback-left) - 370px - env(safe-area-inset-right));
   }
   #news,
   #visionDone span,
@@ -278,24 +273,6 @@ button {
     padding: 4px 8px;
     font-size: 12px;
     border-radius: 14px;
-  }
-}
-@media (max-width: 560px) {
-  #feedback {
-    bottom: calc(var(--pad) + 54px + env(safe-area-inset-bottom));
-    width: calc(100vw - var(--feedback-left) - var(--pad));
-  }
-}
-@media (max-width: 520px) and (any-pointer: coarse) {
-  #feedback {
-    bottom: calc(var(--pad) + env(safe-area-inset-bottom));
-    width: calc(
-      100vw - var(--feedback-left) - var(--pad) - 34px - 4 * clamp(37px, 11vw, 44px) -
-        env(safe-area-inset-right)
-    );
-  }
-  #overlay #pickup {
-    min-width: 0;
   }
 }
 #atlas #cloudPlan {
@@ -754,7 +731,8 @@ button {
 }
 #atlasMap.aiming,
 #island.aiming,
-#island.aiming + #overlay #signs .tag {
+#island.aiming ~ #overlay #signs .tag,
+#island.warp ~ #overlay #chart {
   cursor:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23172732' stroke-width='5'/%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23ffde65' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white' stroke='%23172732'/%3E%3C/svg%3E")
       16 16,
@@ -763,7 +741,7 @@ button {
 #island:not(.aiming) {
   cursor: default;
 }
-#island.warp + #overlay #signs .tag {
+#island.warp ~ #overlay #signs .tag {
   pointer-events: none;
 }
 @media (max-height: 520px), (max-width: 780px) {

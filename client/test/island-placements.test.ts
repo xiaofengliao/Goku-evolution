@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance, driller } from '../src/island/encounters.ts'
+import { distance, driller, earthshaker } from '../src/island/encounters.ts'
 import { Expedition, cost, pickupRadius } from '../src/island/exploration.ts'
 import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
@@ -88,7 +88,7 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      [0, 0, 0, ...Array(14).fill(2), ...Array(14).fill(driller)],
+      [0, 0, 0, ...Array(14).fill(2), ...Array(14).fill(driller), ...Array(8).fill(earthshaker)],
     )
     assert.equal(run.plants.length, 165)
     assert.deepEqual(

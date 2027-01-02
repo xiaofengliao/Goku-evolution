@@ -27,7 +27,7 @@ export function flightPhase(age: number) {
 }
 export const techniques = {
   cloud: { name: '筋斗云', cost: 80, range: Infinity },
-  warp: { name: '瞬间移动', cost: 30, range: 18 },
+  warp: { name: '瞬间移动', cost: 30, range: 30 },
   beam: { name: '龟派气功', cost: 60, range: 21 },
   flare: { name: '太阳拳', cost: 60, range: 20 },
 }
@@ -35,7 +35,7 @@ export type Skill = keyof typeof techniques
 export const skills = ['warp', 'beam', 'flare'] as const
 export type Aim =
   | { skill: 'cloud'; point?: Point }
-  | { skill: 'warp'; point?: Point }
+  | { skill: 'warp'; point?: Point; minimap?: boolean }
   | { skill: 'beam'; target?: Monster }
   | { skill: 'flare' }
 export type Cast = {
@@ -93,13 +93,33 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     const d = distance(run.position, p)
     if (!Number.isFinite(d) || d > spec.range) return invalid('落点超出范围')
     if (d < 1) return invalid('落点离自己太近')
-    if (!run.known(p.x, p.z) || !nav.valid(p.x, p.z)) return invalid('这里无法落脚，请换个位置')
+    if (!run.known(p.x, p.z)) return invalid('这里还未探明')
     const nearby = run.monsters.filter((m) => m.seen?.live)
-    if (nearby.some((m) => distance(m, p) < 1.65)) return invalid('离怪物太近，换个落点')
+    const occupied = (point: Point) => nearby.some((m) => distance(m, point) < 1.65)
+    let landing = { x: p.x, z: p.z }
+    // A minimap pixel can cover an entire tree. Only correct clicks on
+    // blocked terrain, keeping both the click and the landing in known range.
+    if (aim.minimap && !nav.valid(p.x, p.z)) {
+      let best = Infinity
+      for (let dx = -1.5; dx <= 1.5; dx += 0.5) {
+        for (let dz = -1.5; dz <= 1.5; dz += 0.5) {
+          const offset = Math.hypot(dx, dz)
+          if (offset > 1.5 || offset >= best) continue
+          const point = { x: p.x + dx, z: p.z + dz }
+          const reach = distance(run.position, point)
+          if (reach < 1 || reach > spec.range || !run.known(point.x, point.z)) continue
+          if (!nav.valid(point.x, point.z) || occupied(point)) continue
+          landing = point
+          best = offset
+        }
+      }
+    }
+    if (!nav.valid(landing.x, landing.z)) return invalid('这里无法落脚，请换个位置')
+    if (occupied(landing)) return invalid('离怪物太近，换个落点')
     return {
       error,
-      landing: { x: p.x, z: p.z },
-      targets: nearby.filter((m) => m.alerts(p) || m.detects(p, nav)),
+      landing,
+      targets: nearby.filter((m) => m.alerts(landing) || m.detects(landing, nav)),
     }
   }
   const targets = contacts(run, skill)

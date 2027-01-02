@@ -109,7 +109,7 @@ test('only stationary game time restores ki at 1/s, including partial seconds ac
   run.advance(run.position, 0.15)
   assert.equal(run.ki, maxKi - 1)
 })
-test('beam costs exactly 60 ki and a ranged kill does not refill ki', () => {
+test('beam costs exactly 60 ki and defeating a monster without a bounty does not refill ki', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters.find((m) => m.id === 8)!
   run.spirit = cost
@@ -334,4 +334,35 @@ test('cloud flight keeps the destination in view throughout the final descent', 
   const landing = flightPhase(cloudDuration - 0.25)
   assert.equal(landing.travel, 1)
   assert.ok(landing.lift > 0.45 && landing.lift < 0.55)
+})
+
+test('warp reaches exactly 30 tiles after scouting and still rejects fog and longer jumps', () => {
+  const run = new Expedition(nav, { orbs: [], wildlife: [] })
+  const edge = { ...spawn, x: spawn.x + 30 }
+  const beyond = { ...spawn, x: spawn.x + 30.01 }
+  assert.equal(techniques.warp.range, 30)
+  assert.ok(!run.cast({ skill: 'warp', point: edge }))
+  assert.ok(!run.cast({ skill: 'warp', point: edge, minimap: true }))
+  run.spirit = cost
+  run.sense()
+  assert.ok(run.known(beyond.x, beyond.z) && nav.valid(beyond.x, beyond.z))
+  assert.ok(!run.cast({ skill: 'warp', point: beyond }))
+  assert.ok(run.cast({ skill: 'warp', point: edge }))
+  assert.deepEqual(run.position, edge)
+  assert.equal(run.ki, initialKi - 30)
+})
+
+test('only minimap warps adjust for a small obstacle, never for fog or extra reach', () => {
+  const run = new Expedition(nav, { orbs: [spawn], wildlife: [] })
+  run.advance(bridge(4), 0)
+  const point = onBridge(bridges[1], 0, 2)
+  assert.ok(!nav.valid(point.x, point.z))
+  assert.ok(!run.cast({ skill: 'warp', point }))
+  assert.ok(!run.cast({ skill: 'warp', point: bridge(-27), minimap: true }))
+  const aim = { skill: 'warp', point, minimap: true } as const
+  const landing = run.previewSkill(aim).landing
+  assert.ok(landing && distance(point, landing) <= 1.5 && nav.valid(landing.x, landing.z))
+  assert.ok(run.cast(aim))
+  assert.deepEqual(run.position, landing)
+  assert.equal(run.ki, initialKi - 30)
 })

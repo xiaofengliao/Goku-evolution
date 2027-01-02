@@ -4,6 +4,8 @@ import { clock, maxSpirit, cost, type Expedition } from './exploration'
 import { blindDuration } from './techniques'
 import { formatSeed } from './placements'
 import { orbs } from './plan'
+import { species } from './creatures'
+import { profiles } from './encounters'
 
 const el = (id: string) => document.getElementById(id)!
 const pct = (f: number) => (100 * f).toFixed(1) + '%'
@@ -155,7 +157,13 @@ export function journal(
         notify(
           gain.amount ? name + ' · ' + gauge + ' +' + gain.amount : '已采集' + name + ' · ' + gauge + '已满',
         )
-      } else notify('击败怪物')
+      } else if (run.lastDefeat) {
+        const { id, ki, spirit } = run.lastDefeat
+        const reward = profiles[id].bounty
+          ? ' · ' + (ki ? '气 +' + ki : '气已满') + ' · ' + (spirit ? '灵力 +' + spirit : '灵力已满')
+          : ''
+        notify('击败' + species[id].name + reward)
+      }
       lastHarvest = run.lastHarvest
       defeated = run.defeated
     }

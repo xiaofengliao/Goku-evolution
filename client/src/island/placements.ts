@@ -13,7 +13,7 @@ import {
   type Point,
 } from './plan.ts'
 import { passage } from './ridges.ts'
-import { distance, driller, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { distance, driller, earthshaker, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
 import { supplies, supplyKinds, type Plant } from './supplies.ts'
 import type { Navigation } from './navigation.ts'
 
@@ -73,9 +73,13 @@ function open(nav: Navigation, { x, z }: Point) {
   return true
 }
 
-// Display and hunt use the same ordering for the three active species.
+// Display and hunt use the same ordering for all active species.
 const patrolCount = 14
-const patrolTypes: number[] = [...Array(patrolCount).fill(2), ...Array(patrolCount).fill(driller)]
+const patrolTypes: number[] = [
+  ...Array(patrolCount).fill(2),
+  ...Array(patrolCount).fill(driller),
+  ...Array(8).fill(earthshaker),
+]
 const sitesByIsland = new WeakMap<Navigation, Point[]>()
 function openSites(nav: Navigation) {
   const cached = sitesByIsland.get(nav)

@@ -73,7 +73,11 @@ function boundary(rx: number, rz: number, kind: 'sleep' | 'alarm' | 'attack') {
   }
   return { ring, show }
 }
-export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wildlife: Spawn[]) {
+export function encounterDisplay(
+  scene: T.Scene,
+  select: (i: number, event: PointerEvent) => void,
+  wildlife: Spawn[],
+) {
   const signs = document.getElementById('signs')!
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const marker = new T.Mesh(
@@ -94,9 +98,11 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     tag.className = 'tag'
     // A moving label can leave the pointer before release. Capture it on press.
     tag.onpointerdown = (e) => {
-      if (e.button === 0) tag.setPointerCapture(e.pointerId)
+      if (e.button === 0 || e.button === 2) tag.setPointerCapture(e.pointerId)
     }
-    tag.onclick = () => select(i)
+    tag.onpointerup = (e) => {
+      if (tag.hasPointerCapture(e.pointerId) && (e.button === 0 || e.button === 2)) select(i, e)
+    }
     tag.innerHTML =
       '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b>'
     const hp = document.createTextNode('')

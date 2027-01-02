@@ -3,7 +3,15 @@ import { supplyText, supplies, type Plant } from './supplies'
 import { drawPlant } from './plants'
 import { techniques, cloudCharge } from './techniques'
 import { grid, screen, clock, type Expedition, type Collectible } from './exploration'
-import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles } from './encounters'
+import {
+  activities,
+  lootText,
+  meleeSeconds,
+  alertOpacity,
+  driller,
+  earthshaker,
+  profiles,
+} from './encounters'
 import { mist, fogOpacity } from './fog'
 import { orbImages, orbReticle } from '../relics'
 import { species } from './creatures'
@@ -31,7 +39,7 @@ import type { Navigation } from './navigation'
 // Leave a little room around attack ranges so the north and south edges
 // stay visible in the rectangular skill picker. Clicks use the same scale.
 export function localScale(canvas: HTMLCanvasElement) {
-  return Math.min(canvas.width, canvas.height) / (2.16 * screen.x)
+  return Math.min(canvas.width, canvas.height) / (2.16 * Math.max(screen.x, techniques.warp.range))
 }
 
 // One north-up chart for both the moving compass and the full island.
@@ -274,6 +282,7 @@ export function radar(
     0: '蟾',
     2: '犀',
     [driller]: '钻',
+    [earthshaker]: '震',
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
@@ -805,7 +814,14 @@ export function radar(
     layers.setAttribute('aria-pressed', 'false')
     forecasting = false
   }
-  function draw(yaw: number, path: Point[], time: number) {
+  function warpPoint(e: MouseEvent): Point {
+    const rect = canvas.getBoundingClientRect()
+    return {
+      x: pos.x + ((e.clientX - rect.left) / rect.width - 0.5) * 2 * compassRange,
+      z: pos.z + ((e.clientY - rect.top) / rect.height - 0.5) * 2 * compassRange,
+    }
+  }
+  function draw(yaw: number, path: Point[], time: number, warping: boolean) {
     heading = yaw
     ctx.fillStyle = run ? '#123446' : '#1b7589'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -816,6 +832,19 @@ export function radar(
     paper(ctx, path)
     intelligence(ctx, 'compass', time)
     ctx.restore()
+    if (warping) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(radius, radius, (radius * techniques.warp.range) / compassRange, 0, 2 * Math.PI)
+      ctx.lineWidth = 7
+      ctx.strokeStyle = '#123730'
+      ctx.stroke()
+      ctx.lineWidth = 4
+      ctx.strokeStyle = '#83ffce'
+      ctx.setLineDash([10, 5])
+      ctx.stroke()
+      ctx.restore()
+    }
     arrow(ctx, radius, radius, yaw, 1.1)
     ctx.fillStyle = '#fffad9'
     ctx.font = 'bold 22px system-ui'
@@ -849,5 +878,5 @@ export function radar(
     intelligence(g, 'local')
     g.restore()
   }
-  return { dialog, draw, open, setRun, localMap, base, scale }
+  return { dialog, draw, open, setRun, localMap, warpPoint, base, scale }
 }

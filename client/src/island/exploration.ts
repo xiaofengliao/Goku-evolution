@@ -102,6 +102,7 @@ export class Expedition {
   pursuing?: Monster
   fighting?: Monster
   defeated = 0
+  lastDefeat?: { id: number; ki: number; spirit: number }
   earned = 0
   lastHarvest?: { kind: SupplyKind; amount: number }
   hp = fullHp
@@ -624,13 +625,19 @@ export class Expedition {
         cast.target = undefined
         if (m.hp > 0) {
           m.damage(this.position, beamDamage)
-          if (!m.hp) this.defeatedMonster()
+          if (!m.hp) this.defeatedMonster(m)
         }
       }
     } while (this.elapsed < until)
     if (updateSight && !this.respawning && !this.airborne) this.scan()
   }
-  private defeatedMonster() {
+  private defeatedMonster(m: Monster) {
+    const reward = m.profile.bounty
+    const ki = reward ? this.gainKi(reward.ki) : 0
+    const spirit = reward ? Math.min(reward.spirit, maxSpirit - this.spirit) : 0
+    this.spirit += spirit
+    this.earned += spirit
+    this.lastDefeat = { id: m.id, ki, spirit }
     this.defeated++
     this.fighting = undefined
   }
@@ -645,7 +652,7 @@ export class Expedition {
         continue
       }
       m.hit(this.position, seconds)
-      if (!m.hp) this.defeatedMonster()
+      if (!m.hp) this.defeatedMonster(m)
     }
   }
 }

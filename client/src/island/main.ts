@@ -59,7 +59,7 @@ function start() {
   let run: Expedition | undefined
   let roamSelection: number | undefined
   let repath = 0
-  type Action = Exclude<Skill, 'cloud' | 'flare'> | 'melee'
+  type Action = Exclude<Skill, 'cloud' | 'flare'>
   let aiming: Action | undefined
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
@@ -111,17 +111,15 @@ function start() {
     releaseInputs()
   })
   const details = byId('openBook') as HTMLButtonElement
-  const melee = byId('melee') as HTMLButtonElement
   const actions: Record<Action, HTMLButtonElement> = {
-    melee,
     warp: document.querySelector('#deck [data-skill="warp"]')!,
     beam: document.querySelector('#deck [data-skill="beam"]')!,
   }
   const locked = byId('locked')
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
-    byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪、拾取龙珠或采集。'
-    byId('skillHelp').textContent = '太阳拳直接释放。连拳、气功和瞬移需点选目标。'
+    byId('controlsHelp').textContent = '左下拖动快跑，点怪选中，再点同一只怪追击连拳。'
+    byId('skillHelp').textContent = '点地移动，轻触拾取或采集。瞬移可点小地图选落点。'
   }
   function resize() {
     releaseInputs()
@@ -255,7 +253,7 @@ function start() {
   function setAim(action?: Action) {
     if (action) {
       if (!run || run.respawning || run.channeling) return
-      if (action !== 'melee' && run.ki < techniques[action].cost) {
+      if (run.ki < techniques[action].cost) {
         setAim()
         return notify(techniques[action].name + '需要 ' + techniques[action].cost + ' 气')
       }
@@ -265,13 +263,16 @@ function start() {
     aiming = action
     canvas.classList.toggle('aiming', !!action)
     canvas.classList.toggle('warp', action === 'warp')
+    const chart = byId('chart')
+    chart.title = action === 'warp' ? '点击小地图选择瞬移落点' : '打开全岛地图 (M)'
+    chart.setAttribute('aria-label', chart.title)
     if (!action) {
       log.dismissHint()
       return
     }
     actions[action].classList.add('primed')
-    const name = action === 'melee' ? '连拳' : techniques[action].name
-    const target = action === 'warp' ? '落点' : '怪物'
+    const name = techniques[action].name
+    const target = action === 'warp' ? '场景或小地图（' + techniques.warp.range + ' 格）' : '怪物'
     notify(name + (touch ? ' · 点选' : ' · 左键点选') + target + (touch ? '，再点招式取消' : '，右键取消'))
   }
   function cancelAttack() {
@@ -301,14 +302,18 @@ function start() {
     book.details(i, run?.monsters[i])
   }
   details.onclick = () => (!run && selection() === undefined ? book.open() : inspect())
-  function targetMonster(i: number) {
-    if (!aiming || !run) return select(i)
+  function targetMonster(i: number, e: PointerEvent) {
+    if (!run) return select(i)
+    if (run.respawning || run.channeling) return
+    if (aiming && e.button === 2) return setAim()
     const m = run.monsters[i]
     if (!m?.seen?.live || !m.hp) return notify('请重新选择目标')
     if (aiming === 'warp') return
+    // Keep a single tap available for inspection. A second tap orders a combo.
+    const attack = e.button === 2 || (e.pointerType !== 'mouse' && run.selected === m)
     select(i)
     if (aiming === 'beam') return cast({ skill: 'beam', target: m })
-    setAim()
+    if (!attack || run.fighting === m) return
     cancelAttack()
     releaseInputs()
     route = []
@@ -378,8 +383,6 @@ function start() {
             : '怪物图鉴 (B)'
           : species[samples[i].id].name + ' · 详情 (Y)'
     }
-    if (!run) return
-    if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
   function openMap(fly = false) {
     if (run?.channeling || vision.active) return
@@ -390,7 +393,15 @@ function start() {
     map.open(route, fly)
   }
   document.querySelector<HTMLButtonElement>('#deck [data-skill="cloud"]')!.onclick = () => openMap(true)
-  byId('chart').onclick = () => openMap()
+  byId('chart').onclick = (e) => {
+    if (aiming !== 'warp' || !e.detail) return openMap()
+    cast({ skill: 'warp', point: map.warpPoint(e), minimap: true })
+  }
+  byId('chart').oncontextmenu = (e) => {
+    if (aiming !== 'warp') return
+    e.preventDefault()
+    setAim()
+  }
   function focus(value: number) {
     zoom = clamp(value, minZoom, 2.24)
   }
@@ -445,10 +456,10 @@ function start() {
     notify(
       touch
         ? run
-          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠或植物采集'
+          ? '点选怪物，再点同一只怪连拳 · 点地移动 · 轻触物品采集'
           : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键移动、拾取或采集 · 左键选目标 · F 神识'
+          ? '右键点怪连拳、点地移动、点物品拾取 · 左键选择'
           : '右键移动 · 左键选目标 · Y 详情',
       6,
     )
@@ -514,13 +525,11 @@ function start() {
       else setAim(skill)
       return
     }
-    if (run && ['KeyA', 'KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
+    if (run && ['KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
       e.preventDefault()
       if (e.repeat) return
       if (e.code === 'KeyF' && !run.canSense) return
       switch (e.code) {
-        case 'KeyA':
-          return setAim('melee')
         case 'KeyW':
           return setAim('warp')
         case 'KeyE':
@@ -583,17 +592,11 @@ function start() {
       prizes.pick(pick)
       plants.pick(pick)
     }
-    if (e.button === 0) book.pick(pick, run)
+    if (run || e.button === 0) book.pick(pick, run)
     return pick.target
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
-  byId('signs').oncontextmenu = (e) => {
-    e.preventDefault()
-    if (aiming) return setAim()
-    pointAt(e)
-    const hit = groundHit()
-    if (hit) go({ x: hit.point.x, z: hit.point.z })
-  }
+  byId('signs').oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
     if (run?.respawning || (e.button !== 0 && e.button !== 2)) return
     canvas.setPointerCapture(e.pointerId)
@@ -634,7 +637,7 @@ function start() {
     const start = pressed
     pressed = undefined
     if (aiming && e.button === 2) return setAim()
-    if (start?.kind === 'monster' && aiming !== 'warp') return targetMonster(start.index)
+    if (start?.kind === 'monster' && aiming !== 'warp') return targetMonster(start.index, e)
     pointAt(e)
     const hit = groundHit()
     if (aiming === 'warp') {
@@ -642,7 +645,7 @@ function start() {
       return
     }
     const target = start ?? targetAt(e, hit)
-    if (target?.kind === 'monster') return targetMonster(target.index)
+    if (target?.kind === 'monster') return targetMonster(target.index, e)
     if (aiming) return notify('请点选怪物')
     // Right-click (or a direct touch) orders movement and collection together.
     // A mouse left-click only selects the object or inspects a plant.
@@ -874,7 +877,7 @@ function start() {
     quest.update()
     rotateMill(time)
     breeze.value = time
-    map.draw(hero.root.rotation.y, route, time)
+    map.draw(hero.root.rotation.y, route, time, aiming === 'warp')
     renderer.render(scene, camera)
     if (run?.outcome) story.finish(run)
     requestAnimationFrame(frame)

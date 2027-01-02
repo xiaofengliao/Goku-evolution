@@ -4,6 +4,7 @@ import { Expedition, cost, screen, duration, fullHp } from '../src/island/explor
 import {
   distance,
   lootText,
+  earthshaker,
   toadWindup,
   rhinoDamage,
   driller,
@@ -84,7 +85,7 @@ test('patrol routes stay on navigable ground with bounded, distinct small monste
   for (const property of ['hp', 'radius'] as const)
     assert.equal(new Set([...small].map((id) => profiles[id][property])).size, 4)
 })
-test('rhinos and drillers rest for 4.5 seconds at both ends of a longer route but react immediately during a stop', () => {
+test('all three patrolling guards rest for 4.5 seconds at both ends of a longer route but react immediately during a stop', () => {
   const run = new Expedition(nav, scatter(nav, 42))
   for (const m of run.monsters.filter((m) => m.profile.attack)) {
     assert.equal(m.profile.radius, 7.5)
@@ -104,7 +105,7 @@ test('rhinos and drillers rest for 4.5 seconds at both ends of a longer route bu
     assert.equal(distance(m, m.home), 0)
     assert.equal(m.strike(m.home, nav, 0.01, false), 0)
     assert.equal(m.activity, 'attack')
-    assert.equal(m.strike(m.home, nav, rhinoWindup - 0.01, false), m.profile.attack!.damage)
+    assert.equal(m.strike(m.home, nav, m.profile.attack!.windup - 0.01, false), m.profile.attack!.damage)
   }
 })
 
@@ -189,10 +190,9 @@ test('windup uses game time even during melee and slow frames, and only the rema
   assert.ok(Math.abs(m.walked - 0.05 * m.profile.speed) < 1e-6)
 })
 
-test('the three large species never award plants or energy', () => {
+test('toads and drillers do not award ki or spirit', () => {
   for (const [id, hp] of [
     [0, 60],
-    [2, 320],
     [driller, 80],
   ]) {
     const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id }] })
@@ -562,4 +562,58 @@ test('the alert fades and crossing the dashed line wakes a sleeping toad without
   }
   assert.notEqual(m.activity, 'sleep')
   assert.ok(distance(pos, end) < 0.1)
+})
+
+test('patrol kills pay ki and spirit together once for punches or beams, including overflow', () => {
+  for (const [id, hp] of [
+    [2, 160],
+    [earthshaker, 120],
+  ]) {
+    for (const beam of [true, false]) {
+      for (const [ki, spirit, kiGain, spiritGain] of [
+        [20, 20, 30, 9],
+        [145, 38, 5, 2],
+        [150, 40, 0, 0],
+      ]) {
+        const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id }] })
+        const m = run.monsters[0]
+        assert.equal(m.hp, hp)
+        assert.equal(lootText(id), '气 +30 · 灵力 +9')
+        run.advance(spawn, 0)
+        m.damage(spawn, hp - (beam ? 60 : 2))
+        if (beam) assert.ok(run.cast({ skill: 'beam', target: m }))
+        else assert.ok(run.engage(m))
+        // Set the pre-impact meters independently of the cast cost.
+        run.ki = ki
+        run.spirit = spirit
+        run.advance(spawn, 0.1)
+        assert.equal(run.lastDefeat, undefined)
+        run.advance(spawn, 0.8)
+        assert.equal(m.hp, 0)
+        assert.equal(run.defeated, 1)
+        assert.equal(run.ki, ki + kiGain)
+        assert.equal(run.spirit, spirit + spiritGain)
+        assert.equal(run.earned, spiritGain)
+        assert.deepEqual(run.lastDefeat, { id, ki: kiGain, spirit: spiritGain })
+        run.advance(spawn, 0.05)
+        assert.equal(run.defeated, 1)
+        assert.equal(run.ki, ki + kiGain)
+        assert.equal(run.earned, spiritGain)
+      }
+    }
+  }
+})
+
+test('earthshaker stops to wind up, slams every 1.6 seconds and resets after a dodge', () => {
+  const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: earthshaker }] })
+  const m = run.monsters[0]
+  const outside = { ...spawn, x: spawn.x + 6.01 }
+  assert.equal(m.strike(outside, nav, 1, false), 0)
+  assert.equal(m.strike(spawn, nav, 0.89, false), 0)
+  assert.equal(m.strike(outside, nav, 0.1, false), 0)
+  assert.equal(m.strike(spawn, nav, 0.89, false), 0)
+  assert.equal(m.strike(spawn, nav, 0.01, false), 48)
+  assert.ok(Math.abs(m.impactAge) < 1e-8)
+  assert.equal(m.strike(spawn, nav, 1.59, false), 0)
+  assert.equal(m.strike(spawn, nav, 0.01, false), 48)
 })

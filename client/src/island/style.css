@@ -310,7 +310,8 @@ svg {
     opacity: 0.45;
   }
 }
-@media (any-pointer: coarse) and (max-width: 520px) {
+@media (any-pointer: coarse) and (max-width: 520px),
+  (any-pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 870px) {
   nav {
     display: grid;
     grid-template-columns: repeat(4, clamp(37px, 11vw, 44px));

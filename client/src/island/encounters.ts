@@ -36,6 +36,9 @@ const rhinoSpeed = 2.1
 const patrolRadius = 7.5
 const patrolPause = 4.5
 export const driller = 4
+export const earthshaker = 9
+export const guardBounty = { ki: 30, spirit: 9 } as const
+export const slam = { alertRange: 6, range: 6, damage: 48, name: '震地', windup: 0.9, period: 1.6 }
 export const drillRange = 3.75
 export const drillAlertRange = 9.375
 export const toadWindup = 3
@@ -47,7 +50,15 @@ export const profiles: Record<
     radius: number
     speed: number
     hp: number
-    attack?: { alertRange: number; range: number; damage: number; name: string }
+    attack?: {
+      alertRange: number
+      range: number
+      damage: number
+      name: string
+      windup: number
+      period: number
+    }
+    bounty?: typeof guardBounty
   }
 > = {
   0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60 },
@@ -55,15 +66,38 @@ export const profiles: Record<
     alert: 0,
     radius: patrolRadius,
     speed: rhinoSpeed,
-    hp: 320,
-    attack: { alertRange: rhinoRange, range: rhinoRange, damage: rhinoDamage, name: '重拳' },
+    hp: 160,
+    bounty: guardBounty,
+    attack: {
+      alertRange: rhinoRange,
+      range: rhinoRange,
+      damage: rhinoDamage,
+      name: '重拳',
+      windup: rhinoWindup,
+      period: strikePeriod,
+    },
   },
   [driller]: {
     alert: 0,
     radius: patrolRadius,
     speed: rhinoSpeed * 2,
     hp: 80,
-    attack: { alertRange: drillAlertRange, range: drillRange, damage: drillDamage, name: '钻击' },
+    attack: {
+      alertRange: drillAlertRange,
+      range: drillRange,
+      damage: drillDamage,
+      name: '钻击',
+      windup: rhinoWindup,
+      period: strikePeriod,
+    },
+  },
+  [earthshaker]: {
+    alert: 0,
+    radius: patrolRadius,
+    speed: 1.8,
+    hp: 120,
+    attack: slam,
+    bounty: guardBounty,
   },
   5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5 },
   6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15 },
@@ -73,6 +107,8 @@ export const profiles: Record<
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
 export function lootText(id: number) {
+  const bounty = profiles[id]?.bounty
+  if (bounty) return '气 +' + bounty.ki + ' · 灵力 +' + bounty.spirit
   return id === 0 ? '掉落龙珠' : '无掉落'
 }
 type Activity = 'counter' | 'sleep' | 'windup' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'
@@ -166,7 +202,9 @@ export class Monster implements Point {
   attackLeft = 0
   private struck = false
   get impactAge() {
-    return this.struck && this.activity === 'attack' ? strikePeriod - this.attackLeft : Infinity
+    return this.struck && this.activity === 'attack' && this.profile.attack
+      ? this.profile.attack.period - this.attackLeft
+      : Infinity
   }
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
     const attack = this.profile.attack
@@ -191,12 +229,12 @@ export class Monster implements Point {
     }
     if (!this.attackLeft) {
       this.struck = false
-      this.attackLeft = attack ? rhinoWindup : this.id === 6 ? tuskDelay : 0.55
+      this.attackLeft = attack ? attack.windup : this.id === 6 ? tuskDelay : 0.55
     }
     this.attackLeft -= seconds
     if (this.attackLeft > 1e-9) return 0
     this.struck = true
-    this.attackLeft += attack ? strikePeriod : this.id === 6 ? tuskPeriod : retaliationPeriod
+    this.attackLeft += attack ? attack.period : this.id === 6 ? tuskPeriod : retaliationPeriod
     return attack?.damage ?? 2
   }
   private patrol(nav: Navigation) {

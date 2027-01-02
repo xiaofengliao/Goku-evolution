@@ -69,19 +69,10 @@
           <b>气 <span id="ki">100</span></b>
         </div>
         <button
-          id="melee"
-          aria-keyshortcuts="A"
-          data-basic="melee"
-          title="连拳 (A) · 点击怪物追到 2 格内持续攻击，按 S 停止"
+          data-skill="warp"
+          aria-keyshortcuts="W"
+          title="瞬间移动 (W) · 点击场景或小地图选择落点，消耗 30 气"
         >
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <path
-              d="M9 28 7 21 3 14V9a3 3 0 0 1 6 0V6a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v9l-4 5v4zM9 9v5m6-6v5m6-3v4M7 17l9-3q4 0 3 4l-6 3m-4 3h14"
-            />
-          </svg>
-          <span>连拳</span><kbd>A</kbd>
-        </button>
-        <button data-skill="warp" aria-keyshortcuts="W" title="瞬间移动 (W) · 点击场景选择落点，消耗 30 气">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M4 9h12M1 15h10M5 21h7M16 4l-6 23M21 4l-6 23M23 9l6 6-9 7" />
           </svg>
@@ -345,9 +336,9 @@
       </div>
       <footer>
         <div>
-          <span id="controlsHelp">右键移动、拾取龙珠或采集，左键选目标，Y 查看详情。</span><br /><span id="skillHelp"
-            >R 直接释放太阳拳。连拳、气功和瞬移需点选目标，右键取消。</span
-          >
+          <span id="controlsHelp">右键点怪追击连拳，点地移动，点物品采集。左键选择，Y 查看详情。</span>
+          <br />
+          <span id="skillHelp">按 S 停手。W 点场景或小地图瞬移，E 点怪发气功，右键取消。</span>
         </div>
         <button class="primary" id="departStory">出发！</button>
       </footer>

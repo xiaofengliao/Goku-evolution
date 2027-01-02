@@ -4,7 +4,7 @@ import { Navigation } from '../src/island/navigation.ts'
 import { Expedition, initialSpirit, cost, duration } from '../src/island/exploration.ts'
 import { scatter, inRange, senseRange } from '../src/island/placements.ts'
 import { Pace, defaultSpeed } from '../src/island/pace.ts'
-import { distance, profiles, driller } from '../src/island/encounters.ts'
+import { distance, profiles, driller, earthshaker } from '../src/island/encounters.ts'
 import { supplies } from '../src/island/supplies.ts'
 import { techniques } from '../src/island/techniques.ts'
 import { viewport, initialZoom, minZoom, inFrame, focusHeight } from '../src/island/view.ts'
@@ -305,7 +305,9 @@ if (process.argv[2] === 'probes') {
     JSON.stringify(
       {
         maps: mapStats(200),
-        duels: [0, 2, driller].flatMap((id) => [undefined, 'beam', 'flare'].map((skill) => duel(id, skill))),
+        duels: [0, 2, driller, earthshaker].flatMap((id) =>
+          [undefined, 'beam', 'flare'].map((skill) => duel(id, skill)),
+        ),
       },
       null,
       2,

@@ -42,8 +42,8 @@ export function techniqueMenu(
   const result = el('aimResult')
   const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-skill]'))
   const buttons = Array.from(el('deck').querySelectorAll<HTMLButtonElement>('[data-skill]'))
-  for (const button of [el('melee'), ...buttons, ...tabs]) {
-    const cost = button.dataset.skill ? techniques[button.dataset.skill as Skill].cost : 0
+  for (const button of [...buttons, ...tabs]) {
+    const cost = techniques[button.dataset.skill as Skill].cost
     const price = document.createElement('b')
     price.className = 'kiCost'
     price.textContent = String(cost)

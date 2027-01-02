@@ -4,7 +4,8 @@ import {
   toadWindup,
   rhinoDamage,
   strikePeriod,
-  rhinoWindup,
+  earthshaker,
+  slam,
   drillRange,
   drillAlertRange,
   drillDamage,
@@ -61,6 +62,12 @@ export const species = [
     role: '图鉴收藏',
     height: 1.79,
     text: '背上长满叠起的晶岩甲片，金色背棘在阳光下格外醒目。',
+  },
+  {
+    name: '震地甲兽',
+    role: '震地',
+    height: 2.22,
+    text: `抬起前爪后猛击地面，攻击半径 ${slam.range} 格。首次蓄力 ${slam.windup} 秒，每隔 ${slam.period} 秒造成 ${slam.damage} 点伤害。趁它抬爪时撤出红圈，或用太阳拳打断。`,
   },
 ] as const
 
@@ -578,13 +585,17 @@ function glider(root: T.Group) {
     b.part(root, 'Wing' + s, [s * 0.27, 0.73, -0.04])
   }
 }
-function armadillo(root: T.Group) {
+function armadillo(root: T.Group, quake = false) {
   const b = new Clay(),
-    shell = '#585073',
-    hide = '#449394'
+    shell = quake ? '#552638' : '#585073',
+    hide = quake ? '#303955' : '#449394'
   for (const s of sides)
     for (const z of [-0.51, 0.36]) {
-      b.ball('#245563', s * 0.499, 0.236, z, 0.2, 0.22, 0.218)
+      if (quake && z > 0) {
+        b.ball(shell, s * 0.499, 0.27, z, 0.31, 0.26, 0.32)
+        b.ring(gold, s * 0.499, 0.34, z, 0.28, 0.052, true)
+        b.ball('#ff5e1f', s * 0.499, 0.25, z + 0.3, 0.1)
+      } else b.ball('#245563', s * 0.499, 0.236, z, 0.2, 0.22, 0.218)
       for (let i = 0; i < 3; i++) b.ball(ivory, s * (0.368 + 0.126 * i), 0.11, z + 0.182, 0.073, 0.062, 0.125)
       b.part(root, (z > 0 ? 'Foot' : 'Hind') + s)
     }
@@ -592,8 +603,23 @@ function armadillo(root: T.Group) {
   for (let j = -2; j <= 2; j++) {
     const width = 0.83 - 0.063 * j * j
     b.ball(shell, 0, 0.652, j * 0.289 - 0.2, width, width, 0.29)
-    b.ball(j % 2 ? '#84739b' : '#9d87ae', 0, 0.715, j * 0.289 - 0.2, width * 0.971, width, 0.207)
-    b.horn(gold, [0, width + 0.57, j * 0.289 - 0.2, 0.118], [0, width + 0.88, j * 0.289 - 0.3, 0.008])
+    const z = j * 0.289 - 0.2
+    if (quake) {
+      b.ball(gold, 0, 0.705, z, width * 1.03, width, 0.25)
+      b.ball(j % 2 ? '#c3401a' : '#ee5823', 0, 0.758, z, width * 0.99, width, 0.204)
+      for (const side of sides) {
+        b.horn(
+          ink,
+          [side * width * 0.62, width + 0.42, z, 0.17],
+          [side * width * 0.94, width + 0.61, z - 0.11, 0.088],
+          [side * width * 1.05, width + 0.76, z - 0.18, 0.005],
+        )
+      }
+      b.ball(shine, 0, width + 0.75, z, 0.11, 0.08, 0.1)
+    } else {
+      b.ball(j % 2 ? '#84739b' : '#9d87ae', 0, 0.715, z, width * 0.971, width, 0.207)
+      b.horn(gold, [0, width + 0.57, z, 0.118], [0, width + 0.88, z - 0.1, 0.008])
+    }
   }
   b.part(root, 'Body')
   b.ball(hide, 0, 0.653, 0.725, 0.47, 0.42, 0.513)
@@ -602,11 +628,35 @@ function armadillo(root: T.Group) {
     b.eye(s * 0.248, 0.738, 1.102, 0.104, '#f37e20')
     b.ball(shell, s * 0.206, 0.901, 1.015, 0.211, 0.071, 0.14, s * 0.26)
   }
+  if (quake) {
+    b.ball('#ee5823', 0, 0.953, 0.887, 0.314, 0.161, 0.26)
+    b.ring(gold, 0, 0.98, 1.109, 0.111, 0.027)
+    b.ball('#75eee6', 0, 0.98, 1.115, 0.094)
+    for (const side of sides) {
+      b.horn(
+        ivory,
+        [side * 0.338, 0.56, 1.094, 0.105],
+        [side * 0.467, 0.615, 1.28, 0.07],
+        [side * 0.51, 0.825, 1.406, 0.006],
+      )
+    }
+  }
   b.ball(ink, 0, 0.56, 1.293, 0.157, 0.094, 0.063)
   b.part(root, 'Head', [0, 0.56, 0.46])
 }
 
-const builders = [collector, thief, guard, scout, digger, sprout, boar, glider, armadillo]
+const builders = [
+  collector,
+  thief,
+  guard,
+  scout,
+  digger,
+  sprout,
+  boar,
+  glider,
+  armadillo,
+  (root: T.Group) => armadillo(root, true),
+]
 const forms = new Map<number, T.Group>()
 export function creature(index: number) {
   let form = forms.get(index)
@@ -679,10 +729,19 @@ export function creature(index: number) {
       if (fist)
         fist.rotation.x = motion * s * Math.cos(phase) * 0.45 - 0.18 + 0.15 * Math.sin(t * 2.1 + i * 2)
     }
-    if (m?.activity === 'attack') {
-      const draw = 1 - T.MathUtils.smoothstep(m.attackLeft, 0, rhinoWindup)
+    if (m?.activity === 'attack' && m.profile.attack) {
+      const draw = 1 - T.MathUtils.smoothstep(m.attackLeft, 0, m.profile.attack.windup)
       const punch = 1 - T.MathUtils.smoothstep(m.impactAge, 0.06, 0.32)
-      if (drill) {
+      if (index === earthshaker) {
+        // Rear up on the back feet, then drive the gold gauntlets into the ground.
+        const rise = draw * T.MathUtils.smoothstep(m.attackLeft, 0, 0.12)
+        rig.rotation.x -= 0.47 * rise
+        rig.position.y += 0.24 * rise * form!.scale.y
+        head.rotation.x = 0.24 * rise + 0.32 * punch
+        for (const foot of feet) {
+          if (foot.joint?.name.startsWith('Foot')) foot.joint.position.y += 0.14 * rise
+        }
+      } else if (drill) {
         drill.position.z += 0.36 * punch - 0.12 * draw
         drill.rotation.z += (draw - punch) * Math.PI * 2
         rig.rotation.x += 0.1 * punch - 0.08 * draw

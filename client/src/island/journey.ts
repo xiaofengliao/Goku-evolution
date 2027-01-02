@@ -6,7 +6,9 @@ import { cost as senseCost, initialSpirit, maxSpirit, senseRange, type Expeditio
 import {
   profiles,
   toadWindup,
-  reach,
+  earthshaker,
+  slam,
+  lootText,
   rhinoDamage,
   driller,
   drillDamage,
@@ -27,18 +29,18 @@ const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
   [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后右键或轻触拾取。`],
-  [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
+  [2, `红圈内每拳 ${rhinoDamage} 点。击败后${lootText(2)}。`],
+  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点。击败后${lootText(earthshaker)}。`],
   [
     driller,
     `进入 ${drillAlertRange} 格黄色虚线圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`,
   ],
 ]
 const skills = [
-  ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。移动或按 S 停手。`, 0],
   [
     '[data-skill="warp"]',
     '瞬间移动',
-    `瞬移到 ${techniques.warp.range} 格内已探明的空地，能躲重拳、越过山河。`,
+    `瞬移到 ${techniques.warp.range} 格内已探明的空地。也可在小地图上点选落点。`,
     techniques.warp.cost,
   ],
   [
