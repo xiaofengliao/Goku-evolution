@@ -3,7 +3,15 @@ import assert from 'node:assert/strict'
 import { Navigation } from '../src/island/navigation.ts'
 import { spawn, orbs } from '../src/island/plan.ts'
 const nav = new Navigation()
-import { Expedition, senseCenter, grid, clock, duration } from '../src/island/exploration.ts'
+import {
+  Expedition,
+  senseRadius,
+  clueRadius,
+  radarRadius,
+  grid,
+  clock,
+  duration,
+} from '../src/island/exploration.ts'
 import { viewport } from '../src/island/view.ts'
 const local = (x: number, z = 0) => ({ x: spawn.x + x, z: spawn.z + z })
 const runAt = (x: number, z = 0) => new Expedition(nav, { orbs: [local(x, z)], wildlife: [] })
@@ -21,10 +29,12 @@ test('terrain fog persists but zoom and proximity never expose buried orbs', () 
   assert.equal(run.balls[0].found, undefined)
   assert.equal(run.collected, 0)
 })
-test('50 by 50 square radar, range bands, nearest signal and permanent negative coverage', () => {
+test('circular radar, range bands, nearest signal and permanent negative coverage', () => {
   for (const [x, z, n] of [
-    [25, 25, 1],
-    [-25, -25, 1],
+    [25, 25, 0],
+    [15, 20, 1],
+    [15.01, 20, 0],
+    [-25, -25, 0],
     [0, 25.01, 0],
     [-25.01, 0, 0],
     [20, 0, 2],
@@ -41,35 +51,62 @@ test('50 by 50 square radar, range bands, nearest signal and permanent negative 
   assert.equal(run.signal, 4)
   run.advance(orbs[3], 0.1)
   const covered = run.cleared.reduce((a, b) => a + b)
-  assert.ok(covered > 2300 && covered <= 2500)
+  assert.ok(Math.abs(covered - Math.PI * radarRadius ** 2) < 25)
   run.advance(spawn, 0.1)
   assert.equal(
     run.cleared.reduce((a, b) => a + b),
     covered,
   )
 })
-test('300-square survey at the edge covers whole 30-tile cells, preview is free and repeated surveys cannot narrow the hint', () => {
-  const at = (x: number, z: number) => ({ x: grid.west + x, z: grid.north + z })
-  const run = new Expedition(nav, { orbs: [at(299.9, 298), at(300, 145), at(100, 50)], wildlife: [] })
-  assert.deepEqual(senseCenter(at(1, 3)), at(150, 150))
-  assert.deepEqual(senseCenter(at(1199, 899)), at(1050, 750))
-  assert.equal(run.pulses.length, 0)
-  assert.equal(run.sense(at(-1, 20)), undefined)
+test('survey uses the clicked centre, tests exact radius and keeps one offset clue per burial', () => {
+  assert.deepEqual([senseRadius, radarRadius, clueRadius], [100, 25, 15])
+  const center = { x: 0, z: 0 }
+  const a = { x: 60, z: 80 },
+    b = { x: 60, z: 80.01 },
+    corner = { x: 85, z: 85 }
+  const run = new Expedition(nav, {
+    orbs: [a, b, corner],
+    wildlife: [
+      { ...a, id: 5 },
+      { ...corner, id: 6 },
+    ],
+  })
+  assert.equal(run.sense({ x: grid.west - 1, z: 0 }), undefined)
   assert.equal(run.gear.charge, 10)
-  const pulse = run.sense(at(2, 2))!
-  assert.equal(pulse.found, 2)
-  assert.deepEqual(pulse.lost, [])
+  const pulse = run.sense(center)!
+  assert.equal(pulse.found, 1)
   assert.equal(run.gear.charge, 5)
-  assert.deepEqual(run.balls[0].hint, at(285, 285))
   assert.equal(run.balls[1].hint, undefined)
-  assert.deepEqual(run.balls[2].hint, at(105, 45))
-  let cleared = 0
-  for (let z = 0; z < 300; z++) for (let x = 0; x < 300; x++) cleared += run.cleared[z * grid.width + x]
-  assert.equal(cleared, 90000 - 1800)
-  assert.equal(run.sense(at(180, 150))?.lost.length, 5)
-  assert.deepEqual(run.balls[0].hint, at(285, 285))
-  assert.ok(!run.canSense)
+  assert.equal(run.balls[2].hint, undefined)
+  assert.ok(run.monsters[0].seen)
+  assert.equal(run.monsters[1].seen, undefined)
+  const hint = { ...run.balls[0].hint! }
+  const d = Math.hypot(hint.x - a.x, hint.z - a.z)
+  assert.ok(d > 0 && d <= 15)
+  assert.equal(run.sense({ x: 1.35, z: 0.4 })?.lost.length, 5)
+  assert.deepEqual(run.balls[0].hint, hint)
   assert.equal(run.sense(spawn), undefined)
+})
+test('cleared and revealed tiles follow a circular scan clipped at each map edge', () => {
+  for (const p of [
+    { x: 0, z: 0 },
+    { x: -299.2, z: -224.9 },
+    { x: 299, z: 224 },
+  ]) {
+    const run = new Expedition(nav, { orbs: [spawn], wildlife: [] })
+    const before = run.fog.slice()
+    const cast = run.sense(p)!
+    assert.equal(cast.x, p.x)
+    assert.equal(cast.z, p.z)
+    const hint = run.balls[0].hint
+    for (let i = 0; i < run.fog.length; i++) {
+      const x = grid.west + (i % grid.width) + 0.5,
+        z = grid.north + Math.floor(i / grid.width) + 0.5
+      const inside = Math.hypot(x - p.x, z - p.z) <= 100
+      assert.equal(!!run.fog[i], !!before[i] || inside)
+      assert.equal(!!run.cleared[i], inside && (!hint || Math.hypot(x - hint.x, z - hint.z) > 15))
+    }
+  }
 })
 test('monster memory is last seen, not a live position beyond view', () => {
   const run = new Expedition(nav, { orbs: [], wildlife: [{ ...orbs[0], id: 5 }] })

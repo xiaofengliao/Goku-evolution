@@ -1,17 +1,16 @@
-import { field } from './fields.ts'
+import { field, ribbon } from './fields.ts'
 import { relief, passage } from './ridges.ts'
 import { addOutcrops, spaceFor, thinCherries } from './groves.ts'
 import { landmarkScale, sizeBag } from './scale.ts'
 import {
   bridges,
-  lakes,
+  along,
   limits,
   midX,
   midZ,
   orbs,
   destinations,
   rivers,
-  scale,
   shoreline,
   sites,
   spawn,
@@ -33,40 +32,31 @@ export function seed(n: number) {
 }
 
 const sea = field([shoreline], true, 10)
-const main = field([rivers[0]], false, 10)
-const tributary = field([rivers[1]], false, 10)
 const roads = field(trails, false, 7)
-export const lake = field(lakes, true, 8)
 export const coast = (x: number, z: number) => -sea(x, z)
-export const bank = (x: number, z: number) => min(main(x, z) - 2.64, tributary(x, z) - 1.92)
-export const dry = (x: number, z: number) => min(coast(x, z), bank(x, z), lake(x, z))
+export const bank = field(
+  rivers.map((line) => ribbon(line, 10, -Math.PI / 2)),
+  true,
+  10,
+)
+export const dry = (x: number, z: number) => min(coast(x, z), bank(x, z))
 export const house = { x: spawn.x - 1.3, z: spawn.z - 4.7 }
 export const shrine = sites[1]
 export const rise = 1.62
 
-// Biome boundaries follow the two channels, peninsulas and the lower
-// shoulder of the snow range. The lookup also drives decoration and the atlas.
+// Broad district arcs share the same coordinates in the world and atlas.
+// Keep the north and south meadows distinct for names and spawn distribution.
 export function zone(x: number, z: number) {
-  const u =
-    850 +
-    (x - midX) / (scale * (1 - 0.46 * ((z - midZ) / limits.z) ** 2)) +
-    7 * sin(z * 0.34) +
-    5 * cos(x * 0.55)
-  const v = 475 + ((z - midZ) * 152) / (0.24 * limits.z) + 7 * sin(x * 0.39) + 4 * sin(z * 0.67)
-  if (v > 655 && u > 987 && v > (u < 1110 ? 695 - 0.35 * (u - 987) : u < 1240 ? 650 : 687)) return 8
-  if (u > 1000 && v < 380 + 0.17 * (u - 1200)) return 2
-  if (u > 1020 && v > 310) return 5
-  if (u < 545 && v < 235 + 50 * cos(0.008 * (u - 245))) return 0
-  if (v < 265 && u >= 545) return 1
-  if (u < 320 && v < 704) return 3
-  if (u < 520 && v > 755) return 6
-  if (v > 642) return 7
-  if (u < 644 && v > 300) return 9
+  const west = -118 - 48 * cos(z / 85) + 18 * sin(z / 49)
+  const east = 118 + 46 * cos(z / 82) + 14 * sin(z / 44)
+  if (x < west) return z < 4 + 17 * sin(x / 49) ? 5 : 6
+  if (x > east) return z < 8 + 27 * sin(x / 49) ? 0 : 3
   return 4
 }
 export function plaza(x: number, z: number) {
-  const p = sites[zone(x, z)]
-  return max(abs(x - p.x), abs(z - p.z + 2))
+  let pad = Infinity
+  for (const p of sites) pad = min(pad, max(abs(x - p.x), abs(z - p.z + 2)))
+  return pad
 }
 export function trail(x: number, z: number) {
   // Only mark constrained passages. Keep open travel corridors in the tree layout.
@@ -77,18 +67,16 @@ export function trail(x: number, z: number) {
 }
 
 export type Bridge = (typeof bridges)[number]
-export const deckLength = 4.8
+export const deckLength = 13.5
 export function localBridge(b: Bridge, x: number, z: number) {
   const dx = x - b.x,
     dz = z - b.z
   return { along: dx * b.dx + dz * b.dz, across: dz * b.dx - dx * b.dz }
 }
-export function onBridge(b: Bridge, along: number, across = 0) {
-  return { x: b.x + b.dx * along - b.dz * across, z: b.z + b.dz * along + b.dx * across }
-}
+export const onBridge = along
 export function crossing(x: number, z: number, margin = 0) {
   for (const b of bridges) {
-    if (abs(x - b.x) > 6 + margin || abs(z - b.z) > 6 + margin) continue
+    if (abs(x - b.x) > deckLength + 2 + margin || abs(z - b.z) > deckLength + 2 + margin) continue
     const { along, across } = localBridge(b, x, z)
     if (abs(along) <= deckLength + margin && abs(across) <= 1.31 + margin) return b
   }
@@ -133,9 +121,9 @@ export function region(x: number, z: number) {
   const structure = passage(x, z) ?? crossing(x, z)
   if (structure) return structure.name
   if (coast(x, z) < 3.4) return '白沙海岸'
-  if (lake(x, z) < 2.1) return '镜湖浅滩'
   if (abs(x - shrine.x) < 1.5 && steps(z) > 0 && steps(z) < 1) return '青苔石阶'
-  return sites[zone(x, z)].name
+  const nearby = sites.find((p) => abs(x - p.x) < 6 && abs(z - p.z + 2) < 6)
+  return (nearby ?? sites[zone(x, z)]).name
 }
 export interface Tree extends Point {
   size: number
@@ -218,7 +206,7 @@ function populate() {
       if (!open({ x, z }, 0.91) || hypot(x - spawn.x, z - spawn.z) < 10.15) continue
       const i = zone(x, z)
       const density = 0.49 + 0.2 * sin(0.19 * x + 0.21 * z) + 0.18 * cos(0.31 * x - z * 0.17)
-      const bluff = i === 0 || i === 2
+      const bluff = i === 0
       if (rand() < (bluff ? 0.32 : 0.125)) {
         const spire = bluff && rand() < 0.62
         const tier = spire ? spireSize() : rockSize()
@@ -234,8 +222,8 @@ function populate() {
           spire,
           passable: !spire && (tier === 0.25 || rx < 0.26),
         })
-      } else if (rand() < density * [1.25, 1.05, 0.21, 1.47, 1, 0.84, 0.99, 1.1, 0.8, 1.08][i]) {
-        const variety = [7, 6, 8, 4, -1, 10, 9, -1, 11, -1][i]
+      } else if (rand() < density * [1.25, 1.05, 0.21, 1.47, 1, 0.84, 0.84, 1.1, 0.8, 1.08][i]) {
+        const variety = [7, 6, 8, 4, -1, 10, 10, -1, 11, -1][i]
         trees.push({
           x,
           z,
@@ -254,21 +242,16 @@ function populate() {
   }
   for (const [i, count] of [
     [3, extras],
-    [5, 470],
+    [5, 110],
+    [6, 110],
   ])
     scatter(i, 0.61, count, (p, k) =>
       trees.push({ ...p, size: k % 3 ? 0.25 : 0.375, variety: i === 3 ? 4 : 10 }),
     )
-  for (const tier of [0.25, 0.375]) {
-    const group = stones.filter((p) => p.spire && p.tier === tier && zone(p.x, p.z) === 2)
-    scatter(2, 0.85, Math.round(group.length * (tier === 0.25 ? 1 : 0.5)), (p, j) =>
-      stones.push({ ...group[j], ...p }),
-    )
-  }
   addOutcrops(
     trees,
     stones,
-    720,
+    156,
     rand,
     () => ({ x: midX + (rand() * 2 - 1) * limits.x, z: midZ + (rand() * 2 - 1) * limits.z }),
     open,

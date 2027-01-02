@@ -1,4 +1,4 @@
-import { glacier, snag, lavaRock, tunnelArch } from './formations'
+import { glacier, tunnelArch } from './formations'
 import { relief } from './ridges'
 import * as T from 'three'
 import { landmarkScale, sizeBag } from './scale'
@@ -15,7 +15,6 @@ import {
   trail,
   trees,
   coast,
-  lake,
   zone,
   plaza,
 } from './map'
@@ -43,7 +42,7 @@ class Surface {
     return g
   }
 }
-function boulder(f: number, n = 36, steps = 16) {
+function boulder(f: number, n = 36, steps = 16, snow = false) {
   const x = 0,
     z = 0,
     s = 1,
@@ -71,10 +70,10 @@ function boulder(f: number, n = 36, steps = 16) {
       const pattern =
         sin(u * 21 + f * 4 - v * 18) * cos(v * 28 + u * 15) + 0.42 * cos(37 * v + u * 34 + k * 40)
       const crack = Math.min(1, Math.abs(sin(4 * u - 1.8 * v + f + 0.4 * grain + 2.8 * k)) * 3.7)
-      const moss = T.MathUtils.smoothstep(
+      const cover = T.MathUtils.smoothstep(
         k + 0.29 * grain + 0.11 * pattern + 0.32 * sin(f + v * 4 + u * 2.4),
-        0.78,
-        1.03,
+        snow ? 0.26 : 0.78,
+        snow ? 0.65 : 1.03,
       )
       const d = 0.029 * grain + 0.008 * pattern - 0.055 * (1 - crack)
       const rt = 1 + 0.05 * k + 0.02 * sin(k * 8 - v * 2 + f) + d
@@ -85,8 +84,10 @@ function boulder(f: number, n = 36, steps = 16) {
       ]
       const color = C('#424861').lerp(C('#afa699'), Math.max(0, 0.69 * k + 0.18 * grain + 0.22))
       color.lerp(
-        C('#4e6637').lerp(C('#bad048'), Math.max(0.1, 0.28 + 0.45 * grain + 0.16 * pattern + 0.2 * k)),
-        moss,
+        snow
+          ? C('#adccdf').lerp(C('#f7fcff'), Math.max(0, k))
+          : C('#4e6637').lerp(C('#bad048'), Math.max(0.1, 0.28 + 0.45 * grain + 0.16 * pattern + 0.2 * k)),
+        cover,
       )
       color.multiplyScalar(0.91 + 0.13 * grain + 0.035 * pattern - 0.26 * (1 - crack))
       row.push([pt, color])
@@ -397,7 +398,6 @@ function mushrooms(grove: Grove, mat: T.Material) {
       const u = x + radius * sin(a),
         v = z + radius * cos(a)
       if (
-        lake(u, v) < 0.5 ||
         plaza(u, v) < 6 ||
         bank(u, v) < 0.7 ||
         trail(u, v) < 0.06 ||
@@ -439,18 +439,11 @@ export function woodland(scene: T.Scene) {
       )
   }
   const rocks = [boulder(2), boulder(47), boulder(95, 48, 24)]
-  tunnelArch(scene, rocks)
-  const burnt = [snag(1), snag(2), snag(3)]
-  const lava = lavaRock()
-  const coal = boulder(1, 9, 5)
-  const tint = coal.getAttribute('color')
-  for (let i = 0; i < tint.count; i++) {
-    const c = tint.getX(i)
-    tint.setXYZ(i, c * 0.66, c * 0.39, c * 0.52)
-  }
+  const frosted = boulder(95, 48, 24, true)
+  tunnelArch(scene, rocks[2], frosted)
   const conifers = Array.from({ length: 11 }, (_, i) => tree(i))
-  for (const [index, p] of trees.entries()) {
-    const g = p.variety === 11 ? burnt[index % 3] : conifers[p.variety]
+  for (const p of trees) {
+    const g = conifers[p.variety]
     grove.add(g, mat, p.x, p.z, p.size, p.size, p.size, tau * rand())
   }
   function sandstone() {
@@ -476,12 +469,8 @@ export function woodland(scene: T.Scene) {
       grove.add(zone(p.x, p.z) === 0 ? ice[i % 3] : stack, mat, p.x, p.z, p.rx, p.h, p.rz, i)
       continue
     }
-    if (zone(p.x, p.z) === 8) {
-      grove.add(lava, mat, p.x, p.z, p.rx, p.h, p.rz, i)
-      continue
-    }
     grove.add(
-      rocks[i % 3],
+      zone(p.x, p.z) === 0 ? frosted : rocks[i % 3],
       understory,
       p.x,
       p.z,
@@ -555,7 +544,6 @@ export function woodland(scene: T.Scene) {
         (abs(x - spawn.x) < 14 && abs(z - spawn.z) < 13) ||
         coast(x, z) < 2.4 ||
         bank(x, z) < 0.24 ||
-        lake(x, z) < 1.22 ||
         plaza(x, z) < 4.5
       )
         continue
@@ -563,19 +551,12 @@ export function woodland(scene: T.Scene) {
         biome = zone(x, z)
       if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
       if (relief(x, z) > 0) continue
-      if (biome === 8) {
-        if (i % 4 === 0) {
-          const s = 0.084 + 0.19 * pebbleSize()
-          grove.add(coal, understory, x, z, s, 0.63 * s, 0.69 * s, z, height(x, z), 16)
-        }
-        continue
-      }
-      if (abs(d) < 0.27 || biome === 0 || biome === 2) {
+      if (abs(d) < 0.27 || biome === 0) {
         if (i % 5 === 0) {
           const k = pebbleSize()
           grove.add(small, understory, x, z, 0.18 * k, 0.1 * k, 0.11 * k, x, height(x, z), 16)
         }
-        if (biome !== 2 || i % 7) continue
+        continue
       }
       if (i % 22 === 0) {
         const k = fernSize()
@@ -584,8 +565,8 @@ export function woodland(scene: T.Scene) {
         const size = 0.3 * grassSize()
         grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
       }
-      if (i % (biome === 5 || biome === 3 ? 14 : 41) === 0) {
-        const bloom = accents[biome === 3 ? 0 : biome === 5 ? 2 : 1]
+      if (i % (biome === 5 || biome === 6 || biome === 3 ? 14 : 41) === 0) {
+        const bloom = accents[biome === 3 ? 0 : biome === 5 || biome === 6 ? 2 : 1]
         for (let j = 0; j < 6; j++) {
           const w = 0.105 * flowerSize(),
             u = x + rand() - 0.5,

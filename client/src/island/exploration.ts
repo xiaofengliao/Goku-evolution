@@ -26,9 +26,9 @@ export const fullHp = 600
 export const digSeconds = 1.5,
   digCD = 10,
   digRadius = 2
-export const radarHalf = 25,
-  senseHalf = 150,
-  clueSize = 30
+export const radarRadius = 25,
+  senseRadius = 100,
+  clueRadius = 15
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -62,19 +62,37 @@ function classify() {
   return { types, total }
 }
 let classification: ReturnType<typeof classify> | undefined
-// Survey squares are unions of whole 30-tile cells. Overlapping casts
-// cannot be used to triangulate a more precise location by clipping a cell.
-export function senseCenter(p: Point) {
-  const axis = (v: number, min: number, size: number) =>
-    min + Math.max(senseHalf, Math.min(size - senseHalf, Math.round((v - min) / clueSize) * clueSize))
-  return { x: axis(p.x, grid.west, grid.width), z: axis(p.z, grid.north, grid.height) }
+// Object tests use true world coordinates. A cast near the coast stays
+// centred on the click, even when part of the disk falls outside the map.
+export const sensed = (c: Point, p: Point) => distance(c, p) <= senseRadius
+
+// Emit half-open row spans whose tile centres are inside the disk.
+function disk(c: Point, radius: number, paint: (left: number, right: number) => void) {
+  const x = c.x - grid.west - 0.5,
+    z = c.z - grid.north - 0.5
+  const top = Math.max(0, Math.ceil(z - radius))
+  const bottom = Math.min(grid.height - 1, Math.floor(z + radius))
+  for (let row = top; row <= bottom; row++) {
+    const half = Math.sqrt(Math.max(0, radius * radius - (row - z) ** 2))
+    const left = Math.max(0, Math.ceil(x - half)),
+      right = Math.min(grid.width, Math.floor(x + half) + 1)
+    if (left < right) paint(row * grid.width + left, row * grid.width + right)
+  }
 }
-const clueCenter = (p: Point) => ({
-  x: grid.west + (Math.floor((p.x - grid.west) / clueSize) + 0.5) * clueSize,
-  z: grid.north + (Math.floor((p.z - grid.north) / clueSize) + 0.5) * clueSize,
-})
-const inside = (c: Point, p: Point) =>
-  p.x >= c.x - senseHalf && p.x < c.x + senseHalf && p.z >= c.z - senseHalf && p.z < c.z + senseHalf
+
+// The hint is intentionally offset from the ball. Its position depends only
+// on the burial and the run, never the number, order or centre of scans.
+function clueCenter(p: Point, seed: number, nav: Navigation) {
+  const random = randomSource(seed ^ Math.imul(index(p.x, p.z) + 1, 0x9e3779b1))
+  for (let i = 0; i < 32; i++) {
+    const a = random() * Math.PI * 2,
+      r = Math.sqrt(random()) * (clueRadius - 0.75)
+    const x = p.x + r * Math.cos(a),
+      z = p.z + r * Math.sin(a)
+    if (nav.reachable(x, z)) return { x, z }
+  }
+  return { x: p.x, z: p.z }
+}
 export type Orb = Point & { state: 'buried' | 'collected'; hint?: Point; taken?: number; found?: number }
 export type Pulse = Point & { time: number; found: number; lost: number[] }
 export type Outcome = 'complete' | 'timeout'
@@ -308,35 +326,28 @@ export class Expedition {
   }
   sense(point: Point) {
     if (!this.canSense || !Number.isFinite(point.x + point.z) || index(point.x, point.z) < 0) return
-    const center = senseCenter(point)
+    const center = { x: point.x, z: point.z }
     const lost = this.gear.use(this.breakRandom)!
-    const hints: Point[] = []
+    let found = 0
     for (const b of this.balls) {
-      if (b.state === 'buried' && inside(center, b)) {
-        b.hint = clueCenter(b)
+      if (b.state === 'buried' && sensed(center, b)) {
+        b.hint ??= clueCenter(b, this.seed ?? 42, this.nav)
         b.found ??= this.elapsed
-        hints.push(b.hint)
+        found++
       }
     }
-    const x0 = center.x - senseHalf - grid.west,
-      z0 = center.z - senseHalf - grid.north
-    for (let j = z0; j < z0 + 2 * senseHalf; j++) {
-      const start = j * grid.width + x0
-      this.cleared.fill(1, start, start + 2 * senseHalf)
-      for (let k = start; k < start + 2 * senseHalf; k++) {
+    disk(center, senseRadius, (left, right) => {
+      this.cleared.fill(1, left, right)
+      for (let k = left; k < right; k++) {
         if (!this.fog[k] && this.terrain.types[k] === 1) this.revealed++
-        this.fog[k] = 1
-        this.clarity[k] = 255
       }
+      this.fog.fill(1, left, right)
+      this.clarity.fill(255, left, right)
+    })
+    for (const b of this.balls) {
+      if (b.hint) disk(b.hint, clueRadius, (left, right) => this.cleared.fill(0, left, right))
     }
-    for (const p of hints) {
-      const left = index(p.x - clueSize / 2, p.z - clueSize / 2)
-      for (let j = 0; j < clueSize; j++) {
-        const start = left + j * grid.width
-        this.cleared.fill(0, start, start + clueSize)
-      }
-    }
-    const pulse = { ...center, time: this.elapsed, found: hints.length, lost }
+    const pulse = { ...center, time: this.elapsed, found, lost }
     this.pulses.push(pulse)
     this.revision++
     this.scan(center)
@@ -345,14 +356,9 @@ export class Expedition {
   get signal() {
     let closest = Infinity
     for (const b of this.balls) {
-      if (
-        b.state === 'buried' &&
-        Math.abs(b.x - this.position.x) <= radarHalf &&
-        Math.abs(b.z - this.position.z) <= radarHalf
-      )
-        closest = Math.min(closest, distance(b, this.position))
+      if (b.state === 'buried') closest = Math.min(closest, distance(b, this.position))
     }
-    return closest === Infinity
+    return closest > radarRadius
       ? 0
       : closest <= digRadius
         ? 5
@@ -365,17 +371,10 @@ export class Expedition {
               : 1
   }
   private sweep() {
-    const { x, z } = this.position
-    const cell = index(x, z)
+    const cell = index(this.position.x, this.position.z)
     if (cell === this.lastSweep || this.signal) return
     this.lastSweep = cell
-    // Only mark complete tiles covered by a silent sweep.
-    const l = Math.max(0, Math.ceil(x - grid.west - radarHalf)),
-      r = Math.min(grid.width, Math.floor(x - grid.west + radarHalf))
-    const bottom = Math.min(grid.height, Math.floor(z - grid.north + radarHalf))
-    for (let j = Math.max(0, Math.ceil(z - grid.north - radarHalf)); j < bottom; j++) {
-      this.cleared.fill(1, j * grid.width + l, j * grid.width + r)
-    }
+    disk(this.position, radarRadius, (left, right) => this.cleared.fill(1, left, right))
     this.revision++
   }
   private scan(pulse?: Point) {
@@ -387,7 +386,7 @@ export class Expedition {
     for (const m of this.monsters) {
       if (!m.hp) continue
       const live = inFrame(this.view, this.position, this.eye, m, 1)
-      if (live || (pulse && inside(pulse, m))) {
+      if (live || (pulse && sensed(pulse, m))) {
         m.seen = { x: m.x, z: m.z, at: this.elapsed, live, hp: m.hp, activity: m.activity, blind: m.blind }
       } else if (m.seen) m.seen.live = false
     }

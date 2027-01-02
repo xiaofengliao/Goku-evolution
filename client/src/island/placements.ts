@@ -31,17 +31,17 @@ export function randomSeed(previous?: number) {
 
 // Two default landscape viewports on each axis. Split the map into whole
 // sectors so the same seed has the same ecology on phones and monitors.
-export const columns = 20,
-  rows = 14
+export const columns = 10,
+  rows = 7
 export const sectorWidth = (limits.x * 2) / columns,
   sectorHeight = (limits.z * 2) / rows
 export const restockSeconds = 20
 // Pre-expansion density: 14 rhinos, 14 drillers and 8 earthshakers on
-// ~55k walkable tiles. The new island has ~12 times as much usable land.
+// ~55k walkable tiles. The new island has ~2.5 times as much usable land.
 export const guards = [
-  { id: 2, count: 168 },
-  { id: driller, count: 168 },
-  { id: earthshaker, count: 96 },
+  { id: 2, count: 37 },
+  { id: driller, count: 37 },
+  { id: earthshaker, count: 22 },
 ] as const
 const west = midX - limits.x,
   north = midZ - limits.z
@@ -134,7 +134,7 @@ function populate(nav: Navigation, start: Point, random: () => number) {
     bins.get(k)!.push(site)
     wildlife.push({ ...site, id })
   }
-  // Visit a seeded permutation cyclically. Each sector gets two or three
+  // Visit a seeded permutation cyclically. Each sector gets two
   // guards, never two of one species. Keep the actor IDs stable across runs.
   const sectors = habitat(nav).sectors.filter((s) => s.length)
   for (let i = sectors.length - 1; i > 0; i--) {
@@ -179,7 +179,7 @@ export function dropSite(nav: Navigation, death: Point, occupied: Point[], rando
   const p = pick(
     habitat(nav).open,
     random,
-    (p) => distance(p, death) > 50 && occupied.every((b) => distance(p, b) > 100),
+    (p) => distance(p, death) > 50 && occupied.every((b) => distance(p, b) > 50),
   )
   if (!p) throw Error('Missing drop site')
   return { ...p }
@@ -199,8 +199,8 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     for (let i = 0; i < 7; i++) {
       for (let trial = 0; trial < 300; trial++) {
         const p = draw()
-        if (distance(p, start) < 75 || balls.some((b) => distance(b, p) < 100)) continue
-        if (i && i < group && distance(p, balls[0]) > 180) continue
+        if (distance(p, start) < 38 || balls.some((b) => distance(b, p) < 50)) continue
+        if (i && i < group && distance(p, balls[0]) > 90) continue
         balls.push({ ...p })
         break
       }
@@ -211,9 +211,9 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     if (
       balls.length < 7 ||
       new Set(balls.map((p) => zone(p.x, p.z))).size < 4 ||
-      span('x') < 565 ||
-      span('z') < 337 ||
-      balls.filter((b) => distance(start, b) < 176).length > 1
+      span('x') < 282 ||
+      span('z') < 169 ||
+      balls.filter((b) => distance(start, b) <= 100).length > 1
     )
       continue
     return { seed, start, orbs: balls, wildlife: populate(nav, start, random) }

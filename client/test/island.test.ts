@@ -4,7 +4,7 @@ import { Navigation } from '../src/island/navigation.ts'
 import { spline } from '../src/island/fields.ts'
 import {
   destinations,
-  lakes,
+  ridges,
   orbs,
   point,
   rivers,
@@ -37,11 +37,11 @@ import { roamLayout } from '../src/island/placements.ts'
 const nav = new Navigation()
 const { wildlife } = roamLayout(nav)
 
-test('the 1200 by 900 tile map links every landmark, lookout and sample orb', () => {
-  assert.equal(limits.x * 2, 1200)
-  assert.equal(limits.z * 2, 900)
-  assert.equal(sites.length, 10)
-  assert.equal(destinations.length, 15)
+test('the 600 by 450 tile map links every landmark, lookout and sample orb', () => {
+  assert.equal(limits.x * 2, 600)
+  assert.equal(limits.z * 2, 450)
+  assert.equal(sites.length, 8)
+  assert.equal(destinations.length, 14)
   assert.equal(orbs.length, 7)
   assert.ok(nav.valid(spawn.x, spawn.z))
   let from = spawn
@@ -71,7 +71,7 @@ test('the 1200 by 900 tile map links every landmark, lookout and sample orb', ()
 })
 
 test('open ground has no painted paths, while bridges and tunnels retain their surfaces', () => {
-  for (const { x, z } of [point(325, 875), point(774, 610), point(1268, 222)]) assert.ok(trail(x, z) > 1)
+  for (const { x, z } of [point(203, 214), point(260, 331), point(352, 211)]) assert.ok(trail(x, z) > 1)
   for (const { x, z } of [...bridges, ...tunnels]) assert.ok(trail(x, z) < 0)
 })
 
@@ -82,13 +82,13 @@ test('the open travel corridors stay clear of rails, walls and obstacles', () =>
   }
 })
 
-test('only the two main river bridges and one tributary bridge cross water', () => {
+test('each curved river has exactly one traversable bridge', () => {
   assert.deepEqual(
     bridges.map((b) => b.name),
-    ['云顶桥', '南渡桥', '风车桥'],
+    ['北溪桥', '南溪桥'],
   )
   for (const b of bridges) {
-    assert.ok(nav.clear(onBridge(b, -5.6), onBridge(b, 5.6)))
+    assert.ok(nav.clear(onBridge(b, -15), onBridge(b, 15)))
     for (const side of [-1, 1]) {
       const rail = onBridge(b, 0, side * 1.25)
       assert.ok(!nav.valid(rail.x, rail.z))
@@ -96,12 +96,12 @@ test('only the two main river bridges and one tributary bridge cross water', () 
         c = onBridge(b, side * (deckLength + 0.002))
       assert.ok(Math.abs(floor(a.x, a.z) - floor(c.x, c.z)) < 0.003)
     }
-    for (let u = -5.5; u <= 5.5; u += 0.1) {
+    for (let u = -15; u <= 15; u += 0.1) {
       const { x, z } = onBridge(b, u)
       assert.equal(immersed(x, z), 0)
     }
   }
-  for (const p of [point(826, 297), point(817, 609), point(1406, 643)]) {
+  for (const p of [point(322, 181), point(205, 282), point(281, 185)]) {
     assert.ok(immersed(p.x, p.z) > 0.5 && !nav.valid(p.x, p.z))
   }
   for (const river of rivers) {
@@ -130,7 +130,7 @@ test('the 18 stone treads climb the shrine terrace without large height jumps', 
   assert.ok(!nav.valid(x - 1.35, z + 3))
 })
 
-test('taps on obstacles, lakes or beyond the coast resolve to reachable tiles', () => {
+test('taps on obstacles, rivers or beyond the coast resolve to reachable tiles', () => {
   const shore = (p: Point) => {
     assert.equal(nav.valid(p.x, p.z), false)
     const path = nav.route(spawn, p)
@@ -146,12 +146,9 @@ test('taps on obstacles, lakes or beyond the coast resolve to reachable tiles', 
     { x: midX, z: midZ - limits.z - 20 },
   ])
     shore(p)
-  assert.equal(lakes.length, 4)
-  for (const lake of lakes) {
-    const mean = (axis: number) => lake.reduce((n, p) => n + p[axis], 0) / lake.length
-    const center = point(mean(0), mean(1))
-    assert.ok(immersed(center.x, center.z) > 1)
-    const bank = shore(center)
-    assert.ok(Math.hypot(bank.x - center.x, bank.z - center.z) < 30)
+  assert.equal(ridges.length, 4)
+  for (const p of [point(322, 181), point(205, 282)]) {
+    const bank = shore(p)
+    assert.ok(Math.hypot(bank.x - p.x, bank.z - p.z) < 30)
   }
 })

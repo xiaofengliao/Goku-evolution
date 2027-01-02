@@ -26,8 +26,8 @@ test('different speeds use the surface distance in both directions', () => {
   for (const hz of [90, 120, 144]) {
     for (const speed of [4, 6.5]) {
       for (const [x, z, dx, dz] of [
-        [-441, -106, 1, 0],
-        [-440, -106, -1, 0],
+        [-295, 13, 1, 0],
+        [-294, 13, -1, 0],
         [stairsX, shrine.z + 3, 0, -1],
         [stairsX, shrine.z + 1, 0, 1],
         [stairsX, shrine.z + 2, 1, -1],
@@ -86,8 +86,8 @@ test('the camera follows the stair ramp and bridge deck, independent of tread co
 })
 
 test('the western coastal slope has the same travel speed in both directions', () => {
-  const lower = { x: -441, z: -106 }
-  const upper = { x: -440, z: -106 }
+  const lower = { x: -295, z: 13 }
+  const upper = { x: -294, z: 13 }
   assert.ok(nav.clear(lower, upper))
   const distance = routeDistance(lower, [upper])
   assert.ok(distance > 1.01 && distance < 1.12)
@@ -96,7 +96,8 @@ test('the western coastal slope has the same travel speed in both directions', (
     for (const dx of [-1, 1]) {
       const p = { ...(dx > 0 ? lower : upper) }
       const pace = moving(p, dx, 0, speed)
-      for (let i = 0; i < 30; i++) {
+      // Stop at the end of this surveyed tile, just before the waterline.
+      for (let i = 0; i < Math.floor((distance * 120) / speed); i++) {
         const y = floor(p.x, p.z)
         const step = pace.advance(p, dx, 0, [], nav, 1 / 120)
         const actual = Math.hypot(step.dx, floor(p.x, p.z) - y) * 120

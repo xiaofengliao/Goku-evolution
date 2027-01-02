@@ -1,5 +1,5 @@
 import { routeDistance } from './pace'
-import { grid, senseCenter, senseHalf, clueSize, radarHalf, type Expedition } from './exploration'
+import { grid, senseRadius, clueRadius, radarRadius, type Expedition } from './exploration'
 import { damageRange, parts, partFor } from './gear'
 import { techniques } from './techniques'
 import { relief } from './ridges'
@@ -9,7 +9,7 @@ import {
   bridges,
   coast,
   house,
-  lake,
+  deckLength,
   midX,
   midZ,
   region,
@@ -23,7 +23,7 @@ import {
 import type { Navigation } from './navigation'
 
 const guardMark = { key: '!', color: '#ff816a' }
-const scale = 2,
+const scale = 4,
   w = grid.width * scale,
   h = grid.height * scale
 const px = (x: number) => w / 2 + (x - midX) * scale
@@ -32,10 +32,10 @@ const colors = [
   '#d6e3dc',
   '#6aa975',
   '#de9152',
-  '#b2b669',
+  '#e494a5',
   '#91ba60',
   '#dac164',
-  '#8cbe62',
+  '#e6a150',
   '#96bd62',
   '#4b3741',
   '#89b474',
@@ -59,29 +59,36 @@ function chart() {
   c.globalAlpha = 1
   c.translate(w / 2 - midX * scale, h / 2 - midZ * scale)
   c.scale(scale, scale)
-  // Overlap fractional cells by one pixel to avoid seams in the aerial texture.
-  const step = 1.25,
-    tile = step + 1 / scale
+  // Two physical pixels per sample keep terrain shading on the pixel grid.
+  const tile = 2 / scale,
+    step = tile
+  const cliff = ['#62434a', '#97614b', '#ba8761', '#d59f6e', '#ebbd86', '#ffdb9f', '#ffedc5']
+  const ice = ['#4a4655', '#686b87', '#7793ac', '#9ebfd1', '#b6dbe5', '#def5ff', '#f7fdfe']
   for (let z = grid.north; z < grid.north + grid.height; z += step)
     for (let x = grid.west; x < grid.west + grid.width; x += step) {
       const land = coast(x, z)
       if (land < -5) continue
-      const edge = bank(x, z),
-        shore = lake(x, z)
+      const edge = bank(x, z)
       let tint = colors[zone(x, z)]
       if (land < -2.7) tint = '#2d9ea6'
       else if (land < -0.3) tint = '#55c5bf'
       else if (land < 1.8) tint = '#f2d58f'
-      else if (shore < 0.35 || edge < 0) tint = shore < -0.5 || edge < -0.58 ? '#3397b2' : '#78d8c2'
-      else if (shore < 1 || edge < 0.76 || trail(x, z) < 0) tint = '#f4d896'
+      else if (edge < 0) tint = edge < -0.58 ? '#3397b2' : '#78d8c2'
+      else if (edge < 0.76 || trail(x, z) < 0) tint = '#f4d896'
       const h = relief(x, z)
-      if (h > -0.28) tint = h > 4 ? (zone(x, z) === 0 ? '#ffffff' : '#e4c592') : h > 2 ? '#b38d65' : '#725550'
-      if (zone(x, z) === 8 && tint === '#f4d896') tint = '#c78c70'
+      if (h > -0.28) {
+        const tones = zone(x, z) === 0 ? ice : cliff
+        const band = h < 0.8 ? 0 : h < 2.3 ? 1 : h < 3.8 ? 2 : h < 4.7 ? 3 : h < 5.4 ? 4 : h < 6.1 ? 5 : 6
+        tint = tones[band]
+      }
       c.fillStyle = tint
       c.fillRect(x, z, tile, tile)
       if (h > 0) {
-        c.fillStyle = relief(x - 0.5, z - 0.3) > h ? '#45233438' : '#fffad444'
-        c.fillRect(x, z, 0.51, 0.51)
+        const slope = relief(x + 1, z + 1.5) - relief(x - 1, z - 1.5)
+        c.fillStyle = slope > 0 ? '#fff3c9' : '#322035'
+        c.globalAlpha = Math.min(0.4, Math.abs(slope) * 0.21)
+        c.fillRect(x, z, tile, tile)
+        c.globalAlpha = 1
       }
     }
   const dot = (x: number, z: number, r: number, color: string) => {
@@ -119,7 +126,7 @@ function chart() {
   for (const t of tunnels) {
     c.save()
     c.translate(t.x, t.z)
-    if (!t.eastWest) c.rotate(Math.PI / 2)
+    c.rotate(t.angle)
     c.fillStyle = '#553c32'
     c.fillRect(-t.length, -2.4, t.length * 2, 4.8)
     c.fillStyle = '#fcd178'
@@ -131,16 +138,16 @@ function chart() {
     c.translate(b.x, b.z)
     c.rotate(b.angle)
     c.fillStyle = '#663929'
-    c.fillRect(-5, -1.55, 10, 3.1)
+    c.fillRect(-deckLength, -1.55, deckLength * 2, 3.1)
     c.fillStyle = '#f2ae55'
-    for (let j = -5; j < 5; j++) c.fillRect(j, -1, 0.85, 2)
+    for (let j = -deckLength; j < deckLength; j++) c.fillRect(j, -1, 0.85, 2)
     c.restore()
   }
   // The same fixed landmarks exist before and after a scan. Ink them into
   // the base once, independently of the randomized spawns and sightings.
   for (const [i, site] of sites.entries()) {
     c.save()
-    const point = i === 7 ? house : { x: site.x - (i === 9 ? 1 : 0), z: site.z - 4 }
+    const point = i === 7 ? house : { x: site.x, z: site.z - 4 }
     c.translate(point.x, point.z)
     c.scale(0.43, 0.43)
     c.strokeStyle = '#392434'
@@ -152,7 +159,7 @@ function chart() {
       c.fill(path)
       c.stroke(path)
     }
-    const red = '#fb6947'
+    const red = i === 6 ? '#51d4ff' : '#fb6947'
     const gold = '#ffc44b'
     if (i === 2 || i === 3) {
       shape('M-7 10V-7H-4V10Z M4 10V-7H7V10Z', red)
@@ -163,25 +170,15 @@ function chart() {
       dot(0, -2, 9, '#472931')
       dot(0, -2, 7.5, red)
       dot(0, -2, 5, gold)
-    } else if (i === 5) {
-      shape('M-6 10L-3 -4H3L6 10Z')
+    } else if (i === 5 || i === 6) {
+      shape('M-6 10L-3 -4H3L6 10Z', red)
       for (let j = 0; j < 4; j++) {
-        shape('M0 -2L6 -12L10 -9Z', gold)
+        shape('M0 -2L6 -12L10 -9Z', i === 6 ? '#87e3ff' : '#ff845e')
         c.translate(0, -2)
         c.rotate(Math.PI / 2)
         c.translate(0, 2)
       }
       dot(0, -2, 2.4, red)
-    } else if (i === 6) {
-      shape('M-6 10L-3 -7H3L6 10Z')
-      shape('M-5 6L-4 1H4L5 6Z M-6 -6L0 -12L6 -6Z', red)
-      shape('M-4 -6H4V-2H-4Z', gold)
-    } else if (i === 8) {
-      shape('M-10 8V-1A10 10 0 0 1 10 -1V8Z')
-      shape('M-10 -1A10 10 0 0 1 10 -1Z', '#65dde0')
-      shape('M-3 8V2H3V8Z', red)
-    } else if (i === 9) {
-      shape('M4 -11A11 11 0 1 0 10 6Q-7 7 4 -11Z', gold)
     } else {
       shape('M-7 8V-4H7V8Z')
       shape('M-2 8V2H2V8Z', '#844a35')
@@ -212,6 +209,45 @@ function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number,
   ctx.strokeStyle = '#fffbe4'
   ctx.lineWidth = 3.8
   ctx.stroke()
+  ctx.restore()
+}
+// Compass is independent of the hero's facing. Both maps are north-up.
+function compass(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, mini = false) {
+  ctx.save()
+  ctx.translate(x, y)
+  if (!mini) {
+    ctx.beginPath()
+    ctx.arc(0, 0, r * 0.67, 0, 2 * Math.PI)
+    ctx.fillStyle = '#0a293acc'
+    ctx.fill()
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#f9d485'
+    ctx.stroke()
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath()
+      ctx.moveTo(0, -r * 0.62)
+      ctx.lineTo(r * 0.13, 0)
+      ctx.lineTo(0, -r * 0.09)
+      ctx.lineTo(-r * 0.13, 0)
+      ctx.closePath()
+      ctx.fillStyle = i === 0 ? '#ff684d' : '#ffe3a0'
+      ctx.fill()
+      ctx.rotate(Math.PI / 2)
+    }
+  }
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = mini ? '900 28px system-ui' : '900 42px system-ui'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = mini ? 7 : 9
+  ctx.strokeStyle = '#123240'
+  for (const [i, label] of ['北', '东', '南', '西'].entries()) {
+    const u = [0, r, 0, -r][i],
+      v = [-r, 0, r, 0][i]
+    ctx.fillStyle = i === 0 ? '#ffd461' : '#fff6d6'
+    ctx.strokeText(label, u, v)
+    ctx.fillText(label, u, v)
+  }
   ctx.restore()
 }
 function itinerary(c: CanvasRenderingContext2D, pos: Point, path: Point[]) {
@@ -294,40 +330,56 @@ export function radar(
       }
     paint.putImageData(mask, 0, 0, left, top, right - left, bottom - top)
   }
-  function box(c: CanvasRenderingContext2D, p: Point, half: number, color: string, fill: string, lw: number) {
-    const x = px(p.x) - half * scale,
-      y = py(p.z) - half * scale,
-      size = half * scale * 2
+  function circle(
+    c: CanvasRenderingContext2D,
+    p: Point,
+    radius: number,
+    color: string,
+    fill: string,
+    lw: number,
+  ) {
+    c.beginPath()
+    c.arc(px(p.x), py(p.z), radius * scale, 0, Math.PI * 2)
     c.fillStyle = fill
-    c.fillRect(x, y, size, size)
+    c.fill()
     c.lineWidth = lw
     c.strokeStyle = color
-    c.strokeRect(x, y, size, size)
+    c.stroke()
   }
   function marks(c: CanvasRenderingContext2D, local: boolean, time: number) {
     if (run) c.drawImage(film, 0, 0, w, h)
     itinerary(c, pos, local ? path : (planned ?? path))
     if (!local) {
-      c.font = 'bold 32px system-ui'
+      c.font = 'bold 40px system-ui'
       c.lineWidth = 7
       c.lineJoin = 'round'
       c.textAlign = 'center'
       for (const p of sites) {
         c.fillStyle = '#fffad8'
         c.strokeStyle = '#153538bf'
-        c.strokeText(p.name, px(p.x), py(p.z) - 31)
-        c.fillText(p.name, px(p.x), py(p.z) - 31)
+        c.strokeText(p.name, px(p.x), py(p.z) - 43)
+        c.fillText(p.name, px(p.x), py(p.z) - 43)
       }
     }
     if (!local) {
-      c.font = 'bold 26px system-ui'
+      c.font = 'bold 34px system-ui'
       c.lineWidth = 6
       for (const p of [...bridges, ...tunnels]) {
         c.fillStyle = '#ffdf82'
         c.strokeStyle = '#163133'
-        c.strokeText(p.name, px(p.x), py(p.z) - 23)
-        c.fillText(p.name, px(p.x), py(p.z) - 23)
-        box(c, p, 7, '#fff0b4', '#da8734', 4)
+        c.strokeText(p.name, px(p.x), py(p.z) - 36)
+        c.fillText(p.name, px(p.x), py(p.z) - 36)
+        const tunnel = 'length' in p
+        circle(c, p, 7, '#ffe7a0', tunnel ? '#592f27' : '#164c65', 4)
+        c.save()
+        c.translate(px(p.x), py(p.z))
+        c.fillStyle = '#fff3c9'
+        if (tunnel) {
+          c.fill(new Path2D('M-17 13V0A17 17 0 0 1 17 0V13H9V0A9 9 0 0 0 -9 0V13Z'))
+        } else {
+          c.fill(new Path2D('M-19 11V-3Q0 -17 19 -3V11H12V1Q0 -7 -12 1V11Z M-17 17H17V13H-17Z'))
+        }
+        c.restore()
       }
     }
     if (run) {
@@ -337,7 +389,7 @@ export function radar(
         const id = partFor(m.id)
         if (!local && (filter === -1 ? !p.live : filter >= 0 && filter !== id)) continue
         const part = id < 0 ? guardMark : parts[id],
-          r = local ? 7 : filter >= 0 ? 15 : 11
+          r = local ? 13 : filter >= 0 ? 15 : 11
         c.globalAlpha = p.live ? 1 : 0.88
         c.beginPath()
         c.arc(px(p.x), py(p.z), r, 0, Math.PI * 2)
@@ -356,28 +408,28 @@ export function radar(
         if (hint) {
           c.shadowColor = '#ff8c00'
           c.shadowBlur = 8
-          box(c, hint, clueSize / 2, '#6b3600', '#ffad0c66', local ? 4 : 12)
-          box(
+          circle(c, hint, clueRadius, '#6b3600', '#ffad0c66', local ? 8 : 12)
+          circle(
             c,
             hint,
-            clueSize / 2,
+            clueRadius,
             '#ffef79',
             'rgba(255,217,42,' + (0.17 + 0.1 * Math.sin(time * 4)) + ')',
-            local ? 2 : 7,
+            local ? 4 : 7,
           )
           c.shadowBlur = 0
         }
-      c.setLineDash([7, 5])
-      box(c, pos, radarHalf, '#ccfff3', 'transparent', local ? 1.45 : 4)
+      c.setLineDash([14, 10])
+      circle(c, pos, radarRadius, '#ccfff3', 'transparent', local ? 3 : 4)
       c.setLineDash([])
     } else
       for (const p of orbs) {
         c.fillStyle = '#ff8531'
         c.beginPath()
-        c.arc(px(p.x), py(p.z), local ? 4 : 14, 0, Math.PI * 2)
+        c.arc(px(p.x), py(p.z), local ? 8 : 14, 0, Math.PI * 2)
         c.fill()
       }
-    arrow(c, px(pos.x), py(pos.z), facing, local ? 0.49 : 1.7)
+    arrow(c, px(pos.x), py(pos.z), facing, local ? 0.98 : 1.7)
   }
   function draw(yaw: number, route: Point[], time: number, warp: boolean) {
     facing = yaw
@@ -400,6 +452,7 @@ export function radar(
       mini.stroke()
     }
     mini.restore()
+    compass(mini, canvas.width / 2, canvas.height / 2, canvas.width / 2 - 20, true)
   }
   function warpPoint(e: MouseEvent) {
     const b = canvas.getBoundingClientRect()
@@ -412,22 +465,11 @@ export function radar(
     shade(true)
     atlas.drawImage(base, 0, 0)
     marks(atlas, false, now / 1000)
+    compass(atlas, 156, 156, 105)
     if (!target) return
     if (mode === 'sense') {
-      const dim = senseHalf * scale
-      const x = px(target.x) - dim,
-        y = py(target.z) - dim
-      box(atlas, target, senseHalf, '#ffeb85', '#ffdf671f', 7)
-      atlas.lineWidth = 2
-      atlas.strokeStyle = '#ffffdc77'
-      atlas.beginPath()
-      for (let k = clueSize * scale; k < 2 * dim; k += clueSize * scale) {
-        atlas.moveTo(x + k, y)
-        atlas.lineTo(x + k, y + 2 * dim)
-        atlas.moveTo(x, y + k)
-        atlas.lineTo(x + 2 * dim, y + k)
-      }
-      atlas.stroke()
+      circle(atlas, target, senseRadius, '#3f3019', '#ffdf6720', 12)
+      circle(atlas, target, senseRadius, '#ffeb85', 'transparent', 7)
     }
     const x = px(target.x),
       y = py(target.z)
@@ -455,7 +497,7 @@ export function radar(
       const [a, b] = damageRange(g.charge)
       const risk = a === b ? (a === 5 ? '必坏全部 5 件' : '零件安全') : '随机损坏 ' + a + '–' + b + ' 件'
       info.textContent =
-        '神识 · 300 × 300 格\n寻珠仪耐久 ' + g.charge + ' → ' + Math.max(0, g.charge - 5) + '　' + risk
+        '神识 · 半径 100 格\n寻珠仪耐久 ' + g.charge + ' → ' + Math.max(0, g.charge - 5) + '　' + risk
       commit.textContent = '确认探查'
     } else if (mode === 'cloud') {
       info.textContent = '筋斗云 · 全岛选点\n蓄力 1.5 秒，冷却 90 秒'
@@ -490,7 +532,7 @@ export function radar(
   }
   function choose(next: Mode) {
     mode = next
-    if (next === 'sense') target = senseCenter(target ?? pos)
+    if (next === 'sense') target = target ?? { ...pos }
     status()
   }
   function open(route: Point[], next: Mode) {
@@ -541,7 +583,7 @@ export function radar(
       x: grid.west + ((e.clientX - b.left) / b.width) * grid.width,
       z: grid.north + ((e.clientY - b.top) / b.height) * grid.height,
     }
-    target = mode === 'sense' ? senseCenter(p) : p
+    target = p
     if (mode !== 'sense' && !nav.reachable(p.x, p.z)) {
       // A fingertip obscures several tiles. Snap tiny obstructions only.
       outer: for (let r = 1; r <= 6; r++)
@@ -581,14 +623,14 @@ export function radar(
         '　寻珠仪耐久 ' +
         run.gear.charge +
         '/10'
-      note.textContent = pulse.found ? '到黄框内用雷达缩小范围' : '蓝色区域已排查'
+      note.textContent = pulse.found ? '到半径 15 格的黄圈内用雷达定位' : '蓝色区域已排查'
       function wave(now: number) {
         if (!dialog.open || target || !pulse) return
         const t = Math.max(0, (now - begin) / 680)
         redraw(now)
         if (t >= 1) return
         atlas.globalAlpha = 1 - t
-        box(atlas, pulse, senseHalf * Math.sqrt(t), '#fff5c4', '#ffe27955', 9)
+        circle(atlas, pulse, senseRadius * Math.sqrt(t), '#fff5c4', '#ffe27955', 9)
         atlas.globalAlpha = 1
         requestAnimationFrame(wave)
       }

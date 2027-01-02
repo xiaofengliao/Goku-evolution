@@ -86,3 +86,33 @@ export function field(lines: Line[], closed: boolean, reach: number) {
     )
   }
 }
+
+// Measure width normal to arc length, not along X or Z. Two full cycles
+// give every chain the same mean width, including the short eastern arcs.
+export function ribbon(line: Line, minimum: number, phase = 0) {
+  const path = spline(line)
+  const lengths = [0]
+  for (let i = 1; i < path.length; i++) {
+    lengths.push(lengths[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z))
+  }
+  const sides: [Line, Line] = [[], []]
+  const caps: [Line, Line] = [[], []]
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i],
+      a = path[Math.max(i - 1, 0)],
+      b = path[Math.min(i + 1, path.length - 1)]
+    const angle = Math.atan2(b.z - a.z, b.x - a.x)
+    const r = minimum * (1 - 0.5 * Math.cos((4 * Math.PI * lengths[i]) / lengths.at(-1)! + phase))
+    const offset = (turn: number): [number, number] => [
+      p.x + limits.x + r * Math.cos(angle + turn),
+      p.z + limits.z + r * Math.sin(angle + turn),
+    ]
+    sides[0].push(offset(-Math.PI / 2))
+    sides[1].push(offset(Math.PI / 2))
+    if (i === 0 || i === path.length - 1) {
+      for (let k = 1; k < 24; k++)
+        caps[i === 0 ? 0 : 1].push(offset(((i === 0 ? 1 : -1) * Math.PI) / 2 + (k * Math.PI) / 24))
+    }
+  }
+  return [...sides[0], ...caps[1], ...sides[1].reverse(), ...caps[0]]
+}

@@ -146,10 +146,11 @@ export function landmarks(scene: T.Scene) {
     const frame = new T.Group()
     frame.position.set(bridge.x, 0, bridge.z)
     frame.rotation.y = -bridge.angle
-    const step = (2 * deckLength) / 30
+    const planks = 78
+    const step = (2 * deckLength) / planks
     const rail = 1.23
-    for (let i = 0; i < 30; i++) {
-      const x = (i - 14.5) * step
+    for (let i = 0; i < planks; i++) {
+      const x = (i - (planks - 1) / 2) * step
       const pitch = Math.atan2(deck(x + step / 2) - deck(x - step / 2), step)
       b.box(
         x,
@@ -163,10 +164,10 @@ export function landmarks(scene: T.Scene) {
       )
       for (const side of [-1, 1]) {
         b.oval(x, deck(x), side * 0.96, 0.037, 0.014, 0.037, dark)
-        if (i > 0 && i <= 29 && i % 2 === 1) {
+        if (i % 2 === 1) {
           const z = side * rail,
             y = deck(x),
-            end = i === 1 || i === 29 || i === 15
+            end = i === 1 || i === planks - 1 || i === planks / 2
           b.rod([x, -1.61, z], [x, y + 0.81, z], 0.108, 0.087, dark)
           b.rod([x, y + 0.69, z], [x, y + 0.8, z], 0.11, 0.11, gold)
           if (end) {

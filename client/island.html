@@ -91,7 +91,7 @@
           </svg>
           <span>筋斗云</span><kbd>T</kbd>
         </button>
-        <button id="sense" disabled aria-keyshortcuts="F" title="神识 (F) · 全图选区 300×300，确认后消耗寻珠仪 5 点耐久">
+        <button id="sense" disabled aria-keyshortcuts="F" title="神识 (F) · 全图选区半径 100 格，确认后消耗寻珠仪 5 点耐久">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
@@ -125,7 +125,7 @@
       <button id="chart" aria-label="打开全岛地图" aria-haspopup="dialog" title="打开全岛地图 (M)">
         <canvas id="map" width="320" height="320"></canvas>
       </button>
-      <span id="region">溪畔小径</span>
+      <span id="region">中原草原</span>
       <div id="joystick" role="group" aria-label="按住左下方拖动快跑，松开停止">
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="34" />
@@ -199,7 +199,7 @@
           <div class="mapTabs">
             <button id="walkTab">寻路</button><button id="scanTab">神识 F</button><button id="flyTab">筋斗云 T</button>
           </div>
-          <div id="legend"><span>▨ 已排查</span><span>▣ 龙珠线索</span><span>□ 随身雷达</span><span id="guardKey">！大怪</span></div>
+          <div id="legend"><span>▨ 已排查</span><span>◯ 龙珠线索</span><span>◌ 随身雷达</span><span id="guardKey">！大怪</span></div>
           <div id="partFilter" aria-label="筛选怪物掉落"></div>
           <div id="surveyInfo"></div>
           <output id="mapNote" aria-live="polite"></output>
@@ -270,7 +270,7 @@
         <button id="changeName">换个名字</button>
       </header>
       <p class="mission">
-        <b>F 神识</b> 在全岛任意选区，黄框标出 30×30 格线索。靠近时，随身<b>雷达</b>自动搜索 50×50 格，信号越强越近。满五格就按 <b>Q 挖掘</b>！龙珠在地下，肉眼看不见。
+        <b>F 神识</b> 选点探查半径 100 格，黄圈标出半径 15 格的线索。随身<b>雷达</b>探测半径 25 格，信号越强越近。满五格就按 <b>Q 挖掘</b>！龙珠在地下，肉眼看不见。
       </p>
       <div class="pages">
         <section>

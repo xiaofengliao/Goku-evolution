@@ -15,7 +15,7 @@ const { sin, cos } = Math
 // Local north is -Z. Every map pin lands in the open space in front.
 export function monuments(scene: T.Scene) {
   const material = new T.MeshLambertMaterial({ vertexColors: true })
-  const blades = new T.Group()
+  const rotors: T.Group[] = []
   for (const [i, site] of sites.entries()) {
     if (i === 7) continue
     const b = new Batch(),
@@ -198,10 +198,13 @@ export function monuments(scene: T.Scene) {
           )
       }
     }
-    if (i === 5) {
+    if (i === 5 || i === 6) {
+      const blades = new T.Group()
+      rotors.push(blades)
+      const paint = i === 5 ? red : '#207ca9'
       disk(-0.29, 2.23, 1.28, 5.32, cream, 16)
       for (const h of [0, 0.55, 3.13, 4.88]) disk(h, 2.26 - 0.18 * h, 2.26 - 0.18 * h, 0.21, wood, 16)
-      disk(5, 1.89, 0, 1.82, red, 16)
+      disk(5, 1.89, 0, 1.82, paint, 16)
       b.box(0, 1.04, 2.02, 1.04, 2.1, 0.23, jade)
       for (const s of [-1, 1]) b.box(s * 1.1, 2.29, 1.49, 0.49, 0.8, 0.2, ink)
       const rotor = new Batch()
@@ -215,26 +218,12 @@ export function monuments(scene: T.Scene) {
         rotor.box(2.52 * u - 0.49 * v, 2.52 * v + 0.49 * u, 0, 2.94, 0.92, 0.08, cream, a)
         for (const t of [1.12, 1.98, 2.85, 3.73])
           rotor.box(t * u - 0.5 * v, t * v + 0.5 * u, 0.051, 0.085, 1.11, 0.07, wood, a)
-        rotor.box(3.87 * u - 0.49 * v, 3.87 * v + 0.49 * u, 0.05, 0.23, 0.94, 0.06, red, a)
+        rotor.box(3.87 * u - 0.49 * v, 3.87 * v + 0.49 * u, 0.05, 0.23, 0.94, 0.06, paint, a)
       }
       blades.scale.setScalar(landmarkScale)
       blades.position.set(x, y + 4.45 * landmarkScale, z + 2.37 * landmarkScale)
       blades.add(solid(rotor.finish(), material))
       scene.add(blades)
-    }
-    if (i === 6) {
-      for (let j = 0; j < 6; j++) disk(j * 1.07, 1.84 - j * 0.12, 1.72 - j * 0.12, 1.08, j % 2 ? red : cream)
-      disk(6.35, 1.66, 1.66, 0.26, ink)
-      disk(6.61, 1.02, 1.02, 1.23, '#ffcf52', 12)
-      for (let j = 0; j < 12; j++) {
-        const a = (tau * j) / 12
-        b.rod([sin(a), 6.6, cos(a)], [sin(a), 7.91, cos(a)], 0.059, 0.052, ink)
-        b.rod([sin(a) * 1.56, 6.5, cos(a) * 1.56], [sin(a) * 1.56, 7.12, cos(a) * 1.56], 0.038, 0.038, ink)
-      }
-      b.add(new T.TorusGeometry(1.56, 0.06, 8, 32).rotateX(Math.PI / 2), ink, 0, 7.11, 0)
-      disk(7.85, 1.51, 0.09, 1.15, red)
-      b.oval(0, 9, 0, 0.13, 0.19, 0.13, gold)
-      b.box(0, 0.89, 1.75, 0.95, 1.79, 0.17, jade)
     }
     if (i === 8) {
       disk(-0.25, 3.4, 3.28, 0.8, ink)
@@ -315,6 +304,6 @@ export function monuments(scene: T.Scene) {
     scene.add(mesh)
   }
   return (time: number) => {
-    blades.rotation.z = time * 0.62
+    for (const blades of rotors) blades.rotation.z = time * 0.62
   }
 }

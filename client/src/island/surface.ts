@@ -1,7 +1,7 @@
 import { relief } from './ridges'
 import { tunnels } from './plan'
 import { landmarkScale } from './scale'
-import { bank, height, trail, trees, stones, house, seed, lake, coast, zone } from './map'
+import { bank, height, trail, trees, stones, house, seed, coast, zone } from './map'
 
 const { sin, cos, abs, floor, min } = Math
 export const span = 24,
@@ -16,7 +16,7 @@ const palette = [
   ['#59935d', '#b9ca65', '#689461', '#dcc773', '#819e53', '#85b75b'],
   grasses,
   ['#a9ab46', '#e9c14b', '#b7a14c', '#ffda70', '#8ba044', '#d5b747'],
-  ['#4f9f68', '#93c962', '#55a35c', '#c5ce6f', '#5d9c50', '#97cb55'],
+  ['#c6a147', '#f2b54e', '#c19e46', '#ffd674', '#9a9b45', '#e6ad51'],
   grasses,
   ['#382f3d', '#493841', '#272535', '#624044', '#403440', '#312935'],
   ['#668758', '#93c675', '#507447', '#bace66', '#77a14d', '#95be64'],
@@ -64,8 +64,8 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
         k = j * n + i
       path[k] = trail(x, z)
       ridge[k] = relief(x, z)
-      shore[k] = min(bank(x, z), lake(x, z) - 0.5, coast(x, z) - 1.6)
-      biome[k] = zone(x + 0.8 * sin(z * 2), z + cos(x * 3))
+      shore[k] = min(bank(x, z), coast(x, z) - 1.6)
+      biome[k] = zone(x, z)
     }
   for (const [count, size, alpha] of [
     [6, 1.1, 0.98],
@@ -114,61 +114,6 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
       }
     }
   }
-  // Fractures start in world-space cells, including the apron of neighbouring
-  // tiles. Their glow and branches continue across streamed tile edges.
-  if (ox + span > 45 && oz + span > -65) {
-    ctx.lineCap = 'round'
-    for (let i = floor((ox - 6) / 5); i <= (ox + span + 6) / 5; i++)
-      for (let j = floor((oz - 6) / 5); j <= (oz + span + 6) / 5; j++) {
-        const r = seed((i * 3467891) ^ (j * 803377) ^ 370)
-        const u = (i + r()) * 5,
-          v = (j + r()) * 5
-        if (zone(u, v) !== 8 || trail(u, v) < 0.3 || lake(u, v) < 1 || coast(u, v) < 3 || r() < 0.15) continue
-        const a = r() * 6.28
-        const sparks: number[][] = []
-        ctx.beginPath()
-        let x = u,
-          z = v
-        ctx.moveTo(x, z)
-        for (let k = 0; k < 9; k++) {
-          const heading = a + 1.84 * (r() - 0.5)
-          x += 0.38 * cos(heading)
-          z += 0.38 * sin(heading)
-          ctx.lineTo(x, z)
-          sparks.push([x, z])
-          if (k === 3 || k === 6) {
-            ctx.lineTo(x + 0.48 * cos(a + 1.28), z + 0.48 * sin(a + 1.28))
-            ctx.lineTo(x + 0.63 * cos(a + 0.78), z + 0.63 * sin(a + 0.78))
-            ctx.moveTo(x, z)
-          }
-        }
-        for (const [w, c, alpha] of [
-          [0.38, '#9b2822', 0.19],
-          [0.16, '#1c1729', 0.93],
-          [0.081, '#e94a19', 0.95],
-          [0.031, '#ffb239', 0.91],
-        ] as const) {
-          ctx.lineWidth = w
-          ctx.strokeStyle = c
-          ctx.globalAlpha = alpha
-          ctx.stroke()
-        }
-        for (const [sx, sz] of sparks) {
-          dab(sx, sz, 0.25, 0.18, '#ff5418', 0.12)
-          dab(sx, sz, 0.055, 0.033, '#ffcf52', 0.86, a)
-          for (let k = 0; k < 3; k++)
-            dab(
-              sx + 0.64 * (r() - 0.5),
-              sz + 0.66 * (r() - 0.5),
-              0.017 + r() * 0.031,
-              0.02,
-              '#fb7120',
-              0.7,
-              r() * 3,
-            )
-        }
-      }
-  }
   function shade(x: number, z: number, r: number, opacity: number) {
     if (abs(x - ox - 12) > 12 + r || abs(z - oz - 12) > 12 + r) return
     const g = ctx.createRadialGradient(x, z, 0, x, z, r)
@@ -180,15 +125,7 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
   for (const tunnel of tunnels)
     if (abs(ox + 12 - tunnel.x) < 18 && abs(oz + 12 - tunnel.z) < 18) {
       for (let i = 0; i <= 12; i++)
-        dab(
-          tunnel.x,
-          tunnel.z,
-          2.1 + 0.055 * i,
-          7.5 + 0.12 * i,
-          '#20131f',
-          0.092,
-          tunnel.eastWest ? Math.PI / 2 : 0,
-        )
+        dab(tunnel.x, tunnel.z, 2.1 + 0.055 * i, 7.5 + 0.12 * i, '#20131f', 0.092, tunnel.angle - Math.PI / 2)
     }
   for (const p of stones) shade(p.x, p.z, p.rx * 1.74, 0.89)
   for (const p of trees) {

@@ -531,9 +531,9 @@ test('island footwork', async (t) => {
         pace.distance({ x: spawn.x - 2.9 + 3, z: spawn.z - 1.04 + 1 }, 1, 0, Infinity, dt),
         6.5 * dt,
       )
-      assert.equal(pace.distance(point(826, 297), 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
-      assert.ok(pace.distance(point(826, 297), -1, 0, Infinity, dt) < 1.5 * dt)
-      assert.equal(pace.distance(point(826, 297), 0, 0, Infinity, dt), 0)
+      assert.equal(pace.distance(point(322, 181), 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
+      assert.ok(pace.distance(point(322, 181), -1, 0, Infinity, dt) < 1.5 * dt)
+      assert.equal(pace.distance(point(322, 181), 0, 0, Infinity, dt), 0)
     })
   } finally {
     await vite.close()

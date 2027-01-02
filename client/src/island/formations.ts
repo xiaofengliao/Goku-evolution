@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, solid, tau, type XYZ } from './batch'
-import { height, seed } from './map'
+import { height, seed, zone } from './map'
 import { halfWidth as w } from './ridges'
 import { tunnels } from './plan'
 const { sin, cos, PI } = Math
@@ -111,17 +111,17 @@ export function lavaRock() {
   return b.finish()
 }
 
-export function tunnelArch(scene: T.Scene, rocks: T.BufferGeometry[]) {
+export function tunnelArch(scene: T.Scene, moss: T.BufferGeometry, snow: T.BufferGeometry) {
   const b = new Batch(),
     r = seed(705)
   const dark = '#52434a',
     wood = '#913e2b',
     trim = '#ffa83f'
   const stone = ['#74605b', '#997b66', '#ac9372', '#68595b']
-  for (const { x, z, eastWest } of tunnels) {
+  for (const { x, z, angle } of tunnels) {
     const frame = new T.Group()
     frame.position.set(x, height(x, z), z)
-    frame.rotation.y = eastWest ? Math.PI / 2 : 0
+    frame.rotation.y = Math.PI / 2 - angle
     const depth = 7.4
     for (const side of [-1, 1]) {
       for (let j = 0; j < 4; j++) {
@@ -151,9 +151,9 @@ export function tunnelArch(scene: T.Scene, rocks: T.BufferGeometry[]) {
         )
       }
     }
-    // Use the same striated mossy rock surface as the nearby outcrops.
+    // Match the roof to the local outcrops, including the snow line.
     const cap = new T.InstancedMesh(
-      rocks[2],
+      zone(x, z) === 0 ? snow : moss,
       new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
       66,
     )
@@ -179,32 +179,31 @@ export function tunnelArch(scene: T.Scene, rocks: T.BufferGeometry[]) {
         b.oval(u, 1.51, face * (depth + 0.77), 0.25, 0.364, 0.25, '#fa4c23')
         for (const h of [1.18, 1.81]) b.box(u, h, face * (depth + 0.77), 0.29, 0.089, 0.29, trim)
       }
-    // The west passage is seen side-on. Project matching wayfinding banners
+    // Project matching wayfinding banners
     // over the two lanterns so the entrances read from either approach.
-    if (eastWest)
-      for (const face of [-1, 1]) {
-        const v = face * (depth + 1.54),
-          u = w + 0.42
-        b.rod([u, 3.52, face * (depth - 0.42)], [u, 3.52, face * (depth + 2.6)], 0.067, 0.061, wood)
-        b.oval(u, 3.52, face * (depth + 2.6), 0.1, 0.1, 0.1, trim)
-        b.box(u, 2.91, v, 0.059, 1.22, 1.78, '#14555a')
-        for (const side of [-1, 1]) {
-          b.box(u, 2.91 + side * 0.52, v, 0.071, 0.052, 1.77, trim)
-          b.box(u, 2.91, v + side * 0.81, 0.075, 1.2, 0.065, '#fbe5a1')
-          for (const tip of [-0.28, 0.29]) {
-            b.rod(
-              [u - 0.046, 2.91, v + face * (tip - 0.16)],
-              [u - 0.046, 2.91 + side * 0.31, v + face * (tip + 0.14)],
-              0.075,
-              0.075,
-              '#ffdf89',
-            )
-          }
-        }
-        for (let k = -1; k <= 1; k++) {
-          b.rod([u, 2.36, v + k * 0.6], [u, 2.17, v + k * 0.6], 0.035, 0.065, '#e73b19')
+    for (const face of [-1, 1]) {
+      const v = face * (depth + 1.54),
+        u = w + 0.42
+      b.rod([u, 3.52, face * (depth - 0.42)], [u, 3.52, face * (depth + 2.6)], 0.067, 0.061, wood)
+      b.oval(u, 3.52, face * (depth + 2.6), 0.1, 0.1, 0.1, trim)
+      b.box(u, 2.91, v, 0.059, 1.22, 1.78, '#14555a')
+      for (const side of [-1, 1]) {
+        b.box(u, 2.91 + side * 0.52, v, 0.071, 0.052, 1.77, trim)
+        b.box(u, 2.91, v + side * 0.81, 0.075, 1.2, 0.065, '#fbe5a1')
+        for (const tip of [-0.28, 0.29]) {
+          b.rod(
+            [u - 0.046, 2.91, v + face * (tip - 0.16)],
+            [u - 0.046, 2.91 + side * 0.31, v + face * (tip + 0.14)],
+            0.075,
+            0.075,
+            '#ffdf89',
+          )
         }
       }
+      for (let k = -1; k <= 1; k++) {
+        b.rod([u, 2.36, v + k * 0.6], [u, 2.17, v + k * 0.6], 0.035, 0.065, '#e73b19')
+      }
+    }
     const arch = solid(b.finish(), new T.MeshLambertMaterial({ vertexColors: true }))
     frame.add(arch)
     scene.add(frame)

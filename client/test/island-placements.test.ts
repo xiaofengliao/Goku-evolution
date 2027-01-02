@@ -23,18 +23,19 @@ test('seeds replay identically and retries can request new layouts', () => {
   assert.deepEqual(scatter(nav, 20), scatter(nav, 20))
   assert.notDeepEqual(scatter(nav, 20).orbs, scatter(nav, 21).orbs)
 })
-test('scattered balls, patrols and random starts are reachable on the enlarged island', () => {
+test('scattered balls, patrols and random starts are reachable on the oval island', () => {
   const demo = roamLayout(nav)
   assert.ok(Math.abs(sectorWidth - 58.64) < 2 && Math.abs(sectorHeight - 65.96) < 2)
   for (let i = 0; i < 32; i++) {
     const { start, orbs: balls, wildlife } = scatter(nav, i)
     assert.ok(start && nav.reachable(start.x, start.z))
     assert.equal(balls.length, 7)
+    assert.ok(balls.filter((p) => distance(p, start) <= 100).length <= 1)
     assert.ok(new Set(balls.map((b) => zone(b.x, b.z))).size >= 4)
-    assert.ok(balls.some((p, j) => j > 0 && distance(p, balls[0]) <= 180))
+    assert.ok(balls.some((p, j) => j > 0 && distance(p, balls[0]) <= 90))
     for (const b of balls) {
-      assert.ok(nav.reachable(b.x, b.z) && distance(b, start) >= 75)
-      assert.ok(balls.every((q) => q === b || distance(q, b) >= 100))
+      assert.ok(nav.reachable(b.x, b.z) && distance(b, start) >= 38)
+      assert.ok(balls.every((q) => q === b || distance(q, b) >= 50))
     }
     // An actor slot keeps its species across roaming and every new seed.
     assert.deepEqual(
@@ -44,14 +45,14 @@ test('scattered balls, patrols and random starts are reachable on the enlarged i
     const counts = new Map<number, number>()
     for (const m of wildlife) counts.set(m.id, (counts.get(m.id) ?? 0) + 1)
     assert.deepEqual(Object.fromEntries(counts), {
-      5: 195,
-      6: 195,
-      1: 195,
-      3: 195,
-      7: 195,
-      2: 168,
-      4: 168,
-      9: 96,
+      5: 48,
+      6: 48,
+      1: 48,
+      3: 48,
+      7: 48,
+      2: 37,
+      4: 37,
+      9: 22,
     })
     const areas = new Map<ReturnType<typeof patrolArea>, Set<number>>()
     for (const p of wildlife) {
@@ -62,9 +63,9 @@ test('scattered balls, patrols and random starts are reachable on the enlarged i
       assert.ok(!ids.has(p.id))
       ids.add(p.id)
     }
-    assert.equal(areas.size, 195)
+    assert.equal(areas.size, 48)
     for (const ids of areas.values()) {
-      assert.ok(ids.size === 7 || ids.size === 8)
+      assert.equal(ids.size, 7)
       assert.ok([5, 6, 1, 3, 7].every((id) => ids.has(id)))
     }
   }
