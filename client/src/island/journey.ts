@@ -60,7 +60,7 @@ const skills = [
     techniques.cloud.cooldown,
   ],
   ['#dig', '挖掘', '原地挖 1.5 秒，半径 2 格。移动或受击会中断，挖空也会冷却。', 10],
-  ['#sense', '神识', '全图点选 300×300 区域。耐久低于 10 时有损坏风险，确认前可查看损耗。', 5],
+  ['#sense', '神识', '用寻珠仪探查全图任意 300×300 区域。耐久低于 10 时有损坏风险，归零必坏 5 件。', 5],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {

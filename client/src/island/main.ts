@@ -177,7 +177,7 @@ function start() {
   let backdrop: ReturnType<typeof islandRelief> | undefined
   function activateSense() {
     if (!run?.canSense)
-      return notify(run?.gear.complete ? '请等当前动作完成' : '神识不可用 · 先补齐背包中缺失的零件')
+      return notify(run?.gear.complete ? '请等当前动作完成' : '寻珠仪缺件 · 修好后才能施放神识')
     pauseInput()
     log.dismissHint()
     map.open(route, 'sense')
@@ -404,7 +404,7 @@ function start() {
     () => reset('title'),
     log.open,
   )
-  const equipment = equipmentHud(() => run, notify)
+  const equipment = equipmentHud(() => run, notify, pauseInput)
   const quest = questUi(() => run)
   function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
     return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)
@@ -447,6 +447,7 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open || story.busy() || run?.respawning) return
+    if (equipment.dialog.open) return
     if (log.dialog.open) {
       if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
       return
@@ -604,7 +605,15 @@ function start() {
     skipClock = true
     if (document.hidden) {
       releaseInputs()
-      if (run && !story.busy() && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
+      if (
+        run &&
+        !story.busy() &&
+        !log.dialog.open &&
+        !map.dialog.open &&
+        !equipment.dialog.open &&
+        !book.dialog.open
+      )
+        log.open()
     }
   })
   const axis = (a: string, b: string) => {
@@ -669,7 +678,7 @@ function start() {
     )
   }
   let skipClock = true
-  for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [map.dialog, equipment.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -685,6 +694,7 @@ function start() {
     if (
       log.launch.open ||
       story.busy() ||
+      equipment.dialog.open ||
       map.dialog.open ||
       book.dialog.open ||
       log.dialog.open ||
@@ -765,7 +775,7 @@ function start() {
     updateActions()
     encounters(camera, time, book.position, run, selection())
     effects(run, hero.root, time)
-    equipment()
+    equipment.update()
     flutter(time)
     prizes(time, run)
     mist(run)

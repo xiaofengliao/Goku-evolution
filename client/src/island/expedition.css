@@ -25,6 +25,15 @@
   justify-content: space-between;
   align-items: center;
 }
+#pack header {
+  white-space: nowrap;
+}
+#pack strong,
+#materials strong {
+  font-size: 1em;
+  letter-spacing: normal;
+  line-height: 1.45;
+}
 #weight,
 #gearState {
   color: #ffe197;
@@ -300,9 +309,13 @@
     min-height: 2em;
   }
 }
+@media (min-width: 781px) and (min-height: 521px) and (max-height: 580px) {
+  #pack {
+    top: calc(var(--pad) + 116px);
+  }
+}
 @media (max-height: 455px) {
   #pack {
-    width: 10em;
     top: calc(var(--pad) + 90px);
     padding: 0.4em;
   }
@@ -333,11 +346,24 @@
   #pack {
     font-size: 10px;
   }
-  #packHint {
-    display: none;
-  }
   #cartography {
     font-size: 12px;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  #pack {
+    line-height: 1.2;
+  }
+  #parts strong {
+    line-height: 1.2;
+  }
+  #parts button {
+    padding: 0;
+  }
+}
+@media (pointer: fine) and (min-width: 500px) and (max-width: 780px) and (max-height: 455px) {
+  #deck {
+    left: calc(var(--pad) + 132px);
   }
 }
 @media (orientation: portrait), (max-width: 550px) {
@@ -435,5 +461,141 @@
   }
   #overlay #locked {
     top: calc(var(--pad) + 271px);
+  }
+}
+#pack header strong {
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+}
+#pack header span {
+  font-size: 0.88em;
+  color: #b2d8d0;
+}
+#pack header svg {
+  width: 1.35em;
+  color: #ffe082;
+  stroke: none;
+}
+#refill {
+  width: min(410px, 94vw);
+  max-height: 96dvh;
+  padding: 20px;
+  border: 1px solid #d5b565;
+  border-radius: 18px;
+  color: #fff3d4;
+  background: linear-gradient(145deg, #164341, #0e2730);
+  box-shadow: 0 16px 68px #001b22aa;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  touch-action: pan-y;
+}
+#refill::backdrop {
+  background: #061d26b8;
+}
+#refill header,
+#refill footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#refill h2 {
+  font-size: 1.2em;
+  margin: 0;
+}
+#refill header strong {
+  color: #ffd46d;
+  font-size: 1.3em;
+}
+#refillRule {
+  margin: 8px 0 14px;
+  color: #bfe2d8;
+  font-size: 0.92em;
+  font-weight: 500;
+}
+#materials {
+  display: grid;
+  gap: 5px;
+}
+#materials > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.8em 2.6em 1fr 2.65em 2em 2.65em;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: #ffffff0d;
+  border: 1px solid transparent;
+}
+#materials .used {
+  background: #ffe79710;
+  border-color: #f8cd6c70;
+}
+#materials .empty {
+  opacity: 0.46;
+}
+#materials strong {
+  text-align: center;
+  background: var(--part);
+  color: #0c2827;
+  width: 1.5em;
+  border-radius: 5px;
+}
+#materials b {
+  text-align: center;
+  color: #ffdc8a;
+}
+#materials small {
+  color: #b4dad4;
+}
+#refill button {
+  font: inherit;
+  border-radius: 8px;
+  background: #355857;
+  min-height: 2.55em;
+}
+#materials button {
+  font-size: 1.3em;
+  min-height: 2em;
+}
+#refill button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#refill button:enabled:hover {
+  filter: brightness(1.18);
+}
+#refill footer {
+  margin-top: 16px;
+}
+#refill footer button {
+  padding: 0 0.9em;
+  white-space: nowrap;
+}
+#refillCount {
+  font-size: 0.92em;
+  margin-right: auto;
+}
+#refill #refillConfirm {
+  color: #272314;
+  background: #ffd475;
+}
+@media (max-height: 470px), (max-width: 366px) {
+  #refill {
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+  #refillRule {
+    margin: 4px 0 8px;
+  }
+  #materials {
+    gap: 3px;
+  }
+  #materials > div {
+    padding: 1px 6px;
+  }
+  #refill footer {
+    margin-top: 8px;
   }
 }

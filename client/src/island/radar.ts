@@ -454,7 +454,7 @@ export function radar(
       const [a, b] = damageRange(g.charge)
       const risk = a === b ? (a === 5 ? '必坏全部 5 件' : '零件安全') : '随机损坏 ' + a + '–' + b + ' 件'
       info.textContent =
-        '神识 · 300 × 300 格\n耐久 ' + g.charge + ' → ' + Math.max(0, g.charge - 5) + '　' + risk
+        '神识 · 300 × 300 格\n寻珠仪耐久 ' + g.charge + ' → ' + Math.max(0, g.charge - 5) + '　' + risk
       commit.textContent = '确认探查'
     } else if (mode === 'cloud') {
       info.textContent = '筋斗云 · 全岛选点\n蓄力 1.5 秒，冷却 90 秒'
@@ -577,7 +577,7 @@ export function radar(
         pulse.found +
         ' 颗\n' +
         (pulse.lost.length ? '损坏 ' + pulse.lost.map((i) => parts[i].key).join('、') : '零件完好') +
-        '　耐久 ' +
+        '　寻珠仪耐久 ' +
         run.gear.charge +
         '/10'
       note.textContent = pulse.found ? '到黄框内用雷达缩小范围' : '蓝色区域已排查'

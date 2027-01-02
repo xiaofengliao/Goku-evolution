@@ -46,11 +46,11 @@ function report(run: Expedition) {
     run.hp +
     '　倒地 ' +
     run.deaths +
-    ' 次　神识损坏零件 ' +
+    ' 次　寻珠仪损坏零件 ' +
     run.gear.broken +
     ' 件　维修 ' +
     run.gear.repaired +
-    ' 次</div><b>招式使用</b><div>瞬移 ' +
+    ' 件</div><b>招式使用</b><div>瞬移 ' +
     warp +
     ' 次　气功 ' +
     beam +

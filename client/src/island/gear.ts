@@ -3,6 +3,7 @@ export const capacity = 10
 export const recharge = 15
 export const maxCharge = 10
 export const senseCost = 5
+export const sparesPerPoint = 2
 export const parts = [
   { key: 'A', name: '叶芯', color: '#99ed79', monster: 5 },
   { key: 'B', name: '兽牙', color: '#ffb275', monster: 6 },
@@ -27,8 +28,37 @@ export class Gear {
   pending?: number
   repaired = 0
   broken = 0
+  get spareCount() {
+    return this.spares.reduce((a, b) => a + b, 0)
+  }
   get load() {
-    return this.installed.filter(Boolean).length + this.spares.reduce((a, b) => a + b, 0)
+    return this.installed.filter(Boolean).length + this.spareCount
+  }
+  get refillCost() {
+    return (maxCharge - this.charge) * sparesPerPoint
+  }
+  get canRefill() {
+    return this.complete && this.refillCost > 0 && this.spareCount >= this.refillCost
+  }
+  private restoreCharge() {
+    this.charge = maxCharge
+    this.fraction = 0
+  }
+  refill(selected: readonly number[]) {
+    if (!this.canRefill || selected.length !== parts.length) return false
+    // Validate the entire selection before consuming any spare. Installed
+    // pieces and a pending exchange are never available as materials.
+    let total = 0
+    for (let i = 0; i < parts.length; i++) {
+      const count = selected[i]
+      if (!Number.isInteger(count) || count < 0 || count > this.spares[i]) return false
+      total += count
+    }
+    if (total !== this.refillCost) return false
+    for (let i = 0; i < parts.length; i++) this.spares[i] -= selected[i]
+    this.restoreCharge()
+    this.storePending()
+    return true
   }
   get complete() {
     return this.installed.every(Boolean)
@@ -91,6 +121,7 @@ export class Gear {
         used.push(i)
       }
     this.repaired += used.length
+    if (used.length && this.complete) this.restoreCharge()
     return used
   }
 }
