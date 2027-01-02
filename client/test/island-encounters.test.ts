@@ -78,6 +78,7 @@ test('the three red warning circles use one pulsing ten-tile trigger and twenty-
   for (const id of [2, earthshaker, driller]) {
     const run = guardRun(id)
     const m = run.monsters[0]
+    assert.equal(m.maxHp, 100)
     assert.equal(m.profile.alert, 10)
     assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(10.01) }).targets, [])
     assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(10) }).targets, [m])
@@ -225,7 +226,7 @@ test('combo range ends at two tiles without shrinking the driller attack radius'
 test('boars face a charging beam and cannot counter a remote hit', () => {
   const { run, m, p } = boarEncounter()
   assert.ok(run.cast({ skill: 'beam', target: m }))
-  run.advance(p, 0.79)
+  run.advance(p, 1.79)
   assert.equal(m.activity, 'counter')
   assert.equal(m.walked, 0)
   run.advance(p, 0.05)
@@ -324,12 +325,13 @@ test('big guards give no parts or exchange offers, but still count as defeats an
       const m = run.monsters[0]
       m.hp = 10
       if (beam) {
+        m.dazzle(2)
         for (let i = 0; i < 5; i++) run.gear.take(i)
         run.gear.take(3)
         assert.ok(run.cast({ skill: 'beam', target: m }))
       } else assert.ok(run.engage())
       const before = JSON.stringify(run.gear)
-      run.advance(spawn, 1.01)
+      run.advance(spawn, beam ? 1.8 : 1.01)
       assert.equal(run.defeated, 1)
       assert.equal(m.hp, 0)
       assert.equal(lootText(id), '无掉落')

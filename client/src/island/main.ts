@@ -7,7 +7,7 @@ import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
 import { distance, shownHp, slam } from './encounters'
 import { species } from './creatures'
-import { techniques, type Aim, type Skill } from './techniques'
+import { beamDuration, techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
 import { Expedition } from './exploration'
 import { journal } from './journal'
@@ -425,10 +425,10 @@ function start() {
     notify(
       touch
         ? run
-          ? '点神识标记线索 · 雷达满格后点挖掘'
+          ? '点神识探查周围 · 雷达满格后点挖掘'
           : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '按 F 选区探查 · 右键移动或连拳 · 雷达满格按 Q 挖掘'
+          ? '按 F 探查周围 · 右键移动或连拳 · 雷达满格按 Q 挖掘'
           : '右键移动 · 左键选目标 · Y 详情',
       6,
     )
@@ -651,6 +651,11 @@ function start() {
     pace.multiplier = angle.speed
     const step = pace.advance(pos, dx, dz, route, nav, dt)
     run?.advance(pos, seconds, dt, false)
+    // Hold the release pose only until the player moves or starts another action.
+    if (run?.lastCast?.skill === 'beam' && !run.fighting && !run.digging && !step.dx && !step.dz) {
+      const age = run.elapsed - run.lastCast.at
+      if (age < beamDuration) return hero.update(pos, 0, 0, dt, time, Infinity, run.lastCast.to, age)
+    }
     hero.update(
       pos,
       step.dx,

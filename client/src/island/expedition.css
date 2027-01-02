@@ -229,6 +229,9 @@
   aspect-ratio: 4/3;
   touch-action: none;
 }
+#atlasMap.fixed-center {
+  cursor: default;
+}
 #cartography section {
   width: 18em;
   display: grid;

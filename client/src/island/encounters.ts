@@ -30,6 +30,7 @@ export const rhinoWindup = 0.45
 export const rhinoDamage = 30
 export const strikePeriod = 1
 export const smallHp = 20
+const guardHp = 100
 export const retaliationDamage = 2
 const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
@@ -60,7 +61,7 @@ export const profiles: Record<
     alert: guardRange,
     radius: 20,
     speed: rhinoSpeed,
-    hp: 160,
+    hp: guardHp,
     attack: {
       range: guardRange,
       damage: rhinoDamage,
@@ -73,7 +74,7 @@ export const profiles: Record<
     alert: guardRange,
     radius: 0,
     speed: 6.3,
-    hp: 80,
+    hp: guardHp,
     attack: {
       range: drillRange,
       damage: drillDamage,
@@ -86,7 +87,7 @@ export const profiles: Record<
     alert: guardRange,
     radius: 0,
     speed: 1.8,
-    hp: 120,
+    hp: guardHp,
     attack: slam,
   },
   5: { alert: 0, radius: 2.4, speed: 1.45, hp: smallHp },

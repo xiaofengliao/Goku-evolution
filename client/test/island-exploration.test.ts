@@ -31,13 +31,14 @@ test('terrain fog persists but zoom and proximity never expose buried orbs', () 
 })
 test('circular radar, range bands, nearest signal and permanent negative coverage', () => {
   for (const [x, z, n] of [
-    [25, 25, 0],
-    [15, 20, 1],
-    [15.01, 20, 0],
-    [-25, -25, 0],
-    [0, 25.01, 0],
-    [-25.01, 0, 0],
-    [20, 0, 2],
+    [20, 20, 0],
+    [12, 16, 1],
+    [12.01, 16, 0],
+    [-20, -20, 0],
+    [0, 20.01, 0],
+    [-20.01, 0, 0],
+    [20, 0, 1],
+    [16, 0, 2],
     [0, -12, 3],
     [6, 0, 4],
     [0, 2, 5],
@@ -58,8 +59,8 @@ test('circular radar, range bands, nearest signal and permanent negative coverag
     covered,
   )
 })
-test('survey uses the clicked centre, tests exact radius and keeps one offset clue per burial', () => {
-  assert.deepEqual([senseRadius, radarRadius, clueRadius], [100, 25, 15])
+test('survey follows the player, tests exact radius and keeps one offset clue per burial', () => {
+  assert.deepEqual([senseRadius, radarRadius, clueRadius], [100, 20, 15])
   const center = { x: 0, z: 0 }
   const a = { x: 60, z: 80 },
     b = { x: 60, z: 80.01 },
@@ -71,9 +72,10 @@ test('survey uses the clicked centre, tests exact radius and keeps one offset cl
       { ...corner, id: 6 },
     ],
   })
-  assert.equal(run.sense({ x: grid.west - 1, z: 0 }), undefined)
+  run.advance(center, 0)
   assert.ok(run.gear.complete)
-  const pulse = run.sense(center)!
+  const pulse = run.sense()!
+  assert.deepEqual([pulse.x, pulse.z], [center.x, center.z])
   assert.equal(pulse.found, 1)
   assert.ok(!run.gear.complete)
   assert.ok(pulse.lost.length >= 1 && pulse.lost.length <= 4)
@@ -84,12 +86,15 @@ test('survey uses the clicked centre, tests exact radius and keeps one offset cl
   const hint = { ...run.balls[0].hint! }
   const d = Math.hypot(hint.x - a.x, hint.z - a.z)
   assert.ok(d > 0 && d <= 15)
-  assert.equal(run.sense(spawn), undefined)
+  assert.equal(run.sense(), undefined)
   for (const part of pulse.lost) run.gear.take(part)
   run.gear.repair()
-  assert.ok(run.sense({ x: 1.35, z: 0.4 }))
+  run.advance({ x: 1.35, z: 0.4 }, 0)
+  const second = run.sense()!
+  assert.deepEqual([second.x, second.z], [1.35, 0.4])
+  assert.deepEqual([pulse.x, pulse.z], [0, 0])
   assert.deepEqual(run.balls[0].hint, hint)
-  assert.equal(run.sense(spawn), undefined)
+  assert.equal(run.sense(), undefined)
 })
 test('cleared and revealed tiles follow a circular scan clipped at each map edge', () => {
   for (const p of [
@@ -97,9 +102,9 @@ test('cleared and revealed tiles follow a circular scan clipped at each map edge
     { x: -299.2, z: -224.9 },
     { x: 299, z: 224 },
   ]) {
-    const run = new Expedition(nav, { orbs: [spawn], wildlife: [] })
+    const run = new Expedition(nav, { start: p, orbs: [spawn], wildlife: [] })
     const before = run.fog.slice()
-    const cast = run.sense(p)!
+    const cast = run.sense()!
     assert.equal(cast.x, p.x)
     assert.equal(cast.z, p.z)
     const hint = run.balls[0].hint
@@ -112,16 +117,17 @@ test('cleared and revealed tiles follow a circular scan clipped at each map edge
     }
   }
 })
-test('monster memory is last seen, not a live position beyond view', () => {
-  const run = new Expedition(nav, { orbs: [], wildlife: [{ ...orbs[0], id: 5 }] })
+test('out-of-view monsters remain unavailable for combat even when surveyed', () => {
+  const run = new Expedition(nav, { orbs: [], wildlife: [{ ...orbs[6], id: 5 }] })
   const m = run.monsters[0]
   assert.equal(m.seen, undefined)
-  run.sense(orbs[0])
+  run.sense()
   const memory = { ...m.seen }
   run.advance(spawn, 1)
   assert.equal(m.seen?.live, false)
   assert.notEqual(m.x, memory.x)
   assert.deepEqual(m.seen, memory)
+  assert.ok(!run.select(m))
 })
 test('misses and interrupted digs spend 10 seconds, a successful dig removes the hint', () => {
   const run = runAt(2.1)
@@ -134,7 +140,7 @@ test('misses and interrupted digs spend 10 seconds, a successful dig removes the
   run.advance(local(1), 1)
   assert.equal(run.digging, undefined)
   run.advance(local(1), 9)
-  run.sense(spawn)
+  run.sense()
   assert.ok(run.balls[0].hint)
   assert.ok(run.dig())
   run.advance(local(1), 1.49)
@@ -146,7 +152,7 @@ test('misses and interrupted digs spend 10 seconds, a successful dig removes the
 })
 test('excavating one surveyed ball removes only its own map clue', () => {
   const run = new Expedition(nav, { orbs: [spawn, local(60), local(120)], wildlife: [] })
-  assert.equal(run.sense(spawn)?.found, 2)
+  assert.equal(run.sense()?.found, 2)
   const other = run.balls[1].hint
   assert.ok(other)
   assert.ok(run.dig())
@@ -159,7 +165,7 @@ test('excavating one surveyed ball removes only its own map clue', () => {
 })
 test('all seven are diggable without equipment and both endings freeze play', () => {
   const run = new Expedition(nav, { orbs, wildlife: [] })
-  run.sense(spawn)
+  run.sense()
   assert.equal(run.canSense, false)
   for (const [i, b] of orbs.entries()) {
     run.advance(b, 10.01)

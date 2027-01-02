@@ -9,7 +9,6 @@ import {
   cloudDuration,
   cloudCharge,
   beamDamage,
-  beamDuration,
   blindDuration,
   charge,
   plan,
@@ -26,7 +25,7 @@ export const fullHp = 600
 export const digSeconds = 1.5,
   digCD = 10,
   digRadius = 2
-export const radarRadius = 25,
+export const radarRadius = 20,
   senseRadius = 100,
   clueRadius = 15
 export const reviveSeconds = 5
@@ -62,8 +61,7 @@ function classify() {
   return { types, total }
 }
 let classification: ReturnType<typeof classify> | undefined
-// Object tests use true world coordinates. A cast near the coast stays
-// centred on the click, even when part of the disk falls outside the map.
+// Sample objects by true distance from the player, even near a map edge.
 export const sensed = (c: Point, p: Point) => distance(c, p) <= senseRadius
 
 // Emit half-open row spans whose tile centres are inside the disk.
@@ -151,7 +149,8 @@ export class Expedition {
   elapsed = 0
   private ready: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   cooldown(skill: Skill) {
-    return Math.max(0, this.ready[skill] - this.elapsed)
+    const left = this.ready[skill] - this.elapsed
+    return left > 1e-8 ? left : 0
   }
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast
@@ -238,9 +237,8 @@ export class Expedition {
   get channeling() {
     const cast = this.lastCast
     if (!cast) return false
-    const age = this.elapsed - cast.at
     return (
-      (cast.skill === 'beam' && age < beamDuration) ||
+      (cast.skill === 'beam' && !!cast.target) ||
       (cast.skill === 'cloud' && this.elapsed < cast.at + cloudDuration)
     )
   }
@@ -339,9 +337,9 @@ export class Expedition {
       !this.digging
     )
   }
-  sense(point: Point) {
-    if (!this.canSense || !Number.isFinite(point.x + point.z) || index(point.x, point.z) < 0) return
-    const center = { x: point.x, z: point.z }
+  sense() {
+    if (!this.canSense) return
+    const center = { ...this.position }
     const lost = this.gear.use(this.breakRandom)!
     let found = 0
     for (const b of this.balls) {
@@ -381,7 +379,7 @@ export class Expedition {
           ? 4
           : closest <= 12
             ? 3
-            : closest <= 20
+            : closest <= 16
               ? 2
               : 1
   }
@@ -584,7 +582,7 @@ export class Expedition {
       this.excavate(dt)
       if (this.outcome) break
       this.advanceMonsters(dt, motion)
-      if (cast?.target && this.lastCast === cast && this.elapsed >= impact) {
+      if (cast?.target && this.lastCast === cast && this.elapsed + 1e-8 >= impact) {
         const m = cast.target
         cast.to = { x: m.x, z: m.z }
         cast.target = undefined

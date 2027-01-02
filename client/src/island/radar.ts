@@ -382,8 +382,49 @@ export function radar(
     c.restore()
   }
   function atlasMarks(c: CanvasRenderingContext2D) {
-    if (run && mode !== 'cloud') c.drawImage(film, 0, 0, w, h)
-    if (mode === 'walk') itinerary(c, pos, planned ?? path)
+    if (run) c.drawImage(film, 0, 0, w, h)
+    itinerary(c, pos, planned ?? path)
+    if (mode === 'sense' && run?.canSense) {
+      circle(c, run.position, senseRadius, '#3f3019', '#ffdf6720', 12)
+      circle(c, run.position, senseRadius, '#ffeb85', 'transparent', 7)
+    }
+    // Atlas positions are independent of camera visibility and combat targeting.
+    const markers = (run?.monsters ?? []).filter((m) => m.hp && (filter < 0 || partFor(m.id) === filter))
+    const r = filter >= 0 ? 22 : 13
+    // Try nearby label positions, keeping markers exactly on their world coordinates.
+    const occupied = markers.map((m) => ({ x: px(m.x), y: py(m.z), w: r, h: r }))
+    occupied.push({ x: px(pos.x), y: py(pos.z), w: 30, h: 30 })
+    function label(p: Point & { name: string }, size: number) {
+      const x = px(p.x),
+        y = py(p.z)
+      const half = c.measureText(p.name).width / 2 + 4
+      const near = occupied.filter(
+        (b) => Math.abs(b.x - x) < 2 * half + b.w && Math.abs(b.y - y) < 150 + b.h,
+      )
+      let best = Infinity,
+        u = x,
+        v = y
+      for (const dy of [-56, 50, -72, 66, -88, 82, -104, 98, -120, 114]) {
+        for (let i = -4; i <= 4; i++) {
+          const dx = (i * half) / 4
+          let score = dx * dx + dy * dy
+          for (const b of near) {
+            const overlapX = half + b.w - Math.abs(b.x - x - dx)
+            const overlapY = size / 2 + b.h - Math.abs(b.y - y - dy)
+            if (overlapX > 0 && overlapY > 0) score += 5000 * Math.min(overlapX, overlapY)
+          }
+          if (score >= best) continue
+          best = score
+          u = x + dx
+          v = y + dy
+        }
+      }
+      occupied.push({ x: u, y: v, w: half, h: size / 2 + 6 })
+      c.strokeText(p.name, u, v)
+      c.fillText(p.name, u, v)
+    }
+    c.save()
+    c.textBaseline = 'middle'
     c.font = 'bold 40px system-ui'
     c.lineWidth = 7
     c.lineJoin = 'round'
@@ -391,16 +432,14 @@ export function radar(
     for (const p of sites) {
       c.fillStyle = '#fffad8'
       c.strokeStyle = '#153538bf'
-      c.strokeText(p.name, px(p.x), py(p.z) - 43)
-      c.fillText(p.name, px(p.x), py(p.z) - 43)
+      label(p, 40)
     }
     c.font = 'bold 34px system-ui'
     c.lineWidth = 6
     for (const p of [...bridges, ...tunnels]) {
       c.fillStyle = '#ffdf82'
       c.strokeStyle = '#163133'
-      c.strokeText(p.name, px(p.x), py(p.z) - 36)
-      c.fillText(p.name, px(p.x), py(p.z) - 36)
+      label(p, 34)
       const tunnel = 'length' in p
       circle(c, p, 7, '#ffe7a0', tunnel ? '#592f27' : '#164c65', 4)
       c.save()
@@ -413,17 +452,17 @@ export function radar(
       }
       c.restore()
     }
-    if (run && mode === 'walk') {
-      for (const m of run.monsters) {
-        const p = m.seen
-        if (!p || !m.hp) continue
+    c.restore()
+    if (run) {
+      drawClues(c, px(pos.x), py(pos.z), scale)
+      c.setLineDash([14, 10])
+      circle(c, pos, radarRadius, '#ccfff3', 'transparent', 4)
+      c.setLineDash([])
+      for (const m of markers) {
         const id = partFor(m.id)
-        if (filter === -1 ? !p.live : filter >= 0 && filter !== id) continue
-        const part = id < 0 ? guardMark : parts[id],
-          r = filter >= 0 ? 15 : 11
-        c.globalAlpha = p.live ? 1 : 0.88
+        const part = id < 0 ? guardMark : parts[id]
         c.beginPath()
-        c.arc(px(p.x), py(p.z), r, 0, Math.PI * 2)
+        c.arc(px(m.x), py(m.z), r, 0, Math.PI * 2)
         c.fillStyle = '#172831'
         c.fill()
         c.strokeStyle = part.color
@@ -432,16 +471,9 @@ export function radar(
         c.font = '900 ' + r * 1.48 + 'px system-ui'
         c.fillStyle = part.color
         c.textAlign = 'center'
-        c.fillText(part.key, px(p.x), py(p.z) + r * 0.52)
+        c.fillText(part.key, px(m.x), py(m.z) + r * 0.52)
       }
-      c.globalAlpha = 1
-      c.setLineDash([14, 10])
-      circle(c, pos, radarRadius, '#ccfff3', 'transparent', 4)
-      c.setLineDash([])
-    }
-    // Known clue rings also serve as landing references on the flight map.
-    if (run) drawClues(c, px(pos.x), py(pos.z), scale)
-    else
+    } else
       for (const p of orbs) {
         c.fillStyle = '#ff8531'
         c.beginPath()
@@ -485,15 +517,11 @@ export function radar(
     }
   }
   function redraw() {
-    if (mode !== 'cloud') shade(true)
+    shade(true)
     atlas.drawImage(base, 0, 0)
     atlasMarks(atlas)
     compass(atlas, 156, 156, 105)
     if (!target) return
-    if (mode === 'sense') {
-      circle(atlas, target, senseRadius, '#3f3019', '#ffdf6720', 12)
-      circle(atlas, target, senseRadius, '#ffeb85', 'transparent', 7)
-    }
     const x = px(target.x),
       y = py(target.z)
     atlas.beginPath()
@@ -513,7 +541,7 @@ export function radar(
     planned = target && mode === 'walk' ? nav.route(pos, target) : undefined
     commit.hidden = false
     if (mode === 'sense') {
-      info.textContent = '探查半径 ' + senseRadius + ' 格\n每次随机损坏 1–' + maxBroken + ' 个组件'
+      info.textContent = '探查自身周围 ' + senseRadius + ' 格\n每次随机损坏 1–' + maxBroken + ' 个组件'
       commit.textContent = '确认探查'
     } else if (mode === 'cloud') {
       info.textContent =
@@ -533,11 +561,11 @@ export function radar(
       : mode === 'cloud'
         ? '尚未选择落点'
         : '轻触地图选择位置'
-    if (mode === 'sense') note.textContent = '点地图调整选区，确认后才会损坏组件。'
+    if (mode === 'sense') note.textContent = '圆心固定在你脚下。想换个位置，请先返回移动。'
     if (target && planned)
       note.textContent =
         region(target.x, target.z) + ' · 步行 ' + Math.round(routeDistance(pos, planned)) + ' 格'
-    commit.disabled = !target
+    commit.disabled = mode === 'sense' ? !run?.canSense : !target
     button('roamWalk').hidden = !!run
     button('roamWalk').disabled = !target
     if (target && mode === 'cloud') {
@@ -554,15 +582,16 @@ export function radar(
   function open(route: Point[], next: Mode) {
     mode = next
     path = route
-    target = mode === 'sense' ? { ...pos } : undefined
+    target = undefined
+    sheet.classList.toggle('fixed-center', mode === 'sense')
+    sheet.setAttribute('aria-label', mode === 'sense' ? '以自身为中心的神识探查地图' : '点选目标位置')
     title.textContent =
       mode === 'sense' ? '神识探查' : mode === 'cloud' ? '筋斗云' : run ? '全岛寻路' : '自由漫游'
     legend.hidden = !run || mode === 'cloud'
     document.getElementById('radarKey')!.hidden = mode !== 'walk'
     document.getElementById('guardKey')!.hidden = mode !== 'walk'
     filterPanel.hidden = !run || mode !== 'walk'
-    filter = -1
-    for (const node of Array.from(filterPanel.children)) node.classList.remove('chosen')
+    setFilter(-1)
     status()
     dialog.showModal()
   }
@@ -572,31 +601,32 @@ export function radar(
       dialog.close()
     }
   }
+  function setFilter(id: number) {
+    filter = id
+    Array.from(filterPanel.children).forEach((btn, j) =>
+      btn.classList.toggle('chosen', j === (filter < 0 ? parts.length : filter)),
+    )
+  }
   const options = [...parts, { name: '全部', key: '全', color: '#fff4ae' }]
   options.forEach((part, index) => {
-    const i = index === parts.length ? -2 : index
+    const i = index === parts.length ? -1 : index
     const key = document.createElement('button')
     key.textContent = part.key
-    key.title = i === -2 ? '所有目击记录' : '只看' + part.name + '掉落位置'
+    key.title = i === -1 ? '所有存活怪物' : '只看' + part.name + '掉落位置'
     key.style.borderBottom = '3px solid ' + part.color
     key.onclick = () => {
-      filter = filter === i ? -1 : i
-      Array.from(filterPanel.children).forEach((btn, j) =>
-        btn.classList.toggle('chosen', filter === (j === parts.length ? -2 : j)),
-      )
+      setFilter(filter === i ? -1 : i)
       note.textContent =
         filter === -1
-          ? '只显示当前视野内的怪物'
-          : filter === -2
-            ? '显示全部目击记录'
-            : '仅显示 ' + part.key + ' · ' + part.name + '，再点一次取消筛选'
+          ? '显示全岛存活怪物'
+          : '仅显示 ' + part.key + ' · ' + part.name + '，再点一次取消筛选'
       redraw()
     }
     filterPanel.append(key)
   })
   button('mapBack').onclick = button('exitMap').onclick = () => dialog.close()
   function locate(e: MouseEvent) {
-    if (mode === 'sense' && !run?.canSense) return
+    if (mode === 'sense') return
     cancelAnimationFrame(waveFrame)
     const b = sheet.getBoundingClientRect()
     const p = {
@@ -604,7 +634,7 @@ export function radar(
       z: grid.north + ((e.clientY - b.top) / b.height) * grid.height,
     }
     target = p
-    if (mode !== 'sense' && !nav.reachable(p.x, p.z)) {
+    if (!nav.reachable(p.x, p.z)) {
       // A fingertip obscures several tiles. Snap tiny obstructions only.
       outer: for (let r = 1; r <= 6; r++)
         for (let i = 0; i < 16; i++) {
@@ -627,12 +657,10 @@ export function radar(
     }
   }
   commit.onclick = () => {
-    if (!target) return
-    if (run && mode === 'sense') {
-      const pulse = run.sense(target)
+    if (mode === 'sense') {
+      const pulse = run?.sense()
       if (!pulse) return
       const begin = performance.now()
-      target = undefined
       commit.hidden = true
       redraw()
       info.textContent =
@@ -645,7 +673,7 @@ export function radar(
           .join('、')
       note.textContent = pulse.found ? '到半径 ' + clueRadius + ' 格的黄圈内用雷达定位' : '蓝色区域已排查'
       function wave(now: number) {
-        if (!dialog.open || target || !pulse) return
+        if (!dialog.open || mode !== 'sense' || !pulse) return
         const t = Math.max(0, (now - begin) / 680)
         redraw()
         if (t >= 1) return
@@ -657,6 +685,7 @@ export function radar(
       waveFrame = requestAnimationFrame(wave)
       return
     }
+    if (!target) return
     if (run && mode === 'cloud') {
       if (!run.cast({ skill: 'cloud', point: target })) return
       onFly()

@@ -4,8 +4,9 @@ import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
-export const beamDamage = 60
-export const charge = 0.8
+export const beamDamage = 20
+export const charge = 1.8
+// Only the animation lingers after impact. The next action can start immediately.
 export const beamDuration = charge + 0.4
 export const blindDuration = 7.5
 export const cloudCharge = 1.5
@@ -26,7 +27,7 @@ export function flightPhase(age: number) {
 export const techniques = {
   cloud: { name: '筋斗云', cooldown: 90, range: Infinity },
   warp: { name: '瞬间移动', cooldown: 12, range: 30 },
-  beam: { name: '龟派气功', cooldown: 20, range: 21 },
+  beam: { name: '龟派气功', cooldown: charge, range: 21 },
   flare: { name: '太阳拳', cooldown: 30, range: 20 },
 }
 export type Skill = keyof typeof techniques
@@ -49,8 +50,7 @@ export type Plan = {
   landing?: Point
 }
 
-// All previews use live contacts only. In particular, a last sighting across
-// the island cannot be used to check whether a monster is still there.
+// Atlas markers outside the camera do not make a monster targetable.
 export function contacts(run: Expedition, skill: Skill) {
   return run.monsters.filter(
     (m) =>

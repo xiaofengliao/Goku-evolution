@@ -44,25 +44,44 @@ test('a beam needs a live target, locks movement and awards only its component',
     orbs: [],
     wildlife: [
       { ...spawn, id: 5 },
-      { ...orbs[0], id: 5 },
+      { ...orbs[6], id: 5 },
     ],
   })
   const [near, far] = run.monsters
-  run.sense(orbs[0])
+  run.sense()
   assert.ok(far.seen && !far.seen.live)
   assert.ok(!run.cast({ skill: 'beam', target: far }))
   assert.ok(run.cast({ skill: 'beam', target: near }))
-  run.advance(orbs[0], 0.79)
+  run.advance(orbs[0], 1.79)
   assert.equal(near.hp, 20)
   assert.deepEqual(run.position, spawn)
   run.advance(spawn, 0.02)
   assert.equal(near.hp, 0)
   assert.equal(run.gear.spares[0], 1)
   assert.ok(!run.gear.complete)
-  assert.ok(!run.dig())
-  run.advance(spawn, 0.5)
   assert.ok(run.dig())
-  assert.ok(run.cooldown('beam') > 18)
+  assert.equal(run.cooldown('beam'), 0)
+})
+test('five successive beams can hit a full guard in nine seconds with no recovery lock', () => {
+  const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id: 2 }] })
+  const target = run.monsters[0]
+  const aim = { skill: 'beam', target } as const
+  assert.equal(target.hp, 100)
+  assert.equal(techniques.beam.cooldown, 1.8)
+  for (let i = 0; i < 5; i++) {
+    assert.ok(run.cast(aim))
+    run.advance(spawn, 1.79)
+    assert.ok(run.channeling)
+    assert.ok(!run.cast(aim))
+    assert.equal(target.hp, 100 - i * 20)
+    run.advance(spawn, 0.01)
+    assert.equal(target.hp, 80 - i * 20)
+    assert.equal(run.cooldown('beam'), 0)
+    assert.ok(!run.channeling)
+  }
+  assert.ok(Math.abs(run.elapsed - 9) < 1e-8)
+  assert.equal(run.uses.beam, 5)
+  assert.equal(run.defeated, 1)
 })
 test('cloud flies through unknown space without triggering radar or auto collecting', () => {
   const run = new Expedition(nav, { orbs: [orbs[0]], wildlife: [] })
@@ -79,7 +98,6 @@ test('cloud flies through unknown space without triggering radar or auto collect
   assert.equal(run.collected, 0)
   assert.equal(run.balls[0].found, undefined)
   assert.equal(run.uses.cloud, 1)
-  assert.equal(techniques.beam.cooldown, 20)
 })
 test('death cancels takeoff, timeout cancels attacks', () => {
   const setup = () => new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id: 2 }] })
@@ -94,5 +112,5 @@ test('death cancels takeoff, timeout cancels attacks', () => {
   final.cast({ skill: 'beam', target: final.monsters[0] })
   final.advance(spawn, 1)
   assert.equal(final.outcome, 'timeout')
-  assert.equal(final.monsters[0].hp, 160)
+  assert.equal(final.monsters[0].hp, 100)
 })

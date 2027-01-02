@@ -181,13 +181,13 @@ export function techniqueEffects(scene: T.Scene) {
       const size = 0.11 + 0.34 * Math.min(1, age / charge) + 0.04 * Math.sin(age * 33)
       pulse.scale.setScalar(size * (1 - t))
       const length = wave.position.distanceTo(end)
-      core.visible = aura.visible = age >= charge
+      core.visible = aura.visible = !cast.target
       core.scale.set(0.31 * (1 - t), 0.31 * (1 - t), length)
       aura.scale.set(0.54 * (1 - t), 0.54 * (1 - t), length)
       ripple.position.z = t ? length : 0
       ripple.scale.setScalar(t ? 0.4 + 2 * t : 1.3 - age / charge)
       ripple.material.opacity = t ? 1 - t : 0.55
-      if (age < charge) return
+      if (cast.target) return
       // A short burst of sparks marks the hit even when the target is defeated.
       burst.visible = true
       ring.visible = false
