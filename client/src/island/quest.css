@@ -34,6 +34,7 @@
   font-style: normal;
 }
 #overlay #pickup {
+  position: relative;
   isolation: isolate;
   overflow: hidden;
   background: #112b2dec;
@@ -44,18 +45,13 @@
 #pickup i {
   background: linear-gradient(90deg, #a35218, #e79824);
 }
-#damage,
-#fallen {
+#damage::before {
+  opacity: var(--flash);
+  content: '';
   position: fixed;
   inset: 0;
-  display: grid;
-  justify-items: center;
-  align-content: center;
   pointer-events: none;
-}
-#damage {
   box-shadow: inset 0 0 9vmin #ff44345c;
-  padding-bottom: 18vh;
 }
 #damage b {
   color: #fff3d9;
@@ -65,6 +61,11 @@
   padding: 2px 10px;
 }
 #fallen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
   pointer-events: auto;
   background: radial-gradient(#21101b91, #130b18d4);
   gap: 10px;
@@ -86,12 +87,6 @@
   background: #811a1ae8;
   border-color: #ff7963;
 }
-#overlay.hidden :is(#pickup, #damage) {
-  display: none;
-}
-#overlay.hunt:has(#pickup:not([hidden]), #damage:not([hidden])) #hint.feedback {
-  display: none;
-}
 #pickup[data-resource='hp'] i {
   background: linear-gradient(90deg, #a62241, #eb4d5c);
 }
@@ -100,33 +95,4 @@
 }
 #pickup[data-resource='ki'] i {
   background: linear-gradient(90deg, #125c97, #1286bf);
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  #damage {
-    padding-bottom: 0;
-    padding-top: 29vh;
-  }
-}
-
-#overlay.hunt #pickup.summoning {
-  top: 34%;
-  bottom: auto;
-  left: 50%;
-}
-#overlay.hunt:has(#pickup.summoning:not([hidden])) #news {
-  opacity: 0;
-}
-@media (max-height: 560px), (max-width: 680px) and (orientation: portrait) {
-  #overlay.hunt #pickup {
-    top: 34%;
-    bottom: auto;
-    left: 50%;
-  }
-  #overlay.hunt:has(#pickup:not([hidden])) #news {
-    opacity: 0;
-  }
-}
-
-#overlay.hunt #pickup.flying {
-  top: calc(var(--pad) + 54px);
 }

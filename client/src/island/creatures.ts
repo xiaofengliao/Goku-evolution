@@ -41,7 +41,7 @@ export const species = [
     name: '裂岩钻兽',
     role: '钻击',
     height: 2.07,
-    text: `进入 ${drillAlertRange} 格的虚线警戒圈后，它会以铁拳犀两倍的速度追击。靠近到 ${drillRange} 格的红圈内才会钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
+    text: `进入 ${drillAlertRange} 格的黄色虚线警戒圈后，它会以铁拳犀两倍的速度追击。靠近到 ${drillRange} 格时才会钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
   },
   {
     name: '豆芽怪',

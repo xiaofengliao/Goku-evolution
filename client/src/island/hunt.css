@@ -119,8 +119,7 @@ button {
 
 #progress,
 #sense,
-#menu,
-#news {
+#menu {
   position: absolute;
   display: flex;
   gap: 8px;
@@ -134,7 +133,7 @@ button {
 }
 #overlay:not(.hunt) :is(#progress, #sense),
 #overlay.hunt #home,
-#overlay.hidden :is(#progress, #sense, #menu, #news) {
+#overlay.hidden :is(#progress, #sense, #menu, #feedback) {
   display: none;
 }
 #menu {
@@ -220,17 +219,68 @@ button {
   background: linear-gradient(145deg, #504530, #252222);
   box-shadow: none;
 }
-#news {
-  left: 50%;
-  top: calc(var(--pad) + 68px);
-  transform: translateX(-50%);
-  padding: 7px 18px;
-  color: #ffdf80;
-  opacity: 0;
-  transition: opacity 0.24s;
+#feedback {
+  position: absolute;
+  top: max(calc(var(--pad) + 66px), 12dvh);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  gap: 6px;
+  width: min(660px, 100vw - 504px);
+  text-align: center;
+  pointer-events: none;
+  z-index: 1;
 }
-#news.show {
-  opacity: 1;
+#news,
+#pickup {
+  max-width: 100%;
+  font-size: clamp(16px, 1.35vw, 20px);
+  line-height: 1.4;
+  color: #fff2b5;
+  background: linear-gradient(#174141fa, #092629f7);
+  border: 1.5px solid #ffd675;
+  border-radius: 22px;
+  box-shadow:
+    0 2px 0 #082628aa,
+    0 3px 12px #041d257a;
+  font-weight: 800;
+  padding: 8px 18px;
+  text-shadow: 0 1px 3px #061a23;
+  text-wrap: balance;
+}
+#news:not(.show) {
+  display: none;
+}
+@media (max-width: 940px), (max-height: 520px) {
+  #feedback {
+    top: calc(var(--pad) + 54px);
+    width: min(530px, 100vw - 420px);
+    gap: 4px;
+  }
+  #news,
+  #pickup {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+}
+@media (max-width: 690px) and (orientation: landscape) {
+  #feedback {
+    width: max(200px, 100vw - 370px);
+  }
+  #news,
+  #pickup {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #feedback {
+    top: calc(var(--pad) + 192px);
+    width: 92vw;
+  }
 }
 #atlas #cloudPlan {
   border-radius: 24px;
@@ -385,10 +435,6 @@ button {
   #slots {
     gap: 3px;
   }
-  #news {
-    font-size: 13px;
-    top: calc(var(--pad) + 56px);
-  }
 }
 @media (max-width: 780px), (max-height: 520px) {
   #menu {
@@ -517,10 +563,6 @@ button {
   .hunt #openBook {
     display: none;
   }
-  #overlay #hint {
-    font-size: 11px;
-    padding: 6px;
-  }
 }
 @media (max-width: 680px) and (orientation: portrait) {
   #launch section {
@@ -539,9 +581,6 @@ button {
   }
   #progress {
     top: calc(var(--pad) + 146px);
-  }
-  #news {
-    top: calc(var(--pad) + 196px);
   }
   #sense {
     bottom: calc(var(--pad) + 114px + env(safe-area-inset-bottom, 0px));
@@ -720,30 +759,6 @@ button {
   #overlay.hunt #openBook.locked {
     display: flex;
     left: calc(var(--pad) + 80px);
-  }
-}
-#pickup {
-  position: absolute;
-  bottom: calc(var(--pad) + 118px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  color: #fff3ce;
-  border: 1px solid #ffb879;
-  border-radius: 20px;
-  background: #612b21e6;
-  font-weight: 700;
-  font-size: clamp(12px, 1.4vw, 15px);
-  padding: 5px 14px;
-  white-space: nowrap;
-}
-@media (max-height: 520px) {
-  #pickup {
-    bottom: calc(var(--pad) + 66px + env(safe-area-inset-bottom, 0px));
-  }
-}
-@media (max-width: 680px) and (orientation: portrait) {
-  #pickup {
-    bottom: calc(260px + env(safe-area-inset-bottom, 0px));
   }
 }
 #launch #huntStart label {

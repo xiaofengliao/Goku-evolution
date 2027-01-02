@@ -110,7 +110,6 @@ function start() {
     angle.close()
     releaseInputs()
   })
-  const hint = byId('hint')
   const details = byId('openBook') as HTMLButtonElement
   const melee = byId('melee') as HTMLButtonElement
   const actions: Record<Action, HTMLButtonElement> = {
@@ -123,14 +122,6 @@ function start() {
   if (touch) {
     byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪、拾取龙珠或采集。'
     byId('skillHelp').textContent = '太阳拳直接释放。连拳、气功和瞬移需点选目标。'
-  }
-  let expires = 8
-  if (touch) hint.textContent = '左下拖动快跑　·　轻触寻路　·　双指缩放'
-  function notify(text: string) {
-    hint.classList.add('feedback')
-    expires = time + 2.5
-    hint.textContent = text
-    hint.style.opacity = '1'
   }
   function resize() {
     releaseInputs()
@@ -161,7 +152,7 @@ function start() {
       if (!run.requestPickup(item)) {
         return notify('kind' in item ? '植物已采集' : '龙珠已不在地面')
       }
-      hint.style.opacity = '0'
+      log.dismissHint()
       prizes.select('kind' in item ? undefined : run.balls.indexOf(item))
     } else {
       run?.cancelPickup()
@@ -209,7 +200,7 @@ function start() {
   function activateSense() {
     if (!run?.canSense || vision.active) return
     pauseInput()
-    hint.style.opacity = '0'
+    log.dismissHint()
     vision.start(run, camera.zoom)
     overlay.hidden = true
     mist(run)
@@ -274,7 +265,7 @@ function start() {
     canvas.classList.toggle('aiming', !!action)
     canvas.classList.toggle('warp', action === 'warp')
     if (!action) {
-      hint.style.opacity = '0'
+      log.dismissHint()
       return
     }
     actions[action].classList.add('primed')
@@ -428,6 +419,7 @@ function start() {
     },
     pauseInput,
   )
+  const notify = log.hint
   const story = journey(
     (code) => reset('hunt', code),
     () => reset('title'),
@@ -457,9 +449,9 @@ function start() {
         : run
           ? '右键移动、拾取或采集 · 左键选目标 · F 神识'
           : '右键移动 · 左键选目标 · Y 详情',
+      6,
     )
     updateActions()
-    expires = time + 5
     skipClock = true
   }
   function hide() {
@@ -851,7 +843,6 @@ function start() {
       label = current
       byId('region').textContent = current
     }
-    if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
     camera.updateMatrixWorld()
     const pursued = run?.pursuing
     if (!aerial && run?.checkEscapes()) {
@@ -877,7 +868,7 @@ function start() {
     prizes.update(time, run, hero.palms)
     plants.update(time, run, hero.palms)
     mist(run)
-    log.update()
+    log.update(activeSeconds)
     quest.update()
     rotateMill(time)
     breeze.value = time

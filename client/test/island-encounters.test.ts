@@ -19,6 +19,7 @@ import {
   shownHp,
   profiles,
 } from '../src/island/encounters.ts'
+import { scatter } from '../src/island/placements.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
 import { spawn, wildlife, orbs, displayLayout } from '../src/island/plan.ts'
@@ -83,6 +84,30 @@ test('patrol routes stay on navigable ground with bounded, distinct small monste
   for (const property of ['hp', 'radius'] as const)
     assert.equal(new Set([...small].map((id) => profiles[id][property])).size, 4)
 })
+test('rhinos and drillers rest at both ends of a longer route but react immediately during a stop', () => {
+  const run = new Expedition(nav, scatter(nav, 42))
+  for (const m of run.monsters.filter((m) => m.profile.attack)) {
+    assert.equal(m.profile.radius, 7.5)
+    const leg = m.profile.radius / m.profile.speed
+    m.advance(spawn, nav, leg + 0.01)
+    assert.ok(Math.abs(distance(m, m.home) - 7.5) < 1e-6)
+    const stop = { x: m.x, z: m.z }
+    m.advance(spawn, nav, 2.98)
+    assert.equal(distance(m, stop), 0)
+    assert.equal(m.moving, false)
+    m.advance(spawn, nav, 0.02)
+    assert.ok(m.moving && distance(m, stop) > 0)
+    m.advance(spawn, nav, leg)
+    assert.ok(distance(m, m.home) < 1e-6)
+    m.advance(spawn, nav, 2.98)
+    assert.equal(m.moving, false)
+    assert.equal(distance(m, m.home), 0)
+    assert.equal(m.strike(m.home, nav, 0.01, false), 0)
+    assert.equal(m.activity, 'attack')
+    assert.equal(m.strike(m.home, nav, rhinoWindup - 0.01, false), m.profile.attack!.damage)
+  }
+})
+
 test('each sleeping carrier flees on open terrain with its own prize and stays on navigable ground', () => {
   const run = new Expedition(nav, displayLayout)
   for (const m of run.monsters.filter((m) => m.id === 0)) {
@@ -365,7 +390,7 @@ test('a blocked path and blindness prevent a driller from pursuing or hitting th
   assert.equal(run.hp, fullHp)
 })
 
-test('drillers patrol at double speed and strike for triple damage only inside the smaller ring', () => {
+test('drillers patrol at double speed and strike for triple damage only within attack reach', () => {
   assert.equal(profiles[driller].speed, 2 * profiles[2].speed)
   assert.equal(drillDamage, 3 * rhinoDamage)
   assert.equal(drillRange, 3.75)

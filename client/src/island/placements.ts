@@ -74,7 +74,8 @@ function open(nav: Navigation, { x, z }: Point) {
 }
 
 // Display and hunt use the same ordering for the three active species.
-const patrolTypes: number[] = [...Array(10).fill(2), ...Array(10).fill(driller)]
+const patrolCount = 14
+const patrolTypes: number[] = [...Array(patrolCount).fill(2), ...Array(patrolCount).fill(driller)]
 const sitesByIsland = new WeakMap<Navigation, Point[]>()
 function openSites(nav: Navigation) {
   const cached = sitesByIsland.get(nav)
@@ -120,7 +121,7 @@ function fillIsland(nav: Navigation, base: Layout) {
     const i = homes.length
     const patrol = (p: Point) =>
       homes.every((m) => distance(p, m) > (m.id === 0 ? 10 : 26)) &&
-      [...bridges, ...tunnels].every((c) => distance(p, c) > 15) &&
+      [...bridges, ...tunnels].every((c) => distance(p, c) > 10 + profiles[id].radius) &&
       !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
     const star = guarded.shift()
     const site =

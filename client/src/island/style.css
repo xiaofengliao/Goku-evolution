@@ -127,13 +127,10 @@ nav {
   bottom: var(--pad);
   right: var(--pad);
 }
-nav > button,
-#hint {
+nav > button {
   background: #122e2bd9;
   border-radius: 24px;
   border: 1px solid #fff0c04d;
-}
-nav > button {
   width: 42px;
   height: 42px;
   display: grid;
@@ -154,19 +151,9 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#hint {
-  position: absolute;
-  bottom: var(--pad);
-  left: var(--pad);
-  font-weight: 550;
-  padding: 10px 20px;
-  font-size: 14px;
-  transition: opacity 0.45s;
-}
 .hidden .nameplate,
 .hidden #region,
 .hidden #chart,
-.hidden #hint,
 .hidden nav button:not(#hide) {
   display: none;
 }
@@ -266,17 +253,6 @@ svg {
     width: 37px;
     height: 37px;
   }
-  nav:has(:is(#pitchPanel, #speedPanel):not([hidden])) + #hint {
-    display: none;
-  }
-  #hint {
-    font-size: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: 65px;
-    white-space: nowrap;
-    padding: 7px 12px;
-  }
 }
 #joystick {
   display: none;
@@ -330,17 +306,6 @@ svg {
     bottom: var(--baseline);
     right: calc(var(--pad) + env(safe-area-inset-right, 0px));
   }
-  #hint {
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(var(--baseline) + 54px);
-    white-space: nowrap;
-    font-size: 12px;
-    padding: 7px 12px;
-  }
-  nav:has(:is(#pitchPanel, #speedPanel):not([hidden])) + #hint {
-    display: none;
-  }
   .hidden #hide {
     opacity: 0.45;
   }
@@ -361,9 +326,6 @@ svg {
     width: auto;
     font-size: 12px;
     gap: 2px;
-  }
-  #hint {
-    bottom: calc(var(--baseline) + var(--stick) + 20px);
   }
 }
 #atlas {
@@ -401,6 +363,25 @@ svg {
   font-weight: 700;
   letter-spacing: 0.17em;
   font-size: 14px;
+}
+#atlas header div:has(#senseKey:not([hidden])) > span {
+  display: none;
+}
+#senseKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffe463;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#senseKey::before {
+  content: '';
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background: #ffda4824;
 }
 #atlas header button {
   display: grid;

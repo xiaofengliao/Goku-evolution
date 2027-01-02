@@ -31,7 +31,7 @@ test('all models animate independently and the three active species stand on acc
     assert.equal(Math.max(...heights), Math.min(...heights) * 2)
     const nav = new Navigation()
     const encounters = roamLayout(nav).wildlife
-    assert.equal(encounters.length, 23)
+    assert.equal(encounters.length, 31)
     assert.deepEqual(new Set(encounters.map(({ id }: { id: number }) => id)), new Set([0, 2, 4]))
     for (const { x, z } of encounters) {
       assert.ok(nav.valid(x, z), [x, z].join(','))

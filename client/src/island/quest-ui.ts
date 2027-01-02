@@ -40,14 +40,15 @@ export function questUi(getRun: () => Expedition | undefined) {
       )
     }
     const hit = run.lastHit
-    damage.hidden = !hit || !!run.respawning || run.elapsed - hit.at >= 0.75
+    const hitDuration = hit?.interrupted ? 2.5 : 1.2
+    damage.hidden = !hit || !!run.respawning || run.elapsed - hit.at >= hitDuration
     if (hit && !damage.hidden) {
-      damage.style.opacity = String(Math.min(1, (0.75 - run.elapsed + hit.at) * 2))
+      const age = run.elapsed - hit.at
+      damage.style.opacity = String(Math.min(1, (hitDuration - age) * 2))
+      damage.style.setProperty('--flash', String(Math.max(0, 1 - age / 0.65)))
       label(damage.querySelector('b')!, '−' + hit.damage + (hit.interrupted ? ' · 动作中断' : ''))
     }
     const cloud = run.channeling && run.lastCast?.skill === 'cloud'
-    pickup.classList.toggle('summoning', !!cloud)
-    pickup.classList.toggle('flying', run.airborne)
     const target = run.pickup?.item
     const resource = target && 'kind' in target ? supplies[target.kind].resource : ''
     if (pickup.dataset.resource !== resource) pickup.dataset.resource = resource

@@ -1,7 +1,7 @@
 import { orbImages } from '../relics'
 import { supplies, resourceNames } from './supplies'
 import { clock, maxSpirit, cost, type Expedition } from './exploration'
-import { charge, blindDuration } from './techniques'
+import { blindDuration } from './techniques'
 import { formatSeed } from './placements'
 import { orbs } from './plan'
 
@@ -79,7 +79,26 @@ export function journal(
   price.textContent = String(cost)
   price.setAttribute('aria-label', '消耗灵力 ' + cost)
   let run: Expedition | undefined
-  let until = 0
+  // Both roam and hunt use the same paused game clock and the same message slot.
+  let remainingNotice = 0
+  let isHint = false
+  function notify(text: string, seconds = 4.5) {
+    isHint = false
+    remainingNotice = seconds
+    news.textContent = text
+    news.classList.add('show')
+  }
+  function hint(text: string, seconds?: number) {
+    notify(text, seconds)
+    isHint = true
+  }
+  function dismissHint() {
+    if (isHint) {
+      remainingNotice = 0
+      news.classList.remove('show')
+      isHint = false
+    }
+  }
   let pending: 'hunt' | 'title' = 'title'
   let pendingSeed: number | undefined
   let lastSecond = -1,
@@ -98,7 +117,11 @@ export function journal(
     return icon
   })
   const previous = slots.map(() => '')
-  function update() {
+  function update(dt = 0) {
+    if (remainingNotice > 0) {
+      remainingNotice -= dt
+      if (remainingNotice <= 0) news.classList.remove('show')
+    }
     if (!run) return
     const seconds = Math.ceil(run.remaining)
     if (lastSecond !== seconds) {
@@ -114,32 +137,28 @@ export function journal(
     }
     if (run.lastCast && run.lastCast !== lastCast) {
       lastCast = run.lastCast
-      news.textContent =
-        lastCast.skill === 'cloud'
-          ? '筋斗云 · 蓄力中'
-          : lastCast.skill === 'warp'
+      // The cloud has a live progress strip through takeoff and landing.
+      if (lastCast.skill !== 'cloud')
+        notify(
+          lastCast.skill === 'warp'
             ? '瞬间移动 · 已抵达'
             : lastCast.skill === 'beam'
-              ? '龟派气功 · 蓄力中'
-              : '太阳拳 · 致盲 ' + blindDuration + ' 秒'
-      until = run.elapsed + (lastCast.skill === 'beam' ? charge : 1.8)
-      news.classList.add('show')
+              ? '已施放龟派气功'
+              : '太阳拳 · 致盲 ' + blindDuration + ' 秒',
+        )
     }
     const gain = run.lastHarvest !== lastHarvest ? run.lastHarvest : undefined
     if (gain || defeated !== run.defeated) {
       if (gain) {
         const { resource, name } = supplies[gain.kind]
         const gauge = resourceNames[resource]
-        news.textContent = gain.amount
-          ? name + ' · ' + gauge + ' +' + gain.amount
-          : '已采集' + name + ' · ' + gauge + '已满'
-      } else news.textContent = '击败怪物'
-      until = run.elapsed + 2.6
-      news.classList.add('show')
+        notify(
+          gain.amount ? name + ' · ' + gauge + ' +' + gain.amount : '已采集' + name + ' · ' + gauge + '已满',
+        )
+      } else notify('击败怪物')
       lastHarvest = run.lastHarvest
       defeated = run.defeated
     }
-    if (run.elapsed >= until) news.classList.remove('show')
     for (const [i, b] of run.balls.entries()) {
       const state =
         b.taken !== undefined
@@ -155,23 +174,21 @@ export function journal(
       slots[i].hidden = state !== 'taken'
       el('count').textContent = run.collected + ' / 7'
       if (state !== 'unknown') {
-        news.textContent =
+        notify(
           state === 'taken'
             ? '收集到' + orbs[i].name
             : state === 'carried'
               ? orbs[i].name + '在宝袋蟾手中 · 击败可夺回'
               : dropped
                 ? orbs[i].name + '已掉落 · 右键或轻触拾取'
-                : '发现新信号 · 点击小地图查看'
-        until = run.elapsed + 3.5
-        news.classList.add('show')
+                : '发现新信号 · 点击小地图查看',
+          5,
+        )
       }
     }
     const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'flee' && m.moving)
     if (race && !fleeing) {
-      news.textContent = '宝袋蟾正在逃跑 · 跑出画面后会原地睡着'
-      until = run.elapsed + 2.3
-      news.classList.add('show')
+      notify('宝袋蟾正在逃跑 · 跑出画面后会原地睡着')
     }
     fleeing = race
   }
@@ -185,7 +202,8 @@ export function journal(
     el('menu').querySelector('span')!.textContent = run ? '记录' : '菜单'
     if (mode === 'title') launch.showModal()
     lastSecond = spirit = -1
-    until = 0
+    remainingNotice = 0
+    isHint = false
     defeated = 0
     lastHarvest = undefined
     fleeing = false
@@ -247,5 +265,5 @@ export function journal(
   sense.onclick = activateSense
   el('time').onclick = open
   el('menu').onclick = open
-  return { dialog, launch, open, setMode, update }
+  return { dialog, launch, open, setMode, update, hint, dismissHint }
 }

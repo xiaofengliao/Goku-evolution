@@ -2,11 +2,11 @@ import type { Point } from './plan.ts'
 
 export const harvestSeconds = 3
 export const supplies = {
-  marigold: { name: '金盏花', resource: 'spirit', amount: 3, count: 30 },
-  largeMarigold: { name: '大株金盏花', resource: 'spirit', amount: 6, count: 20 },
-  bluegrass: { name: '蓝晶草', resource: 'ki', amount: 10, count: 25 },
-  largeBluegrass: { name: '大丛蓝晶草', resource: 'ki', amount: 20, count: 20 },
-  berry: { name: '朱果', resource: 'hp', amount: 120, count: 15 },
+  marigold: { name: '金盏花', resource: 'spirit', amount: 6, count: 30 },
+  largeMarigold: { name: '大株金盏花', resource: 'spirit', amount: 12, count: 20 },
+  bluegrass: { name: '蓝晶草', resource: 'ki', amount: 20, count: 25 },
+  largeBluegrass: { name: '大丛蓝晶草', resource: 'ki', amount: 40, count: 20 },
+  berry: { name: '朱果', resource: 'hp', amount: 240, count: 15 },
 } as const
 export const resourceNames = { spirit: '灵力', ki: '气', hp: '生命' }
 export type SupplyKind = keyof typeof supplies

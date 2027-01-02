@@ -4,7 +4,7 @@ import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
-export const maxKi = 100
+export const maxKi = 150
 export const beamDamage = 60
 export const charge = 0.8
 export const beamDuration = charge + 0.4

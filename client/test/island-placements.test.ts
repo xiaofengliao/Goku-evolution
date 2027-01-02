@@ -85,7 +85,7 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      [0, 0, 0, ...Array(10).fill(2), ...Array(10).fill(driller)],
+      [0, 0, 0, ...Array(14).fill(2), ...Array(14).fill(driller)],
     )
     assert.equal(run.plants.length, 110)
     for (const [kind, count] of Object.entries({
@@ -139,10 +139,10 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
     }
     assert.equal(prizes.size, 3)
     assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
-    assert.equal(monsters.filter((m) => m.id === 2).length, 10)
-    assert.equal(monsters.filter((m) => m.id === driller).length, 10)
+    assert.equal(monsters.filter((m) => m.id === 2).length, 14)
+    assert.equal(monsters.filter((m) => m.id === driller).length, 14)
     for (const m of monsters.filter((m) => m.profile.attack)) {
-      assert.ok([...bridges, ...tunnels].every((p) => distance(p, m) > 15))
+      assert.ok([...bridges, ...tunnels].every((p) => distance(p, m) > m.profile.radius + 10))
       m.advance(m.home, nav, 2)
       assert.ok(m.walked > 0)
     }

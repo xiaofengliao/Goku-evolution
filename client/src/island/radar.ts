@@ -277,6 +277,8 @@ export function radar(
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
+  const senseKey = element('senseKey')
+  senseKey.textContent = '神识 · ' + compassRange + ' 格'
   const preview = element('cloudPlan') as HTMLButtonElement,
     forecast = element('forecast'),
     inspect = element('inspect')
@@ -307,6 +309,27 @@ export function radar(
     }
   }
   const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 69 })
+  // Draw below routes and sightings. Planning a scan never changes the fog.
+  function senseFootprint(origin: Point) {
+    const x = px(origin.x),
+      y = py(origin.z),
+      r = compassRange * scale
+    c.save()
+    c.beginPath()
+    c.arc(x, y, r, 0, Math.PI * 2)
+    const wash = c.createRadialGradient(x, y, r * 0.65, x, y, r)
+    wash.addColorStop(0, '#ffd34809')
+    wash.addColorStop(1, '#ffda4845')
+    c.fillStyle = wash
+    c.fill()
+    c.lineWidth = 12
+    c.strokeStyle = '#392208b3'
+    c.stroke()
+    c.lineWidth = 7
+    c.strokeStyle = '#ffe463'
+    c.stroke()
+    c.restore()
+  }
   // Roads, bridges, mountain passes and buildings remain legible in the mist.
   // Only intelligence() draws encounters, using the last observed coordinates.
   function paper(ctx: CanvasRenderingContext2D, path: Point[]) {
@@ -330,6 +353,7 @@ export function radar(
             ctx.fillRect(x - 6, y - 1, 12, 2)
             ctx.fillRect(x - 1, y - 6, 2, 12)
           }
+        senseFootprint(run.position)
       }
     } else ctx.drawImage(base, 0, 0)
     itinerary(ctx, pos, path)
@@ -426,24 +450,14 @@ export function radar(
       const asleep = activity === 'sleep'
       const danger = !blind && m.profile.attack
       if (asleep || danger) {
-        const center = m.seen
-        const rx = danger ? danger.range : screen.x * m.profile.alert
-        const rz = danger ? danger.range : screen.z * m.profile.alert
+        // Show the pursuit boundary only for enemies with a separate attack reach.
+        const warning = danger && danger.alertRange > danger.range
+        const rx = danger ? danger.alertRange : screen.x * m.profile.alert
+        const rz = danger ? danger.alertRange : screen.z * m.profile.alert
         ctx.save()
         ctx.beginPath()
-        if (danger && danger.alertRange > danger.range) {
-          ctx.save()
-          ctx.setLineDash([7, 5])
-          ctx.globalAlpha = alertOpacity(compass && !reducedMotion.matches ? time : undefined)
-          ctx.lineWidth = view === 'local' ? 1.4 : 2
-          ctx.strokeStyle = live ? '#ffab48' : '#dec9ef9c'
-          ctx.arc(px(x), py(z), danger.alertRange * scale, 0, Math.PI * 2)
-          ctx.stroke()
-          ctx.restore()
-          ctx.beginPath()
-        }
-        ctx.ellipse(px(center.x), py(center.z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
-        if (asleep) {
+        ctx.ellipse(px(x), py(z), rx * scale, rz * scale, 0, 0, Math.PI * 2)
+        if (asleep || warning) {
           ctx.setLineDash([7, 5])
           ctx.globalAlpha = alertOpacity(compass && !reducedMotion.matches ? time : undefined)
         } else {
@@ -451,7 +465,7 @@ export function radar(
           ctx.fill()
         }
         ctx.lineWidth = view === 'local' ? 1.4 : 2
-        ctx.strokeStyle = !live ? '#dec9ef9c' : danger ? '#ff7067' : '#ffcf79'
+        ctx.strokeStyle = !live ? '#dec9ef9c' : warning ? '#ffdb42' : danger ? '#ff7067' : '#ffcf79'
         ctx.stroke()
         ctx.restore()
       }
@@ -532,7 +546,7 @@ export function radar(
       c.fillText('陆地探索 ' + (run.coverage * 100).toFixed(1) + '%', 150, 76)
       c.textAlign = 'right'
       c.fillStyle = '#ffda81'
-      c.fillText(forecasting ? '筋斗云 · 跨越山海' : '亮色为当前视野', w - 48, 76)
+      c.fillText(forecasting ? '筋斗云 · 跨越山海' : '亮色为已探索区域', w - 48, 76)
       c.textAlign = 'center'
     } else if (showSamples) {
       drawSamples()
@@ -809,6 +823,7 @@ export function radar(
   }
   function setRun(session?: Expedition) {
     run = session
+    senseKey.hidden = !run
     layers.hidden = !!run
     showSamples = false
     layers.textContent = '查看布点'

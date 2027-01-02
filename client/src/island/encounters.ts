@@ -33,6 +33,8 @@ export const rhinoDamage = 34
 export const strikePeriod = 0.8
 const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
+const patrolRadius = 7.5
+const patrolPause = 3
 export const driller = 4
 export const drillRange = 3.75
 export const drillAlertRange = 9.375
@@ -51,14 +53,14 @@ export const profiles: Record<
   0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60 },
   2: {
     alert: 0,
-    radius: 5,
+    radius: patrolRadius,
     speed: rhinoSpeed,
     hp: 320,
     attack: { alertRange: rhinoRange, range: rhinoRange, damage: rhinoDamage, name: '重拳' },
   },
   [driller]: {
     alert: 0,
-    radius: 5,
+    radius: patrolRadius,
     speed: rhinoSpeed * 2,
     hp: 80,
     attack: { alertRange: drillAlertRange, range: drillRange, damage: drillDamage, name: '钻击' },
@@ -203,9 +205,10 @@ export class Monster implements Point {
     this.next = 0
     // Out-and-back spokes keep every leg on navigable ground, even in
     // cluttered forests. Choose the trail once, never re-plan each frame.
-    const origin = { x: this.x, z: this.z }
+    const pause = this.profile.attack ? patrolPause : undefined
+    const origin = { x: this.x, z: this.z, pause }
     for (const p of patrolSpokes(nav, this, this.yaw, this.profile.radius)) {
-      this.route.push({ ...p, pause: 0.8 }, origin)
+      this.route.push({ ...p, pause: pause ?? 0.8 }, origin)
       if (this.route.length === 6) break
     }
   }
@@ -291,7 +294,7 @@ export class Monster implements Point {
     }
     if (this.activity === 'flee') return this.flee(p, nav, seconds)
     if (this.activity === 'chase') {
-      // strike() verified a clear path. Enter the inner circle before starting a fresh windup.
+      // strike() verified a clear path. Move into striking distance before starting a fresh windup.
       const gap = distance(this, p)
       const step = Math.min(seconds * this.profile.speed, gap - this.profile.attack!.range + 0.001)
       if (step > 0) {

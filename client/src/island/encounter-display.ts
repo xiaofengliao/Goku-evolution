@@ -50,7 +50,7 @@ function boundary(rx: number, rz: number, kind: 'sleep' | 'alarm' | 'attack') {
   const ring = new T.Mesh(
     geo,
     new T.MeshBasicMaterial({
-      color: attack ? 0xff573d : kind === 'alarm' ? 0xffab48 : 0xffdc73,
+      color: attack ? 0xff573d : kind === 'alarm' ? 0xffdb42 : 0xffdc73,
       side: T.DoubleSide,
       transparent: true,
       depthWrite: false,
@@ -211,16 +211,16 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
         if (sleep) showRing(i, m.home, alpha, screen.x * m.profile.alert, screen.z * m.profile.alert, 'sleep')
         if (danger) {
           const { range, alertRange } = danger
-          showRing(i, m, m.activity === 'attack' ? 0.96 : 0.52, range, range, 'attack')
           if (alertRange > range)
             showRing(
-              i + tags.length,
+              i,
               m,
-              m.activity === 'chase' ? 0.95 : alpha,
+              m.activity === 'chase' || m.activity === 'attack' ? 0.95 : alpha,
               alertRange,
               alertRange,
               'alarm',
             )
+          else showRing(i, m, m.activity === 'attack' ? 0.96 : 0.52, range, range, 'attack')
         }
       }
       const anchor = position(i)

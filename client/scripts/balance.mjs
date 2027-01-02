@@ -38,7 +38,7 @@ function scout(
   const pos = { ...layout.start },
     camera = viewport(24, 13.5, zoom)
   if (swap) {
-    // Swap the second assigned rhino with the first driller. Both use 5-tile spokes.
+    // Swap the second assigned rhino with the first driller. Both use the same patrol radius.
     const wildlife = layout.wildlife.map((m) => ({ ...m }))
     const guard = wildlife.filter((m) => m.id === 2)[1]
     const patrol = wildlife.find((m) => m.id === driller)

@@ -28,7 +28,10 @@ const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src =
 const enemies: [number, string][] = [
   [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后右键或轻触拾取。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
-  [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
+  [
+    driller,
+    `进入 ${drillAlertRange} 格黄色虚线圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`,
+  ],
 ]
 const skills = [
   ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。移动或按 S 停手。`, 0],

@@ -36,8 +36,8 @@
           role="meter"
           aria-label="气"
           aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow="100"
+          aria-valuemax="150"
+          aria-valuenow="150"
           title="气 · 静止每秒恢复 1 点，移动时不恢复"
         >
           <svg viewBox="0 0 40 44" aria-hidden="true">
@@ -58,7 +58,7 @@
               <path d="M19 20C19 27 8 30 14 37C18 43 29 38 26 30Q25 33 22 33Q24 26 19 20Z" fill="#efffff" />
             </g>
           </svg>
-          <b>气 <span id="ki">100</span></b>
+          <b>气 <span id="ki">150</span></b>
         </div>
         <button
           id="melee"
@@ -119,9 +119,11 @@
           ><kbd>F</kbd>
         </button>
       </div>
-      <div id="pickup" hidden><b></b><i></i></div>
-      <div id="damage" hidden><b></b></div>
-      <div id="news" role="status"></div>
+      <div id="feedback">
+        <div id="news" role="status"></div>
+        <div id="pickup" hidden><b></b><i></i></div>
+        <div id="damage" hidden><b></b></div>
+      </div>
       <div class="nameplate">
         <img id="kidIcon" alt="小悟空" />
         <div>
@@ -197,7 +199,6 @@
           <svg viewBox="0 0 24 24"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15" /></svg>
         </button>
       </nav>
-      <div id="hint">右键移动　·　左键选目标　·　Y 详情　·　滚轮缩放</div>
     </main>
     <dialog id="technique" aria-labelledby="techName">
       <div class="techLayout">
@@ -227,7 +228,11 @@
     </dialog>
     <dialog id="atlas" aria-labelledby="mapTitle">
       <header>
-        <div><span>龟仙岛</span><strong id="mapTitle">全岛地图</strong></div>
+        <div>
+          <span>龟仙岛</span>
+          <strong id="mapTitle">全岛地图</strong>
+          <small id="senseKey" title="金色圆圈表示从当前位置释放神识的范围" hidden></small>
+        </div>
         <button id="cloudPlan" hidden>筋斗云 · 80气</button>
         <button id="samples" aria-pressed="false">查看布点</button>
         <button id="closeMap" aria-label="关闭地图">

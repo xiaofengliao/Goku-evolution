@@ -61,7 +61,7 @@ test('warping out of a rhino windup avoids the hit without adding walking distan
   assert.equal(run.previewSkill({ skill: 'beam', target: m }).error, undefined)
   assert.equal(run.uses.warp, 1)
   assert.ok(run.cast({ skill: 'flare' }))
-  assert.equal(run.ki, 10)
+  assert.equal(run.ki, 60)
   run.advance(run.position, 1)
   assert.equal(run.hp, fullHp)
 })
@@ -100,7 +100,7 @@ test('only stationary game time restores ki at 1/s, including partial seconds ac
   assert.equal(run.ki, 52)
   run.advance(run.position, 0)
   assert.equal(run.ki, 52)
-  run.advance(run.position, 60.9)
+  run.advance(run.position, maxKi - run.ki + 0.9)
   assert.equal(run.ki, maxKi)
   run.ki -= 1
   run.advance(run.position, 0.15)
@@ -275,7 +275,7 @@ test('cloud ride charges on site, flies over fog and reveals only the landing', 
   const run = new Expedition(nav, { start, orbs: [to, mid], wildlife: [] })
   assert.ok(!run.known(to.x, to.z))
   assert.ok(!run.cast({ skill: 'cloud', point: { x: -900, z: 3 } }))
-  assert.equal(run.ki, 100)
+  assert.equal(run.ki, 150)
   run.ki = 79
   assert.ok(!run.cast({ skill: 'cloud', point: to }))
   run.ki = 80

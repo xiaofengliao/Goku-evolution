@@ -21,10 +21,10 @@ function session(kind: SupplyKind = 'marigold', guard = false) {
 
 test('each kind takes three seconds after an explicit order and grants its own resource only once', () => {
   for (const [kind, spirit, ki] of [
-    ['marigold', 3, 0],
-    ['largeMarigold', 6, 0],
-    ['bluegrass', 0, 10],
-    ['largeBluegrass', 0, 20],
+    ['marigold', 6, 0],
+    ['largeMarigold', 12, 0],
+    ['bluegrass', 0, 20],
+    ['largeBluegrass', 0, 40],
   ] as const) {
     const run = session(kind)
     const [b] = run.plants
@@ -97,7 +97,7 @@ test('full meters still consume each plant exactly once without overfill or phan
   for (const kind of ['marigold', 'largeMarigold', 'bluegrass', 'largeBluegrass', 'berry'] as const) {
     const run = session(kind)
     run.spirit = maxSpirit
-    run.ki = 100
+    run.ki = 150
     const [plant] = run.plants
     assert.equal(run.harvestGain(plant), 0)
     assert.ok(run.requestPickup(plant))
@@ -109,21 +109,21 @@ test('full meters still consume each plant exactly once without overfill or phan
     assert.deepEqual(run.lastHarvest, { kind, amount: 0 })
     assert.equal(run.earned, 0)
     assert.equal(run.spirit, 40)
-    assert.equal(run.ki, 100)
+    assert.equal(run.ki, 150)
     assert.equal(run.hp, 600)
     assert.equal(run.collected, 0)
   }
 })
 
 test('passive regeneration during gathering can reduce the actual gain to zero', () => {
-  for (const ki of [90, 99]) {
+  for (const ki of [140, 149]) {
     const run = session('largeBluegrass')
     const [plant] = run.plants
     run.ki = ki
     assert.ok(run.requestPickup(plant))
     run.advance(spawn, 3)
-    assert.equal(run.ki, 100)
-    assert.equal(run.lastHarvest?.amount, ki === 99 ? 0 : 7)
+    assert.equal(run.ki, 150)
+    assert.equal(run.lastHarvest?.amount, ki === 149 ? 0 : 7)
     assert.equal(plant.state, 'collected')
   }
 })
@@ -160,7 +160,7 @@ test('leaving the pickup radius discards progress and a second attempt requires 
   assert.equal(run.collected, 1)
 })
 
-test('healing fills at most 120 HP after three seconds and caps partial gains', () => {
+test('healing fills at most 240 HP after three seconds and caps partial gains', () => {
   for (const hp of [100, fullHp - 12]) {
     const run = session('berry')
     const [b] = run.plants
@@ -169,7 +169,7 @@ test('healing fills at most 120 HP after three seconds and caps partial gains', 
     run.advance(spawn, 2.99)
     assert.equal(run.hp, hp)
     run.advance(spawn, 0.01)
-    assert.equal(run.hp, Math.min(fullHp, hp + 120))
+    assert.equal(run.hp, Math.min(fullHp, hp + 240))
     assert.equal(run.spirit, 0)
     assert.equal(run.ki, 13)
     assert.equal(run.earned, 0)
@@ -187,9 +187,9 @@ test('divine sight unlocks at thirty, carries excess over and spends exactly thi
   assert.equal(run.sense(), undefined)
   assert.ok(run.requestPickup(run.plants[0]))
   run.advance(spawn, 3)
-  assert.equal(run.spirit, 32)
+  assert.equal(run.spirit, 35)
   assert.ok(run.sense())
-  assert.equal(run.spirit, 2)
+  assert.equal(run.spirit, 5)
   run.spirit = 30
   assert.ok(run.canSense)
   assert.ok(run.sense())
@@ -215,7 +215,7 @@ test('a hunt starts half charged and the first flower is reachable without divin
   }
   assert.ok(run.pickup)
   run.advance(pos, 3)
-  assert.equal(run.spirit, 23)
+  assert.equal(run.spirit, 26)
   assert.equal(flower.state, 'collected')
-  assert.equal(run.earned, 3)
+  assert.equal(run.earned, 6)
 })
