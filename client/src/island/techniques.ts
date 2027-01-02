@@ -23,7 +23,6 @@ export type Cast = {
   from: Point
   to: Point
   target?: Monster
-  lift?: number
 }
 export type Plan = {
   error?: string

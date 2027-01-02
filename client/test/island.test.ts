@@ -9,6 +9,7 @@ import {
   point,
   rivers,
   trails,
+  tunnels,
   viewpoint,
   wildlife,
   type Point,
@@ -28,6 +29,7 @@ import {
   shrine,
   sites,
   spawn,
+  trail,
   trees,
   stones,
 } from '../src/island/map.ts'
@@ -67,7 +69,12 @@ test('the 17 by 16 screen map links every landmark, lookout and sample orb', () 
   }
 })
 
-test('the painted road network stays clear of rails, walls and obstacles', () => {
+test('open ground has no painted paths, while bridges and tunnels retain their surfaces', () => {
+  for (const { x, z } of [point(325, 875), point(774, 610), point(1268, 222)]) assert.ok(trail(x, z) > 1)
+  for (const { x, z } of [...bridges, ...tunnels]) assert.ok(trail(x, z) < 0)
+})
+
+test('the open travel corridors stay clear of rails, walls and obstacles', () => {
   for (const trail of trails) {
     const line = spline(trail)
     for (let i = 1; i < line.length; i++) assert.ok(nav.clear(line[i - 1], line[i]), JSON.stringify(line[i]))

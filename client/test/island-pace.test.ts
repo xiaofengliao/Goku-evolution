@@ -118,3 +118,20 @@ test('manual directions and auto-routing share a single running speed and stop w
     assert.deepEqual(p, end)
   }
 })
+
+test('live speed controls clamp both direct movement and route following to half through twice normal speed', () => {
+  const pos = { x: 3, z: 1 }
+  const dt = 1 / 120
+  for (const manual of [true, false]) {
+    const pace = new Pace()
+    const route = manual ? [] : [{ x: 50, z: 1 }]
+    const tick = () => pace.advance(pos, manual ? 1 : 0, 0, route, { valid: () => true }, dt)
+    for (const factor of [1, 2, 3, 0.5, 0.1, 1.3]) {
+      pace.multiplier = factor
+      for (let i = 0; i < 90; i++) pace.distance(pos, 1, 0, Infinity, dt)
+      const start = { ...pos }
+      tick()
+      assert.ok(Math.abs(routeDistance(start, [pos]) / dt - 6.5 * Math.min(2, Math.max(0.5, factor))) < 0.02)
+    }
+  }
+})

@@ -1,7 +1,5 @@
 import * as T from 'three'
 import {
-  windupSeconds,
-  orbHpMultiplier,
   rhinoRange,
   rhinoDamage,
   strikePeriod,
@@ -16,9 +14,9 @@ import { Batch, solid, tau, type XYZ } from './batch'
 export const species = [
   {
     name: '宝袋蟾',
-    role: '收藏',
+    role: '带珠逃跑',
     height: 1.88,
-    text: `惊醒时若 24 格内有落地龙珠，蓄力 ${windupSeconds} 秒后跳向最近的一颗。无珠可抢就巡逻。拿到一颗后原地守珠，当前体力与上限立刻变为 ${orbHpMultiplier} 倍。`,
+    text: '抱着一颗龙珠熟睡。进入金圈就会惊醒逃跑，一旦跑出屏幕，便带着龙珠飞到全岛其他地方。用太阳拳定住它，追上后连拳击败，点击掉落的龙珠拾取。',
   },
   {
     name: '疾风狸',
@@ -690,7 +688,7 @@ export function creature(index: number) {
     const sleep = m?.activity === 'sleep'
     const hop = index === 0 || index === 5
     const phase = (m?.walked ?? 0) * (hop ? Math.PI / 1.42 : 5.6)
-    const motion = m?.moving && !m.airborne ? 1 : 0
+    const motion = m?.moving ? 1 : 0
     const lift = motion * Math.abs(Math.sin(phase))
     const boar = index === 6 && fighting && m && !m.blind
     const phaseInFight = boar ? m.counter : -1
@@ -746,17 +744,9 @@ export function creature(index: number) {
     }
     if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
     rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
-    if (index === 0 && m) {
-      const tense = m.activity === 'charge' ? 1 - m.chargeLeft / windupSeconds : 0
-      const arc = Math.sin(Math.PI * m.leapProgress)
-      rig.scale.y *= 1 - 0.27 * tense + 0.12 * arc
-      rig.rotation.x += 0.14 * tense - 0.32 * Math.sin(2 * Math.PI * m.leapProgress)
-      head.rotation.x -= 0.24 * tense
-      for (const { joint } of feet) {
-        if (!joint) continue
-        joint.position.z -= 0.35 * arc
-        joint.position.y += 0.16 * arc
-      }
+    if (index === 0 && motion) {
+      rig.rotation.x += (0.5 - lift) * 0.18
+      rig.scale.y *= 0.9 + lift * 0.16
     }
     // A brief lunge changes the rendered position, never the patrol route.
     return Math.max(0, gap - 1.82) * lunge - 0.1 * crouch

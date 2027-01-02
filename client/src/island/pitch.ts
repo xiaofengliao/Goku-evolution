@@ -16,19 +16,33 @@ export function groundWindow(camera: OrthographicCamera, pitch: number, targetY:
   }
 }
 
-const storageKey = 'island.camera.pitch'
-
 export function pitchControl() {
-  const toggle = document.getElementById('pitchToggle')!
-  const panel = document.getElementById('pitchPanel')!
-  const readout = document.getElementById('pitchValue')!
-  const slider = document.getElementById('pitch') as HTMLInputElement
-  let degrees = Number(slider.defaultValue)
+  const angle = rangeControl('pitch', 'island.camera.pitch', '°')
+  const speed = rangeControl('speed', 'island.player.speed', '×')
+  return {
+    get degrees() {
+      return angle.value
+    },
+    get speed() {
+      return speed.value
+    },
+    close() {
+      angle.close()
+      speed.close()
+    },
+    handleKey: (code: string) => angle.handleKey(code) || speed.handleKey(code),
+  }
+}
+
+function rangeControl(id: 'speed' | 'pitch', storageKey: string, unit: string) {
+  const toggle = document.getElementById(id + 'Toggle')!
+  const panel = document.getElementById(id + 'Panel')!
+  const readout = document.getElementById(id + 'Value')!
+  const slider = document.getElementById(id) as HTMLInputElement
 
   function display() {
-    degrees = slider.valueAsNumber
-    readout.textContent = degrees + '°'
-    slider.setAttribute('aria-valuetext', degrees + ' 度')
+    readout.textContent = slider.value + unit
+    slider.setAttribute('aria-valuetext', slider.value + (id === 'pitch' ? ' 度' : ' 倍'))
   }
   function save() {
     try {
@@ -39,7 +53,7 @@ export function pitchControl() {
   }
   try {
     const saved = Number(localStorage.getItem(storageKey))
-    if (Number.isInteger(saved) && saved >= Number(slider.min) && saved <= Number(slider.max))
+    if (Number.isFinite(saved) && saved >= Number(slider.min) && saved <= Number(slider.max))
       slider.valueAsNumber = saved
   } catch {
     // Use the original view when storage is unavailable.
@@ -52,7 +66,7 @@ export function pitchControl() {
     if (e.code.startsWith('Arrow')) e.stopPropagation()
   }
   slider.onpointerup = () => slider.blur()
-  document.getElementById('pitchReset')!.onclick = () => {
+  document.getElementById(id + 'Reset')!.onclick = () => {
     slider.value = slider.defaultValue
     display()
     save()
@@ -72,8 +86,8 @@ export function pitchControl() {
   })
 
   return {
-    get degrees() {
-      return degrees
+    get value() {
+      return slider.valueAsNumber
     },
     close: () => setOpen(false),
     handleKey(code: string) {
@@ -82,7 +96,7 @@ export function pitchControl() {
         toggle.focus()
         return true
       }
-      if (code !== 'BracketLeft' && code !== 'BracketRight') return false
+      if (id !== 'pitch' || (code !== 'BracketLeft' && code !== 'BracketRight')) return false
       slider.stepUp(code === 'BracketLeft' ? -1 : 1)
       display()
       save()

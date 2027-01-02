@@ -149,23 +149,24 @@ svg {
 .hidden #hide:is(:focus-visible, :hover) {
   opacity: 1;
 }
-#pitchToggle {
+:is(#pitchToggle, #speedToggle) {
   display: flex;
   justify-content: center;
   gap: 6px;
   width: 88px;
   font-weight: 700;
 }
-#pitchToggle[aria-expanded='true'] {
+:is(#pitchToggle, #speedToggle)[aria-expanded='true'] {
   border-color: #ffd382;
   background: #13322e;
 }
-#pitchValue {
+:is(#pitchValue, #speedValue) {
   color: #ffd382;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-#pitchPanel {
+:is(#pitchPanel, #speedPanel) {
+  z-index: 2;
   position: absolute;
   bottom: calc(100% + 10px);
   right: 0;
@@ -177,26 +178,26 @@ svg {
   font-size: 13px;
   pointer-events: auto;
 }
-#pitchPanel > div {
+:is(#pitchPanel, #speedPanel) > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-#pitchPanel label {
+:is(#pitchPanel, #speedPanel) label {
   font-weight: bold;
   font-size: 15px;
 }
-#pitchReset {
+:is(#pitchReset, #speedReset) {
   padding: 5px 10px;
   color: #ffd382;
   background: #ffd38216;
   border-radius: 16px;
 }
-#pitchReset:hover {
+:is(#pitchReset, #speedReset):hover {
   background: #ffd38230;
 }
-#pitch {
+:is(#pitch, #speed) {
   flex: 1;
   min-width: 0;
   height: 36px;
@@ -238,7 +239,7 @@ svg {
     width: 37px;
     height: 37px;
   }
-  nav:has(#pitchPanel:not([hidden])) + #hint {
+  nav:has(:is(#pitchPanel, #speedPanel):not([hidden])) + #hint {
     display: none;
   }
   #hint {
@@ -310,7 +311,7 @@ svg {
     font-size: 12px;
     padding: 7px 12px;
   }
-  nav:has(#pitchPanel:not([hidden])) + #hint {
+  nav:has(:is(#pitchPanel, #speedPanel):not([hidden])) + #hint {
     display: none;
   }
   .hidden #hide {
@@ -320,16 +321,19 @@ svg {
 @media (any-pointer: coarse) and (max-width: 520px) {
   nav {
     display: grid;
-    grid-template-columns: repeat(4, auto);
+    grid-template-columns: repeat(4, clamp(37px, 11vw, 44px));
     gap: 6px;
   }
   nav > button {
     width: clamp(37px, 11vw, 44px);
     height: clamp(37px, 11vw, 44px);
   }
-  #pitchToggle {
-    grid-column: 1 / -1;
-    justify-self: end;
+  :is(#pitchToggle, #speedToggle) {
+    grid-column: span 2;
+    justify-self: stretch;
+    width: auto;
+    font-size: 12px;
+    gap: 2px;
   }
   #hint {
     bottom: calc(var(--baseline) + var(--stick) + 20px);

@@ -7,7 +7,6 @@ import {
   informant,
   profiles,
   shownHp,
-  windupSeconds,
   lootText,
   type Monster,
   type Spawn,
@@ -26,9 +25,7 @@ function statusText(m?: Monster) {
   if (m.activity === 'chase') return activities.chase
   if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
   if (m.id === informant) return '线索'
-  if (m.carrying) return '持珠'
-  if (m.activity === 'charge') return '蓄力 ' + Math.ceil(m.chargeLeft)
-  if (m.activity === 'leap') return '飞扑'
+  if (m.carrying && m.activity === 'flee') return m.moving ? '逃跑' : '持珠'
   return m.activity === 'sleep' ? 'Zz' : ''
 }
 
@@ -118,14 +115,11 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     if (signal) {
       signal.className = 'toadSignal'
       signal.setAttribute('aria-hidden', 'true')
-      signal.innerHTML =
-        '<svg viewBox="0 0 24 24"><path d="M14 1 3 14h7l-1 9 12-14h-8z"/></svg><img alt="" src="' +
-        orbImages[0] +
-        '">'
+      signal.innerHTML = '<img alt="" src="' + orbImages[0] + '">'
       tag.append(signal)
     }
     signs.append(tag)
-    return { tag, hp, signal, status: tag.querySelector('small')! }
+    return { tag, hp, status: tag.querySelector('small')! }
   })
   const rings = new Map<number, ReturnType<typeof boundary>>()
   function showRing(slot: number, center: Point, opacity: number, ...spec: Parameters<typeof boundary>) {
@@ -219,7 +213,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     }
     const alpha = alertOpacity(reducedMotion.matches ? undefined : time)
     for (const { ring } of rings.values()) ring.visible = false
-    for (const [i, { tag, hp, signal, status }] of tags.entries()) {
+    for (const [i, { tag, hp, status }] of tags.entries()) {
       const m = run?.monsters[i]
       const sleep = m?.activity === 'sleep',
         danger = m && !m.blind && m.profile.attack
@@ -247,9 +241,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)
-      project.y +=
-        info.height * (sleep ? 0.8 : m?.airborne ? 1.21 : 1.04) +
-        ((id === 7 || id === informant) && !sleep ? 0.7 : 0)
+      project.y += info.height * (sleep ? 0.8 : 1.04) + ((id === 7 || id === informant) && !sleep ? 0.7 : 0)
       project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true
@@ -265,14 +257,10 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
         ? 'blind'
         : id === informant
           ? 'informant'
-          : m?.carrying
+          : m?.carrying && !sleep
             ? 'carried'
             : (m?.activity ?? '')
-      // A held orb stays visible through blindness. A dazed toad's timer pauses.
-      const badge = m?.carrying ? ' hasPrize' : m?.activity === 'charge' ? ' winding' : ''
-      if (signal && m?.activity === 'charge') {
-        signal.style.setProperty('--remaining', Math.ceil((100 * m.chargeLeft) / windupSeconds) + '%')
-      }
+      const badge = m?.carrying ? ' hasPrize' : ''
       const css = 'tag ' + state + badge + (selected === i ? ' locked' : '')
       if (tag.className !== css || hp.data !== String(life)) {
         tag.className = css

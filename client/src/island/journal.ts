@@ -80,7 +80,7 @@ export function journal(
   let lastSecond = -1,
     water = -1
   let lastReward: Expedition['lastReward']
-  let charging = false,
+  let fleeing = false,
     lastCast: Expedition['lastCast']
   const slots = orbImages.map((src, i) => {
     const icon = new Image()
@@ -147,6 +147,11 @@ export function journal(
               : 'unknown'
       if (previous[i] === state) continue
       const dropped = previous[i] === 'carried' || previous[i] === 'taken'
+      if (state === 'unknown' && previous[i] === 'carried') {
+        news.textContent = '宝袋蟾带着' + orbs[i].name + '飞走了 · 需要重新搜索'
+        until = run.elapsed + 3.5
+        news.classList.add('show')
+      }
       previous[i] = state
       slots[i].hidden = state !== 'taken'
       el('count').textContent = run.collected + ' / 7'
@@ -164,13 +169,13 @@ export function journal(
         news.classList.add('show')
       }
     }
-    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'charge' && !m.seen.blind)
-    if (race && !charging) {
-      news.textContent = '宝袋蟾正在蓄力 · 小心抢珠'
+    const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'flee' && m.moving)
+    if (race && !fleeing) {
+      news.textContent = '宝袋蟾正在逃跑 · 别让它跑出屏幕'
       until = run.elapsed + 2.3
       news.classList.add('show')
     }
-    charging = race
+    fleeing = race
   }
   function setMode(mode: 'hunt' | 'roam' | 'title', session?: Expedition) {
     run = session
@@ -184,7 +189,7 @@ export function journal(
     lastSecond = water = -1
     until = 0
     lastReward = undefined
-    charging = false
+    fleeing = false
     lastCast = undefined
     news.classList.remove('show')
     previous.fill('')

@@ -26,9 +26,10 @@ test('an eight-digit hunt code reproduces positions but not progress', () => {
   const a = scatter(nav, 0)
   const first = new Expedition(nav, a)
   first.sense()
-  first.advance(first.balls[0], 0)
-  assert.ok(first.requestPickup(first.balls[0]))
-  first.advance(first.balls[0], 2)
+  const loose = first.balls.find((b) => b.state === 'ground')!
+  first.advance(loose, 0)
+  assert.ok(first.requestPickup(loose))
+  first.advance(loose, 2)
   assert.equal(first.collected, 1)
   const replay = new Expedition(nav, a)
   assert.equal(replay.collected, 0)
@@ -65,7 +66,7 @@ function maxScan(points: Point[], radius: number) {
   return best
 }
 
-test('scattered hunts balance coverage, reachable clustered finds, races and supplies', () => {
+test('scattered hunts balance coverage, reachable clustered finds, carriers and supplies', () => {
   const starts = new Set<number>()
   const zones = new Set<number>()
   const scans = new Set<number>()
@@ -81,7 +82,9 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      Array.from({ length: 5 }, () => wildlife.map((m) => m.id))
+      Array.from({ length: 5 }, (_, group) =>
+        wildlife.filter((m) => group === 0 || m.id !== 0).map((m) => m.id),
+      )
         .flat()
         .concat(Array(15).fill(informant), Array(10).fill(driller)),
     )
@@ -112,32 +115,23 @@ test('scattered hunts balance coverage, reachable clustered finds, races and sup
     const prizes = new Set()
     for (const m of monsters) {
       if (m.id === 0) {
-        const choices = balls.filter((b) => distance(b, m) <= screen.x)
-        assert.ok(choices.length <= 1)
-        m.advance(m.home, nav, balls, 8)
-        if (choices.length) {
-          assert.ok(nav.clear(m, choices[0]))
-          assert.ok(!prizes.has(choices[0]))
-          prizes.add(choices[0])
-          assert.equal(m.carrying, choices[0])
-        } else {
-          assert.equal(m.activity, 'patrol')
-          assert.ok(m.walked > 0)
-        }
+        assert.ok(m.carrying)
+        assert.equal(distance(m, m.carrying), 0)
+        assert.ok(!prizes.has(m.carrying))
+        prizes.add(m.carrying)
       } else if (m.id >= 5) {
-        m.advance(m.home, nav, balls, 2)
+        m.advance(m.home, nav, 2)
         assert.ok(m.walked > 0)
       }
     }
-    assert.ok(prizes.size >= 3 && prizes.size <= 6)
+    assert.equal(prizes.size, 3)
     assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
     assert.ok(monsters.some((m) => m.id === informant && m.seen))
     assert.equal(monsters.filter((m) => m.id === 2).length, 10)
     assert.equal(monsters.filter((m) => m.id === driller).length, 10)
     for (const m of monsters.filter((m) => m.profile.attack)) {
       assert.ok([...bridges, ...tunnels].every((p) => distance(p, m) > 15))
-      assert.equal(run.blocker(spawn, m), undefined)
-      m.advance(m.home, nav, balls, 2)
+      m.advance(m.home, nav, 2)
       assert.ok(m.walked > 0)
     }
   }
@@ -161,15 +155,6 @@ test('lost stars scatter across all regions on open land away from the fall and 
   assert.equal(zones.size, 10)
 })
 
-test('a toad winning a close race stops the player stepping through it but allows retreat', () => {
-  const run = new Expedition(nav, scatter(nav, 52576917))
-  const m = run.monsters[0]
-  m.advance(m.home, nav, run.balls, 8)
-  const p = { x: m.x + 1.45, z: m.z }
-  assert.equal(run.blocker(p, { ...p, x: p.x - 0.04 }), m)
-  assert.equal(run.blocker(p, { ...p, x: p.x + 0.04 }), undefined)
-})
-
 test('known routes allow a full hunt on foot, prioritizing attackers before holders', () => {
   for (const seed of [0, 42, 12345678, 52576917, 99999999]) {
     const run = new Expedition(nav, scatter(nav, seed))
@@ -177,7 +162,9 @@ test('known routes allow a full hunt on foot, prioritizing attackers before hold
       pace = new Pace()
     for (const ball of run.balls) {
       if (ball.state === 'collected') continue
-      let path = nav.route(pos, ball)
+      // Recover enough for a defensive flash before the next crossing.
+      if (run.ki < 60 && !run.monsters.some((m) => m.detects(pos, nav))) run.advance(pos, 60 - run.ki)
+      let path = nav.route(pos, { x: ball.x, z: ball.z })
       let target: (typeof run.monsters)[number] | undefined
       while (ball.state !== 'collected' && !run.outcome) {
         const danger = run.monsters.find((m) => m.activity === 'attack' && m.attackLeft < 0.4)
@@ -194,14 +181,23 @@ test('known routes allow a full hunt on foot, prioritizing attackers before hold
           target = undefined
           path = nav.route(pos, ball)
         }
+        if (
+          !target &&
+          !run.fighting &&
+          ball.state === 'carried' &&
+          ball.seen?.live &&
+          (!path.length || distance(path.at(-1)!, ball) > 1)
+        )
+          path = nav.route(pos, { x: ball.x, z: ball.z })
         if (!target && !run.fighting && !run.pickupTarget && ball.state === 'ground' && ball.seen?.live)
           assert.ok(run.requestPickup(ball))
         if (!run.fighting && (!run.pickup || target)) {
-          pace.advance(pos, 0, 0, path, nav, 1 / 30, (from, to) => !run.blocker(from, to))
+          pace.advance(pos, 0, 0, path, nav, 1 / 30)
         }
         run.advance(pos, 1 / 30)
         if (!run.fighting && target) run.engage(target)
-        if (!target && !run.fighting && run.nearby()?.carrying) assert.ok(run.engage())
+        const carrier = run.monsters.find((m) => m.carrying === ball)
+        if (!target && !run.fighting && carrier) run.engage(carrier)
       }
       assert.equal(ball.state, 'collected', 'seed ' + seed)
     }

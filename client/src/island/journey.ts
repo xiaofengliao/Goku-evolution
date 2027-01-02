@@ -5,8 +5,6 @@ import {
   profiles,
   reach,
   informant,
-  windupSeconds,
-  orbHpMultiplier,
   rhinoDamage,
   driller,
   drillDamage,
@@ -25,7 +23,7 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
-  [0, `金圈内惊醒。附近有珠才蓄力 ${windupSeconds} 秒抢珠，持珠后体力变 ${orbHpMultiplier} 倍。`],
+  [0, '抱着龙珠熟睡。靠近就逃，跑出屏幕会带珠飞走。击败后点击龙珠拾取。'],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
   [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
   [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
@@ -35,7 +33,7 @@ const enemies: [number, string][] = [
   [8, '更耐打，掉落大药水。'],
 ]
 const skills = [
-  ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。再次按下停手，注意怪物还击。`, 0],
+  ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。移动或按 S 停手。`, 0],
   [
     '[data-skill="warp"]',
     '瞬间移动',
@@ -45,13 +43,13 @@ const skills = [
   [
     '[data-skill="beam"]',
     '龟派气功',
-    `蓄力 ${charge} 秒打出 ${beamDamage} 点伤害。抢在宝袋蟾起跳前出手！`,
+    `蓄力 ${charge} 秒打出 ${beamDamage} 点伤害。可追踪移动中的目标。`,
     techniques.beam.cost,
   ],
   [
     '[data-skill="flare"]',
     '太阳拳',
-    `让周围清醒的怪物致盲 ${blindDuration} 秒，趁机取珠。`,
+    `点一只清醒怪物，让悟空周围的清醒怪物致盲 ${blindDuration} 秒，趁机取珠。`,
     techniques.flare.cost,
   ],
   [

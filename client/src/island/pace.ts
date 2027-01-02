@@ -47,6 +47,7 @@ const maxStep = 0.064
 
 // Speed, braking distance and the returned travel budget are measured along the surface.
 export class Pace {
+  multiplier = 1
   private speed = 0
   private x = 0
   private z = 0
@@ -74,21 +75,14 @@ export class Pace {
     if (x * this.x + z * this.z < 0.2) this.stop()
     this.x = x
     this.z = z
-    const limit = this.topSpeed * (immersed(p.x, p.z) > 0.06 ? 0.69 : 1)
+    const limit =
+      this.topSpeed * Math.max(0.5, Math.min(2, this.multiplier)) * (immersed(p.x, p.z) > 0.06 ? 0.69 : 1)
     const brake = Math.min(Math.sqrt(36 * remaining), Math.max(0.38, remaining * 10))
     this.speed = Math.min(limit, brake, Math.max(1.05, this.speed) + dt * 20)
     return Math.min(remaining, this.speed * dt)
   }
 
-  advance(
-    pos: Point,
-    dx: number,
-    dz: number,
-    route: Point[],
-    nav: Pick<Navigation, 'valid'>,
-    dt: number,
-    permit?: (from: Point, to: Point) => boolean,
-  ) {
+  advance(pos: Point, dx: number, dz: number, route: Point[], nav: Pick<Navigation, 'valid'>, dt: number) {
     const n = Math.hypot(dx, dz)
     if (n) route.length = 0
     const startX = pos.x,
@@ -106,7 +100,6 @@ export class Pace {
     while (travel > 1e-6) {
       const d = Math.min(maxStep, travel)
       travel -= d
-      const before = permit && { x: pos.x, z: pos.z }
       let arrived = false
       if (n) {
         const scale = horizontalScale(pos, dx, dz, d)
@@ -136,12 +129,6 @@ export class Pace {
           pos.z += (b * d) / cost
         }
       } else break
-      // Test manual and planned substeps alike. Keep the waypoint if a
-      // temporary guard stops us on the way to it.
-      if (before && !permit!(before, pos)) {
-        Object.assign(pos, before)
-        break
-      }
       if (arrived) route.shift()
     }
     const movedX = pos.x - startX,

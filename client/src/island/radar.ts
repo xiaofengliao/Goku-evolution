@@ -482,7 +482,7 @@ export function radar(
         ctx.stroke()
         ctx.restore()
       }
-      if (activity === 'holding') continue
+      if (m.id === 0) continue
       const r = compass ? 20 : mini ? 11 : m.id === 0 || m.profile.attack ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)

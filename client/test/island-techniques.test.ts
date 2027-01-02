@@ -4,7 +4,6 @@ import { displayLayout } from '../src/island/plan.ts'
 import { Expedition, cost, duration, fullHp } from '../src/island/exploration.ts'
 import { distance, rhinoDamage } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
-import { Pace } from '../src/island/pace.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
 import {
   beamDamage,
@@ -71,35 +70,17 @@ test('a warp onto an orb cancels the previous approach and does not start a pick
   assert.equal(run.collected, 0)
 })
 
-test('a landing wakes a sleeper but the final orb still requires a pickup command', () => {
-  const run = new Expedition(nav, displayLayout),
-    m = run.monsters[0],
-    b = run.balls[1]
-  const p = { x: m.x - 17, z: m.z - 8 }
-  // The display star is outside the reduced alert range. Exercise a landing
-  // inside it, with the player safely outside.
-  assert.equal(m.alerts(b), false)
-  Object.assign(b, { x: m.x - 7, z: m.z - 6 })
-  run.advance(p, 0.1)
+test('warping close wakes a carrier but cannot take the prize from its bag', () => {
+  const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id: 0 }] })
+  const m = run.monsters[0]
+  run.advance({ ...spawn, x: spawn.x + 16 }, 0)
   assert.equal(m.activity, 'sleep')
-  const aim = { skill: 'warp', point: b } as const
+  const aim = { skill: 'warp', point: { ...spawn, x: spawn.x + 2 } } as const
   assert.ok(run.previewSkill(aim).targets.includes(m))
-  for (const other of run.balls)
-    if (other !== b) {
-      other.state = 'collected'
-      run.collected++
-    }
   assert.ok(run.cast(aim))
-  assert.equal(run.collected, 6)
+  assert.equal(m.activity, 'flee')
+  assert.ok(!run.requestPickup(run.balls[0]))
   assert.equal(run.pickup, undefined)
-  assert.ok(run.requestPickup(b))
-  run.advance(b, 2)
-  assert.equal(run.collected, 7)
-  assert.equal(run.outcome, 'complete')
-  assert.notEqual(m.activity, 'sleep')
-  assert.ok(Math.abs(b.taken! - 2.1) < 1e-8)
-  assert.equal(distance(run.position, b), 0)
-  assert.ok(!run.cast({ skill: 'flare' }))
 })
 test('only stationary game time restores ki at 1/s, including partial seconds across stops', () => {
   const run = new Expedition(nav, displayLayout)
@@ -159,22 +140,23 @@ test('charging wakes the target, commits movement and releases damage exactly on
   run.advance(p, 0.1)
   assert.equal(m.activity, 'sleep')
   assert.ok(run.cast({ skill: 'beam', target: m }))
-  assert.equal(m.activity, 'charge')
-  assert.equal(m.maxHp, beamDamage)
+  assert.equal(m.activity, 'flee')
+  assert.equal(m.maxHp, 5 * beamDamage)
   assert.ok(run.channeling)
   assert.ok(!run.cast({ skill: 'flare' }))
   assert.ok(!run.engage())
   run.advance(spawn, charge - 0.01)
   assert.equal(m.hp, m.maxHp)
   assert.deepEqual(run.position, p)
-  assert.equal(m.walked, 0)
+  assert.ok(m.walked > 0)
   run.advance(p, 0.02)
-  assert.equal(m.activity, 'defeated')
-  assert.equal(run.defeated, 1)
+  assert.equal(m.hp, m.maxHp - beamDamage)
+  assert.equal(run.defeated, 0)
   assert.equal(run.earned, 0)
   assert.ok(run.channeling)
   run.advance(p, beamDuration + 1)
   assert.ok(!run.channeling)
+  assert.equal(m.hp, m.maxHp - beamDamage)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(run.water, cost)
   assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
@@ -184,7 +166,7 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
     m = run.monsters[0],
     b = run.balls[1]
   assert.ok(run.sense())
-  run.advance(m.home, 6)
+  run.advance(m.home, 0.1)
   m.damage(run.position, m.hp - beamDamage)
   assert.equal(b.state, 'carried')
   assert.ok(run.cast({ skill: 'beam', target: m }))
@@ -198,19 +180,19 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(run.collected, 1)
   assert.equal(run.earned, m.profile.water)
 })
-test('a newly strengthened toad survives a beam and still holds its orb until defeated', () => {
+test('a full-health carrier survives a beam and still holds its orb until defeated', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   assert.ok(run.sense())
-  run.advance(m.home, 3.6)
-  assert.equal(m.activity, 'holding')
+  run.advance(m.home, 0.1)
+  assert.equal(m.activity, 'flee')
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 2)
   assert.equal(m.hp, m.maxHp - beamDamage)
   assert.equal(b.state, 'carried')
   assert.equal(run.earned, 0)
-  run.advance({ x: b.x + 1.8, z: b.z }, 0.01)
+  run.advance({ x: b.x + 0.2, z: b.z }, 0.01)
   assert.ok(run.engage())
   run.advance(run.position, 24)
   assert.equal(b.state, 'ground')
@@ -232,31 +214,22 @@ test('solar flare interrupts the rhino windup and suppresses attacks for its ful
   assert.equal(m.hp, m.maxHp)
   assert.equal(run.water, cost)
 })
-test('solar flare affects only awake live threats and buys enough time to beat a racing toad', () => {
-  const run = new Expedition(nav, displayLayout),
-    m = run.monsters[0],
-    b = run.balls[1]
-  const sleeper = run.monsters[1]
-  Object.assign(sleeper, { x: m.x + 14, z: m.z })
-  run.advance(m.home, 1.3)
-  assert.equal(sleeper.activity, 'sleep')
+test('solar flare arrests a fleeing carrier for its full duration without waking other sleepers', () => {
+  const run = new Expedition(nav, displayLayout)
+  const [m, sleeper] = run.monsters
+  sleeper.hideWith(sleeper.carrying!, { x: m.x + 14, z: m.z })
+  run.advance(m.home, 0.4)
+  assert.equal(m.activity, 'flee')
   assert.ok(run.cast({ skill: 'flare' }))
-  const remaining = m.chargeLeft
-  run.advance(m.home, 3)
-  assert.equal(m.chargeLeft, remaining)
-  assert.equal(sleeper.blind, 0)
+  const paused = { x: m.x, z: m.z }
+  run.advance(m.home, blindDuration, 0.09)
+  assert.ok(distance(m, paused) < 1e-6)
   assert.equal(sleeper.activity, 'sleep')
-  run.advance(b, 0.1)
-  assert.equal(b.state, 'ground')
-  assert.ok(run.requestPickup(b))
-  run.advance(b, 4, 0.09)
-  assert.equal(b.state, 'collected')
-  assert.ok(Math.abs(m.blind - 0.4) < 1e-6)
-  assert.equal(m.activity, 'patrol')
-  run.advance(b, 0.5)
-  run.advance(b, 2)
-  assert.equal(m.activity, 'patrol')
-  assert.equal(run.collected, 1)
+  assert.equal(sleeper.blind, 0)
+  assert.ok(!run.requestPickup(m.carrying!))
+  run.advance(m.home, 0.2)
+  assert.ok(distance(m, paused) > 0.8)
+  assert.equal(distance(m, m.carrying!), 0)
 })
 test('an attack cannot settle after timeout and new hunts reset all skill state', () => {
   const run = new Expedition(nav, displayLayout),
@@ -278,6 +251,7 @@ test('an attack cannot settle after timeout and new hunts reset all skill state'
 test('a visible monster on the other side of a mountain cannot be shot or woken through it', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0]
+  m.hideWith(m.carrying!, displayLayout.wildlife[0])
   const p = { x: m.x + 17, z: m.z - 12 }
   assert.ok(nav.valid(p.x, p.z))
   run.advance(p, 0.1)
@@ -287,37 +261,4 @@ test('a visible monster on the other side of a mountain cannot be shot or woken 
   assert.ok(!run.cast({ skill: 'beam', target: m }))
   assert.equal(m.activity, 'sleep')
   assert.equal(run.ki, maxKi)
-})
-
-test('a toad that lands during beam windup multiplies health before taking damage', () => {
-  const run = new Expedition(nav, displayLayout),
-    m = run.monsters[0]
-  run.advance(m.home, 2.9)
-  assert.ok(m.pickupDelay < charge)
-  assert.ok(run.cast({ skill: 'beam', target: m }))
-  run.advance(m.home, 1.3)
-  assert.equal(m.activity, 'holding')
-  assert.equal(m.hp, 300 - beamDamage)
-  assert.equal(run.balls[1].state, 'carried')
-  assert.equal(run.earned, 0)
-})
-
-test('the very same running route loses the race without a flare and wins with it', () => {
-  for (const use of [false, true]) {
-    const run = new Expedition(nav, displayLayout),
-      m = run.monsters[0],
-      b = run.balls[1]
-    const pos = { x: m.x, z: m.z + 16 },
-      pace = new Pace(),
-      path = nav.route(pos, b)
-    run.advance(pos, 0)
-    for (let tick = 0; tick < 900 && b.state === 'ground'; tick++) {
-      if (b.seen?.live && !run.pickupTarget) assert.ok(run.requestPickup(b))
-      if (!run.pickup) pace.advance(pos, 0, 0, path, nav, 1 / 90, (a, b) => !run.blocker(a, b))
-      run.advance(pos, 1 / 90)
-      if (use && !run.uses.flare && m.activity === 'charge') assert.ok(run.cast({ skill: 'flare' }))
-    }
-    assert.equal(b.state, use ? 'collected' : 'carried')
-    assert.equal(run.defeated, 0)
-  }
 })

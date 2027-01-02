@@ -2,15 +2,7 @@ import { clueFor, rollClue, type Clue, type ClueKind } from './clues.ts'
 import { crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
-import {
-  distance,
-  reach,
-  pickupRadius,
-  Monster,
-  damagePerSecond,
-  informant,
-  holderRadius,
-} from './encounters.ts'
+import { distance, reach, pickupRadius, Monster, informant } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
   beamDamage,
@@ -93,6 +85,7 @@ export class Expedition {
   readonly balls: Orb[]
   readonly monsters: Monster[]
   private readonly nav: Navigation
+  private readonly inView: (p: Point) => boolean
   private locked?: Monster
   pursuing?: Monster
   fighting?: Monster
@@ -108,6 +101,7 @@ export class Expedition {
   pickupTarget?: Orb
   pickup?: { ball: Orb; seconds: number }
   private readonly random: () => number
+  private readonly escapeRandom: () => number
   private readonly dropRandom: () => number
   readonly clues: Clue[] = []
   private pendingStar?: number
@@ -140,13 +134,22 @@ export class Expedition {
   collected = 0
   outcome?: Outcome
 
-  constructor(nav: Navigation, layout: Layout = scatter(nav)) {
+  constructor(nav: Navigation, layout: Layout = scatter(nav), inView: (p: Point) => boolean = () => true) {
+    this.inView = inView
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
+    this.escapeRandom = randomSource((this.seed ?? 42) ^ 0x4bd92e11)
     this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
     this.random = randomSource((this.seed ?? 42) ^ 0x38b675f1)
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
+    for (const m of this.monsters) {
+      if (m.id !== 0) continue
+      const ball = this.balls
+        .filter((b) => b.state === 'ground')
+        .sort((a, b) => distance(m, a) - distance(m, b))[0]
+      if (ball) m.hideWith(ball, ball)
+    }
     this.nav = nav
     this.visit(this.position)
     this.scan()
@@ -239,10 +242,10 @@ export class Expedition {
       this.visit(to)
       for (const m of this.monsters) {
         m.strike(to, this.nav, 0, false)
-        m.advance(to, this.nav, this.balls, 0)
+        if (m.activity !== 'sleep' || this.inView(m)) m.advance(to, this.nav, 0)
       }
     } else if (target) {
-      target.wake(this.nav, this.balls)
+      target.wake()
     } else {
       for (const m of result.targets) m.dazzle(blindDuration)
     }
@@ -253,8 +256,7 @@ export class Expedition {
     if (this.outcome || this.respawning || this.offer || this.channeling) return
     let best: Monster | undefined
     for (const m of this.monsters) {
-      if (!m.seen?.live || m.activity === 'sleep' || m.airborne || distance(this.position, m) > reach)
-        continue
+      if (!m.seen?.live || m.activity === 'sleep' || distance(this.position, m) > reach) continue
       if (
         (!best || distance(this.position, m) < distance(this.position, best)) &&
         this.nav.clear(this.position, m)
@@ -282,38 +284,48 @@ export class Expedition {
       this.fighting ||
       this.channeling ||
       !m.seen?.live ||
-      m.airborne ||
       distance(this.position, m) > reach ||
       !this.monsters.includes(m) ||
       !this.nav.clear(this.position, m)
     )
       return false
     this.cancelPickup()
-    m.wake(this.nav, this.balls)
+    m.wake()
     this.pursuing = undefined
     this.fighting = m
     return true
   }
   pursuitRoute(target: Monster) {
-    // A toad guarding a prize should not trap auto-approach to a different enemy.
-    const holders = this.monsters.filter((m) => m !== target && m.seen?.live && m.carrying)
-    if (!holders.length) return this.nav.route(this.position, target, this.known)
-    return this.nav.route(
-      this.position,
-      target,
-      (x, z) => this.known(x, z) && holders.every((m) => Math.hypot(m.x - x, m.z - z) > holderRadius),
-    )
+    return this.nav.route(this.position, target, this.known)
   }
-  blocker(from: Point, to: Point) {
-    return this.monsters.find(
-      (m) =>
-        // The toad can win while the player is already inside its radius.
-        // Block steps towards it but always allow backing out.
-        m.carrying &&
-        distance(to, m) < holderRadius &&
-        distance(to, m) < distance(from, m) &&
-        this.nav.clear(from, m),
-    )
+  private forgetClues(star: number) {
+    for (let i = this.clues.length - 1; i >= 0; i--) if (this.clues[i].star === star) this.clues.splice(i, 1)
+  }
+  // Only the renderer knows the current zoom, pitch and screen aspect ratio.
+  checkEscapes() {
+    if (this.outcome || this.offer) return false
+    let escaped = false
+    for (const m of this.monsters) {
+      const ball = m.carrying
+      if (!ball || m.activity !== 'flee' || this.inView(m)) continue
+      const occupied = this.balls.filter((b) => b.state !== 'collected')
+      const site = dropSite(
+        this.nav,
+        m,
+        occupied,
+        this.escapeRandom,
+        (p) => !inRange(this.position, p) && !inRange(m, p) && !this.inView(p),
+      )
+      if (!site) continue
+      if (this.pursuing === m) this.pursuing = undefined
+      if (this.fighting === m) this.fighting = undefined
+      if (this.locked === m) this.locked = undefined
+      if (this.lastCast?.target === m) this.lastCast.target = undefined
+      this.forgetClues(this.balls.indexOf(ball))
+      m.hideWith(ball, site)
+      escaped = true
+    }
+    return escaped
   }
   get canSense() {
     return !this.outcome && !this.respawning && !this.offer && this.water >= cost
@@ -370,7 +382,6 @@ export class Expedition {
       const known = !!ball.seen
       this.observe(ball, pulse)
       if (!ball.seen) continue
-      // Cancel an approach only when the player learns of a theft.
       if (ball === this.pickupTarget && ball.seen.state !== 'ground') this.cancelPickup()
       if (ball.found === undefined) {
         ball.found = this.elapsed
@@ -421,15 +432,13 @@ export class Expedition {
     if (this.lost !== undefined) {
       const { found, source } = this.balls[this.lost]
       const occupied = this.balls.filter((b) => b.state !== 'collected')
-      // A toad already in flight must finish at the old, collected target.
       this.balls[this.lost] = {
         ...dropSite(this.nav, this.position, occupied, this.dropRandom),
         state: 'ground',
         found,
         source,
       }
-      for (let i = this.clues.length - 1; i >= 0; i--)
-        if (this.clues[i].star === this.lost) this.clues.splice(i, 1)
+      this.forgetClues(this.lost)
       this.collected--
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
@@ -504,7 +513,7 @@ export class Expedition {
       const dt = this.elapsed - previous
       const motion = seconds ? (movementSeconds * dt) / seconds : 0
       if (this.respawning) {
-        for (const m of this.monsters) m.advance(absent, this.nav, this.balls, motion, false, dt)
+        for (const m of this.monsters) m.advance(absent, this.nav, motion, false, dt)
         this.respawning -= dt
         if (this.respawning < 1e-8) {
           this.respawning = 0
@@ -527,7 +536,6 @@ export class Expedition {
       if (cast?.target && this.elapsed >= impact) {
         const m = cast.target
         cast.to = { x: m.x, z: m.z }
-        cast.lift = m.lift
         cast.target = undefined
         if (m.hp > 0) {
           m.damage(this.position, beamDamage)
@@ -548,30 +556,15 @@ export class Expedition {
   }
   private advanceMonsters(seconds: number, movementSeconds: number) {
     for (const m of this.monsters) {
+      // A zoomed-in or portrait camera may show less than the alarm ellipse.
+      // Avoid waking and immediately relocating a sleeper the player never saw.
+      if (m.activity === 'sleep' && (!m.alerts(this.position) || !this.inView(m))) continue
       if (m !== this.fighting) {
         const threatened = m === this.pursuing || m === this.lastCast?.target
-        m.advance(this.position, this.nav, this.balls, movementSeconds, threatened, seconds)
+        m.advance(this.position, this.nav, movementSeconds, threatened, seconds)
         continue
       }
-      // Only blindness delays takeoff. Split the last punch at that instant
-      // so a long frame can't pin the toad, or hit it after it leaves.
-      if (m.activity === 'charge') {
-        const contact = Math.min(seconds, m.chargeLeft + m.blind)
-        m.damage(this.position, damagePerSecond * contact)
-        m.advance(this.position, this.nav, this.balls, 0, false, contact)
-        if (m.airborne) {
-          this.fighting = undefined
-          const rest = seconds - contact
-          m.advance(this.position, this.nav, this.balls, Math.min(movementSeconds, rest), false, rest)
-          continue
-        }
-        // No star in range. Continue the combo without letting it wander.
-        if (m.hp && seconds > contact) m.hit(this.position, seconds - contact)
-      } else {
-        m.hit(this.position, seconds)
-        // A blinded toad may have landed in melee range with a pickup pending.
-        if (m.target && !m.blind) m.advance(this.position, this.nav, this.balls, 0)
-      }
+      m.hit(this.position, seconds)
       if (!m.hp) this.reward(m)
     }
   }

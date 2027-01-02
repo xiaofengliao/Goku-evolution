@@ -37,11 +37,7 @@ export const driller = 4
 export const drillRange = rhinoRange / 3
 export const drillAlertRange = 7.5
 export const drillDamage = rhinoDamage * 3
-export const holderRadius = 1.65
 export const informant = 9
-export const orbHpMultiplier = 5
-export const windupSeconds = 3
-export const leapSeconds = 0.6
 export const profiles: Record<
   number,
   {
@@ -54,7 +50,7 @@ export const profiles: Record<
     attack?: { alertRange: number; range: number; damage: number; name: string }
   }
 > = {
-  0: { alert: 0.54, radius: 4, speed: 3.3, hp: 60, water: 6, ki: 0 },
+  0: { alert: 0.54, radius: 0, speed: 4.2, hp: 300, water: 6, ki: 0 },
   2: {
     alert: 0,
     radius: 5,
@@ -86,17 +82,14 @@ export function lootText({ water, ki }: { water: number; ki: number }) {
   if (ki) return '药水 · 回气 ' + ki
   return '线索概率 1/3'
 }
-type Activity =
-  'counter' | 'sleep' | 'charge' | 'leap' | 'patrol' | 'chase' | 'attack' | 'holding' | 'defeated'
+type Activity = 'counter' | 'sleep' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
-  charge: '蓄力',
-  leap: '飞扑',
+  flee: '逃跑',
   patrol: '巡逻',
   chase: '追击',
   attack: '攻击',
-  holding: '持珠强化',
   defeated: '已击败',
 }
 type Sighting = Point & { at: number; live: boolean; activity: Activity; hp: number; blind: number }
@@ -127,28 +120,13 @@ export class Monster implements Point {
   maxHp: number
   seen?: Sighting
   activity: Activity = 'sleep'
-  target?: Orb
   carrying?: Orb
   private wait = 0
   private route: Stop[] = []
   private offPatrol = false
   private returnPath: Point[] = []
   private next = 0
-  private launch?: Point
-  private flight = 0
-  get chargeLeft() {
-    return this.activity === 'charge' ? this.wait : 0
-  }
-  get leapProgress() {
-    return this.activity === 'leap' ? this.flight / leapSeconds : 0
-  }
-  get airborne() {
-    return this.activity === 'leap' && this.flight < leapSeconds
-  }
-  get lift() {
-    const t = this.leapProgress
-    return 4 * t * (1 - t) * 3.6
-  }
+  private escapeGoal?: Point
   private tuskTime = 0
   // Time relative to the impact. A negative value means the boar is winding up.
   get counter() {
@@ -184,12 +162,6 @@ export class Monster implements Point {
       Math.hypot((p.x - this.x) / screen.x, (p.z - this.z) / screen.z) <= this.profile.alert
     )
   }
-  // A beam preview must account for a possible pickup before impact.
-  get pickupDelay() {
-    if (this.activity === 'charge') return this.blind + this.wait + leapSeconds
-    if (this.activity === 'leap') return Math.max(this.blind, leapSeconds - this.flight)
-    return Infinity
-  }
   // Alarm and impact distances are in tiles. The sleeping toad's ellipse is in screens.
   detects(p: Point, nav: Navigation) {
     const attack = this.profile.attack
@@ -204,7 +176,7 @@ export class Monster implements Point {
   }
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
     const attack = this.profile.attack
-    const ready = this.hp > 0 && !this.blind && !this.airborne && this.activity !== 'sleep'
+    const ready = this.hp > 0 && !this.blind && this.activity !== 'sleep'
     const alerted = attack
       ? this.detects(player, nav)
       : engaged && distance(this, player) <= retaliationRange && nav.clear(this, player)
@@ -245,109 +217,74 @@ export class Monster implements Point {
       if (this.route.length === 6) break
     }
   }
-  private nearestPrize(balls: Orb[]) {
-    let nearest: Orb | undefined
-    let best = Infinity
-    for (const ball of balls) {
-      if (ball.state !== 'ground') continue
-      const d = distance(this, ball)
-      if (d <= screen.x && d < best) {
-        nearest = ball
-        best = d
-      }
-    }
-    return nearest
-  }
-  wake(nav: Navigation, balls: Orb[]) {
-    if (this.activity !== 'sleep') return
-    if (!this.nearestPrize(balls)) return this.patrol(nav)
-    this.activity = 'charge'
-    this.wait = windupSeconds
-  }
-  private takeOff(target: Orb) {
-    this.target = target
-    this.launch = { x: this.x, z: this.z }
-    this.yaw = Math.atan2(target.x - this.x, target.z - this.z)
-    this.activity = 'leap'
-  }
-  private fly(nav: Navigation, elapsed: number) {
-    const from = this.launch!,
-      to = this.target!
-    const step = Math.min(elapsed, leapSeconds - this.flight)
-    this.flight += step
-    const t = this.leapProgress
-    this.x = from.x + (to.x - from.x) * t
-    this.z = from.z + (to.z - from.z) * t
-    this.moving = true
-    if (this.flight < leapSeconds - 1e-9) return 0
-    this.flight = leapSeconds
-    this.x = to.x
-    this.z = to.z
+  hideWith(ball: Orb, site: Point) {
+    this.carrying = ball
+    ball.state = 'carried'
+    this.home.x = this.x = ball.x = site.x
+    this.home.z = this.z = ball.z = site.z
+    this.seen = ball.seen = this.escapeGoal = undefined
+    this.activity = 'sleep'
     this.moving = false
-    // A flash cannot suspend the jump, but prevents grabbing the star on landing.
-    if (this.blind) return 0
-    this.launch = undefined
-    this.target = undefined
-    if (to.state !== 'ground') this.patrol(nav)
-    else {
-      this.activity = 'holding'
-      // Scale both values once on pickup, preserving any damage taken during windup.
-      this.hp *= orbHpMultiplier
-      this.maxHp *= orbHpMultiplier
-      this.carrying = to
-      to.state = 'carried'
-      this.yaw = 0
-    }
-    return elapsed - step
+    this.blind = this.attackLeft = 0
   }
-  advance(p: Point, nav: Navigation, balls: Orb[], seconds: number, threatened = false, elapsed = seconds) {
+  wake() {
+    if (this.activity === 'sleep' && this.carrying) this.activity = 'flee'
+  }
+  private flee(player: Point, nav: Navigation, seconds: number) {
+    if (!this.carrying || !Number.isFinite(player.x + player.z)) return
+    let budget = seconds * this.profile.speed
+    while (budget > 0) {
+      // Follow a short clear stretch, turning along a bank or a wall if necessary.
+      if (!this.escapeGoal) {
+        const away = Math.atan2(this.x - player.x, this.z - player.z)
+        search: for (const length of [2.1, 0.6]) {
+          for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) {
+            const yaw = away + (turn * Math.PI) / 6
+            const goal = { x: this.x + length * Math.sin(yaw), z: this.z + length * Math.cos(yaw) }
+            if (!nav.clear(this, goal)) continue
+            this.escapeGoal = goal
+            break search
+          }
+        }
+      }
+      const goal = this.escapeGoal
+      if (!goal) return
+      const gap = distance(this, goal)
+      const step = Math.min(budget, gap)
+      this.yaw = Math.atan2(goal.x - this.x, goal.z - this.z)
+      this.x += step * Math.sin(this.yaw)
+      this.z += step * Math.cos(this.yaw)
+      this.carrying.x = this.x
+      this.carrying.z = this.z
+      this.walked += step
+      this.moving = true
+      budget -= step
+      if (step >= gap) this.escapeGoal = undefined
+    }
+  }
+  advance(p: Point, nav: Navigation, seconds: number, threatened = false, elapsed = seconds) {
     this.tuskTime = 0
     if (this.activity === 'counter') this.activity = 'patrol'
     this.moving = false
     if (this.activity === 'defeated' || this.activity === 'attack') return
     if (this.activity === 'sleep') {
       if (!this.alerts(p)) return
-      this.wake(nav, balls)
-    }
-    // Keep the closest remaining prize eligible until launch. If the last one
-    // disappears, cancel the countdown immediately, even during a solar flare.
-    const prize = this.activity === 'charge' ? this.nearestPrize(balls) : undefined
-    if (this.activity === 'charge' && !prize) {
-      this.wait = 0
-      this.patrol(nav)
+      this.wake()
     }
     if (this.blind > 0) {
       // Movement time is capped on slow frames. Blindness follows the game clock.
       const delay = Math.min(this.blind, elapsed)
-      if (this.airborne) this.fly(nav, delay)
       this.blind -= delay
       if (this.blind > 1e-9) return
       this.blind = 0
       seconds *= elapsed ? 1 - delay / elapsed : 0
-      elapsed -= delay
     }
     if (this.id === 6 && threatened && nav.clear(this, p)) {
       this.activity = 'counter'
       this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
       return
     }
-    // Use game time for the countdown and the one ballistic leap even on slow devices.
-    if (prize) {
-      if (elapsed + 1e-9 < this.wait) {
-        this.wait -= elapsed
-        return
-      }
-      elapsed = Math.max(0, elapsed - this.wait)
-      seconds = Math.min(seconds, elapsed)
-      this.wait = 0
-      this.takeOff(prize)
-    }
-    if (this.activity === 'leap') {
-      elapsed = this.fly(nav, elapsed)
-      if (elapsed <= 0) return
-      seconds = Math.min(seconds, elapsed)
-    }
-    if (this.carrying) return
+    if (this.activity === 'flee') return this.flee(p, nav, seconds)
     if (this.activity === 'chase') {
       // strike() verified a clear path. Enter the inner circle before starting a fresh windup.
       const gap = distance(this, p)
@@ -423,8 +360,7 @@ export class Monster implements Point {
     this.tuskTime = 0
     this.hp = 0
     if (this.carrying) this.carrying.state = 'ground'
-    this.launch = undefined
-    this.carrying = this.target = undefined
+    this.carrying = this.escapeGoal = undefined
     this.seen = undefined
   }
 }

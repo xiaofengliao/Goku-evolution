@@ -1,4 +1,4 @@
-import { activities, distance, lootText, shownHp, orbHpMultiplier, type Monster } from './encounters'
+import { activities, distance, lootText, shownHp, type Monster } from './encounters'
 import { pickupRadius, type Expedition } from './exploration'
 import { orbs, type Point } from './plan'
 import { localScale } from './radar'
@@ -19,19 +19,13 @@ import './techniques.css'
 const rules = {
   warp: '点地图选落点，可越过山河。落在警戒线内会惊醒宝袋蟾。',
   beam: '点怪物锁定。蓄力 ' + charge + ' 秒后造成 ' + beamDamage + ' 点伤害。山脊可阻挡。',
-  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断抢珠、还击与主动攻击，不造成伤害。',
+  flare: '致盲范围内所有清醒怪物 ' + blindDuration + ' 秒。打断逃跑、还击与主动攻击，不造成伤害。',
 }
 const el = (id: string) => document.getElementById(id)!
 const byDistance = (p: Point) => (a: Point, b: Point) => distance(p, a) - distance(p, b)
 const name = (m: Monster) => species[m.id].name
 const priority = (m: Monster) =>
-  m.carrying || m.activity === 'charge' || m.target
-    ? 0
-    : m.activity === 'attack' || m.activity === 'chase'
-      ? 1
-      : m.activity === 'sleep'
-        ? 3
-        : 2
+  m.carrying ? 0 : m.activity === 'attack' || m.activity === 'chase' ? 1 : m.activity === 'sleep' ? 3 : 2
 export const shortcut = (code: string) =>
   skills.find((_, i) => code === 'Digit' + (i + 1) || code === 'Numpad' + (i + 1))
 
@@ -154,14 +148,13 @@ export function techniqueMenu(
           ? '可击败 · ' + lootText(m.profile)
           : '命中后约剩 ' + shownHp(m.hp - beamDamage) + ' 点体力'
       if (m.carrying && m.hp <= beamDamage) hint += ' · 龙珠掉落'
-      if (m.pickupDelay <= charge) hint = '若命中前捡到龙珠，体力将变为 ' + shownHp(m.hp * orbHpMultiplier)
     } else if (aim.skill === 'flare' && targets.length) {
       points.push(...targets)
       title = '致盲 ' + targets.length + ' 只 · ' + targets.map(name).join('、')
       hint = targets.some((m) => m.profile.attack)
         ? '攻击暂停，趁机脱身或拾取龙珠'
-        : targets.some((m) => m.airborne)
-          ? '宝袋蟾落地后暂时无法捡珠'
+        : targets.some((m) => m.carrying)
+          ? '宝袋蟾暂时无法逃跑'
           : '怪物暂时停在原地'
     }
     result.classList.toggle('invalid', !!error)

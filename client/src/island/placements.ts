@@ -73,7 +73,9 @@ function open(nav: Navigation, { x, z }: Point) {
 }
 
 // Reuse the same actor slots in the gallery and every seeded hunt.
-const regulars = Array.from({ length: 5 }, () => wildlife.map((m) => m.id)).flat()
+const regulars = Array.from({ length: 5 }, (_, group) =>
+  wildlife.filter((m) => group === 0 || m.id !== 0).map((m) => m.id),
+).flat()
 const roster = regulars.concat(
   Array(15).fill(informant),
   regulars.filter((id) => id === 2).map(() => driller),
@@ -95,9 +97,15 @@ function openSites(nav: Navigation) {
 
 // Sample the whole connected island, including the original starting area.
 // Leave separate pickup circles for the lost star and any other loose stars.
-export function dropSite(nav: Navigation, death: Point, occupied: Point[], random: () => number) {
+export function dropSite(
+  nav: Navigation,
+  death: Point,
+  occupied: Point[],
+  random: () => number,
+  accept: (site: Point) => boolean = () => true,
+) {
   const options = openSites(nav).filter(
-    (p) => distance(p, death) > 3 && occupied.every((q) => distance(p, q) > 3),
+    (p) => distance(p, death) > 3 && accept(p) && occupied.every((q) => distance(p, q) > 3),
   )
   return options[Math.floor(random() * options.length)]
 }
@@ -122,21 +130,13 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
   }
   const space = (p: Point, gap: number) =>
     homes.every((m) => (p.x - m.x) ** 2 + (p.z - m.z) ** 2 >= gap * gap)
-  // Keep quiet stars quiet. Give some of the other stars a single rival,
-  // and let toads with no nearby prize patrol as usual.
-  const races = balls.filter(
-    (b) =>
-      homes.some((m) => distance(m, b) <= nearStar) &&
-      !homes.some((m) => m.id === 0 && distance(b, m) <= screen.x),
-  )
   const slots = roster.map((id, i) => ({ id, i })).filter(({ i }) => !homes[i])
   // Reserve a nearby informant before long patrols fill a narrow starting bay.
   const firstInformant = regulars.length
   const priority = ({ id, i }: { id: number; i: number }) =>
     i === firstInformant ? -2 : profiles[id].attack ? -1 : id
   slots.sort((a, b) => priority(a) - priority(b))
-  const protectedStars = balls.filter((b) => homes.some((m) => distance(m, b) <= nearStar))
-  let extraRaces = 0
+  const protectedStars = balls.filter((b) => homes.some((m) => m.id !== 0 && distance(m, b) <= nearStar))
   for (const { id, i } of slots) {
     if (profiles[id].attack) {
       // A couple of stars have a nearby threat, but bridges and tunnels remain clear.
@@ -165,29 +165,9 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       homes[i] = { ...site, id }
       continue
     }
-    if (id === 0 && extraRaces < 3) {
-      let rival: Point | undefined
-      while (races.length && !rival) {
-        const [b] = races.splice(Math.floor(races.length * random()), 1)
-        rival = pick(
-          fields,
-          (p) =>
-            distance(b, p) >= 11.5 &&
-            distance(b, p) <= 15.5 &&
-            space(p, 12) &&
-            balls.every((q) => q === b || distance(q, p) > screen.x) &&
-            nav.clear(p, b),
-        )
-      }
-      if (rival) {
-        homes[i] = { ...rival, id }
-        extraRaces++
-        continue
-      }
-    }
     const valid = (p: Point) =>
-      space(p, id === 0 ? 14 : 11) &&
-      balls.every((b) => distance(b, p) > (id === 0 ? screen.x : nearStar)) &&
+      space(p, 11) &&
+      balls.every((b) => distance(b, p) > nearStar) &&
       !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
     const home =
       (id === informant &&
@@ -273,30 +253,12 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
   }
 
   function populate(balls: Point[]) {
-    const occupied: Point[] = []
+    // Assign three distinct prizes before placing patrols around the other four.
+    const order = shuffle(balls)
+    const rivals = order.slice(0, rivalCount)
+    const others = order.slice(rivalCount)
+    const occupied = [...rivals]
     const clear = (p: Point, gap: number) => occupied.every((q) => distance(p, q) >= gap)
-    const rivals: Point[] = []
-    const others: Point[] = []
-    for (const b of shuffle(balls)) {
-      // A nearby toad must be able to race for exactly one prize without
-      // having to find a bridge or run around an entire mountain.
-      const rival =
-        rivals.length < rivalCount
-          ? find(
-              () => around(b, 11.5, 15.5),
-              (p) =>
-                clear(p, 19) &&
-                rivals.every((q) => distance(p, q) > 40) &&
-                balls.every((q) => q === b || distance(q, p) > screen.x) &&
-                nav.clear(p, b),
-            )
-          : undefined
-      if (rival) {
-        rivals.push(rival)
-        occupied.push(rival)
-      } else others.push(b)
-    }
-    if (rivals.length !== rivalCount) return
     // Occasionally leave one quiet star. Keep the four supply species in
     // the same mesh slots while shuffling which species gets each job.
     const quiet = random() < 0.25 ? others.pop() : undefined

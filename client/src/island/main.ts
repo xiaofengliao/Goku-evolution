@@ -54,7 +54,8 @@ function start() {
   let run: Expedition | undefined
   let roamSelection: number | undefined
   let repath = 0
-  let aiming = false
+  type Action = Skill | 'melee'
+  let aiming: Action | undefined
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
   renderer.shadowMap.autoUpdate = false
@@ -70,7 +71,7 @@ function start() {
   const angle = pitchControl()
   const nav = new Navigation()
   const samples = roamLayout(nav).wildlife
-  const encounters = encounterDisplay(scene, select, samples)
+  const encounters = encounterDisplay(scene, targetMonster, samples)
   const farZoom = 0.84
   const pos = { ...spawn }
   const pace = new Pace()
@@ -98,19 +99,24 @@ function start() {
     pressed = undefined
   }
   const book = inhabitants(scene, samples, () => {
-    aimWarp(false)
+    setAim()
     angle.close()
     releaseInputs()
   })
   const hint = byId('hint')
   const details = byId('openBook') as HTMLButtonElement
   const melee = byId('melee') as HTMLButtonElement
-  const blink = document.querySelector<HTMLButtonElement>('#deck [data-skill="warp"]')!
+  const actions: Record<Action, HTMLButtonElement> = {
+    melee,
+    warp: document.querySelector('#deck [data-skill="warp"]')!,
+    beam: document.querySelector('#deck [data-skill="beam"]')!,
+    flare: document.querySelector('#deck [data-skill="flare"]')!,
+  }
   const locked = byId('locked')
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
     byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪或拾取龙珠。'
-    byId('skillHelp').textContent = '点招式施放，静止每秒回 1 点气。'
+    byId('skillHelp').textContent = '先点招式，再点目标。再点招式取消。'
   }
   let expires = 8
   if (touch) hint.textContent = '左下拖动快跑　·　轻触寻路　·　双指缩放'
@@ -152,7 +158,7 @@ function start() {
       run?.cancelPickup()
       cancelAttack()
     }
-    aimWarp(false)
+    setAim()
     taps.clear()
     if (run?.pickup) {
       route = []
@@ -189,14 +195,14 @@ function start() {
     () => run,
     map.localMap,
     () => {
-      aimWarp(false)
+      setAim()
       angle.close()
       releaseInputs()
     },
     onCast,
   )
   function onCast(skill: Skill) {
-    aimWarp(false)
+    setAim()
     if (skill !== 'flare') {
       cancelAttack()
       route = []
@@ -215,17 +221,27 @@ function start() {
     if (message) return notify(message)
     if (run.cast(aim)) onCast(aim.skill)
   }
-  function aimWarp(active: boolean) {
-    if (aiming === active) return
-    if (active && run && (run.channeling || run.ki < techniques.warp.cost)) {
-      notify(run.channeling ? '正在蓄力' : '瞬移需要 ' + techniques.warp.cost + ' 气')
+  function setAim(action?: Action) {
+    if (action) {
+      if (!run || run.respawning || run.channeling) return
+      if (action !== 'melee' && run.ki < techniques[action].cost) {
+        setAim()
+        return notify(techniques[action].name + '需要 ' + techniques[action].cost + ' 气')
+      }
+    }
+    if (aiming === action) return
+    if (aiming) actions[aiming].classList.remove('primed')
+    aiming = action
+    canvas.classList.toggle('aiming', !!action)
+    canvas.classList.toggle('warp', action === 'warp')
+    if (!action) {
+      hint.style.opacity = '0'
       return
     }
-    aiming = active
-    blink.classList.toggle('primed', active)
-    canvas.classList.toggle('aiming', active)
-    if (active) notify('瞬移 · 左键选择落点，右键取消')
-    else hint.style.opacity = '0'
+    actions[action].classList.add('primed')
+    const name = action === 'melee' ? '连拳' : techniques[action].name
+    const target = action === 'warp' ? '落点' : action === 'flare' ? '清醒的怪物' : '怪物'
+    notify(name + (touch ? ' · 点选' : ' · 左键点选') + target + (touch ? '，再点招式取消' : '，右键取消'))
   }
   function cancelAttack() {
     if (run) run.pursuing = run.fighting = undefined
@@ -254,17 +270,18 @@ function start() {
     book.details(i, run?.monsters[i])
   }
   details.onclick = () => (!run && selection() === undefined ? book.open() : inspect())
-  function strike() {
-    if (!run || run.channeling) return
-    const m = run.selected
-    if (run.pursuing || run.fighting) {
-      const stop = !m || run.pursuing === m || run.fighting === m
-      cancelAttack()
-      route = []
-      if (stop) return
-    }
-    if (!m) return notify('先选怪，再按连拳')
-    aimWarp(false)
+  function targetMonster(i: number) {
+    if (!aiming || !run) return select(i)
+    const m = run.monsters[i]
+    if (!m?.seen?.live || !m.hp) return notify('请重新选择目标')
+    if (aiming === 'warp') return
+    if (aiming === 'flare' && !run.previewSkill({ skill: 'flare' }).targets.includes(m))
+      return notify('请选择范围内清醒、未被致盲的怪物')
+    select(i)
+    if (aiming === 'beam') return cast({ skill: 'beam', target: m })
+    if (aiming === 'flare') return cast({ skill: 'flare' })
+    setAim()
+    cancelAttack()
     releaseInputs()
     route = []
     run.pursuing = m
@@ -276,10 +293,6 @@ function start() {
     if (!chasing) return
     if (chasing !== session.selected) {
       session.pursuing = undefined
-      route = []
-      return
-    }
-    if (chasing.airborne) {
       route = []
       return
     }
@@ -302,15 +315,9 @@ function start() {
     }
     repath = session.elapsed + 0.28
   }
-  function beam() {
-    if (!run?.selected) return notify('先选怪，再释放龟派气功')
-    cast({ skill: 'beam', target: run.selected })
+  for (const action of Object.keys(actions) as Action[]) {
+    actions[action].onclick = () => setAim(aiming === action ? undefined : action)
   }
-  melee.onclick = strike
-  blink.onclick = () => menu.open('warp')
-  document.querySelector<HTMLButtonElement>('#deck [data-skill="beam"]')!.onclick = beam
-  document.querySelector<HTMLButtonElement>('#deck [data-skill="flare"]')!.onclick = () =>
-    cast({ skill: 'flare' })
   let lastSelection: number | undefined, lastMode: boolean | undefined
   function updateActions() {
     const i = selection()
@@ -344,15 +351,11 @@ function start() {
           : species[samples[i].id].name + ' · 详情 (Y)'
     }
     if (!run) return
-    melee.classList.toggle('primed', !!(run.fighting || run.pursuing))
-    const label = run.fighting ? '停手' : run.pursuing ? '停止' : '连拳'
-    const span = melee.querySelector('span')!
-    if (span.textContent !== label) span.textContent = label
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
   function openMap(sense = false, clue?: Clue) {
     if (sense && !run?.canSense) return
-    aimWarp(false)
+    setAim()
     angle.close()
     releaseInputs()
     map.open(route, sense, clue)
@@ -362,7 +365,7 @@ function start() {
     zoom = clamp(value, farZoom, 2.24)
   }
   function home(point: Point = spawn) {
-    aimWarp(false)
+    setAim()
     roamSelection = undefined
     prizes.select()
     cancelAttack()
@@ -375,7 +378,7 @@ function start() {
     renderer.shadowMap.needsUpdate = true
   }
   function pauseInput() {
-    aimWarp(false)
+    setAim()
     angle.close()
     releaseInputs()
   }
@@ -399,7 +402,10 @@ function start() {
   )
   function reset(mode: 'title' | 'hunt' | 'roam', code?: number) {
     camera.zoom = farZoom
-    run = mode === 'hunt' ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed))) : undefined
+    run =
+      mode === 'hunt'
+        ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed)), toadVisible)
+        : undefined
     home(run?.position)
     map.setRun(run)
     log.setMode(mode, run)
@@ -463,26 +469,27 @@ function start() {
     }
     const skill = shortcut(e.code)
     if (run && skill && !e.repeat) {
-      menu.open(skill)
+      if (e.shiftKey) menu.open(skill)
+      else setAim(skill)
       return
     }
     if (run && ['KeyA', 'KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
       e.preventDefault()
       if (e.repeat) return
       if (e.code === 'KeyF' && !run.canSense) return
-      if (e.code !== 'KeyW') aimWarp(false)
       switch (e.code) {
         case 'KeyA':
-          return strike()
+          return setAim('melee')
         case 'KeyW':
-          return aimWarp(!aiming)
+          return setAim('warp')
         case 'KeyE':
-          return beam()
+          return setAim('beam')
         case 'KeyR':
-          return cast({ skill: 'flare' })
+          return setAim('flare')
         case 'KeyF':
           return openMap(true)
         case 'KeyS':
+          setAim()
           run.cancelPickup()
           cancelAttack()
           route = []
@@ -494,7 +501,7 @@ function start() {
     if (e.code === 'KeyH' && !e.repeat) hide()
     if (!run && e.code === 'KeyR') home()
     if (e.code === 'Escape') {
-      if (aiming) return aimWarp(false)
+      if (aiming) return setAim()
       cancelAttack()
       route = []
       select()
@@ -531,13 +538,14 @@ function start() {
   function targetAt(e: PointerEvent, hit?: T.Intersection) {
     const pixels = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
     const pick = new ScenePick(ray, hit?.distance ?? Infinity, pixels, e.pointerType !== 'mouse')
-    prizes.pick(pick)
+    if (!aiming) prizes.pick(pick)
     if (e.button === 0) book.pick(pick, run)
     return pick.target
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
   byId('signs').oncontextmenu = (e) => {
     e.preventDefault()
+    if (aiming) return setAim()
     pointAt(e)
     const hit = groundHit()
     if (hit) go({ x: hit.point.x, z: hit.point.z })
@@ -548,7 +556,7 @@ function start() {
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
     dragged = pointers.size > 1
     pressed = undefined
-    if (!dragged && !aiming && e.button === 0) {
+    if (!dragged && aiming !== 'warp' && e.button === 0) {
       pointAt(e)
       pressed = targetAt(e, groundHit())
     }
@@ -581,16 +589,17 @@ function start() {
     // the target under the original press even if it has since moved.
     const start = pressed
     pressed = undefined
-    if (!aiming && start?.kind === 'monster') return select(start.index)
+    if (aiming && e.button === 2) return setAim()
+    if (start?.kind === 'monster' && aiming !== 'warp') return targetMonster(start.index)
     pointAt(e)
     const hit = groundHit()
-    if (aiming) {
-      if (e.button === 2) return aimWarp(false)
+    if (aiming === 'warp') {
       if (hit) cast({ skill: 'warp', point: hit.point })
       return
     }
     const target = start ?? targetAt(e, hit)
-    if (target?.kind === 'monster') return select(target.index)
+    if (target?.kind === 'monster') return targetMonster(target.index)
+    if (aiming) return notify('请点选怪物')
     const orb = target && prizes.destination(target.index, run)
     if (e.button === 0) {
       if (orb && run) return go(orb, target.index)
@@ -623,9 +632,6 @@ function start() {
     const down = (key: string) => keys.has(key) || taps.has(key)
     return Number(down(b) || (!run && down(a)))
   }
-  function permit(from: Point, to: Point) {
-    return !run?.blocker(from, to)
-  }
   function advance(dt: number, seconds: number) {
     if (run?.respawning) {
       run.advance(run.position, seconds, dt)
@@ -647,14 +653,13 @@ function start() {
     if (dx || dz) {
       run?.cancelPickup()
       cancelAttack()
-      aimWarp(false)
     }
     if (run?.pursuing) pursue(run)
-    const step = pace.advance(pos, dx, dz, route, nav, dt, run ? permit : undefined)
+    pace.multiplier = angle.speed
+    const step = pace.advance(pos, dx, dz, route, nav, dt)
     const approaching = run?.pickupTarget && !run.pickup
     run?.advance(pos, seconds, dt)
-    // Stop within reach instead of walking through the orb. A stolen target
-    // also ends this route. Never leave an order armed at a clipped endpoint.
+    // Stop within reach and never leave an order armed at a clipped endpoint.
     if (approaching && run) {
       if (run.pickup || !run.pickupTarget) {
         route = []
@@ -672,6 +677,16 @@ function start() {
       undefined,
       run?.fighting?.recoil,
       run?.pickup,
+    )
+  }
+  const projected = new T.Vector3()
+  function toadVisible(p: Point) {
+    const radius = species[0].height * 0.6
+    projected.set(p.x, floor(p.x, p.z) + radius, p.z).project(camera)
+    // Wait until the whole body has crossed an edge, including at high zoom.
+    return (
+      Math.abs(projected.x) <= 1 + (2 * radius * camera.zoom) / (camera.right - camera.left) &&
+      Math.abs(projected.y) <= 1 + (2 * radius * camera.zoom) / (camera.top - camera.bottom)
     )
   }
   let skipClock = true
@@ -750,10 +765,15 @@ function start() {
       byId('region').textContent = current
     }
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
-    if (book.animate(time, pos, run)) renderer.shadowMap.needsUpdate = true
     camera.updateMatrixWorld()
+    const pursued = run?.pursuing
+    if (run?.checkEscapes()) {
+      if (pursued && !run.pursuing) route = []
+      renderer.shadowMap.needsUpdate = true
+    }
+    if (book.animate(time, pos, run)) renderer.shadowMap.needsUpdate = true
     landing.visible = false
-    if (aiming && run) {
+    if (aiming === 'warp' && run) {
       const hit = groundHit()
       if (hit) {
         landing.visible = true

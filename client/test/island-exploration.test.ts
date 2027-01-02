@@ -101,8 +101,8 @@ test('remote sightings keep the last observed position and ownership until scann
   assert.equal(run.monsters[0].seen?.x, m.x)
   assert.ok(run.monsters[0].seen?.live)
   assert.equal(b.found, 1)
-  b.state = 'ground'
-  assert.ok(run.cast({ skill: 'flare' }))
+  m.damage(run.position, m.hp)
+  run.advance(b, 0)
   assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 1)
@@ -231,19 +231,25 @@ test('every star is collectable on foot in one run without teleportation or divi
   const pos = { ...spawn },
     pace = new Pace()
   for (const [i, p] of orbs.entries()) {
-    const steps = nav.route(pos, p)
+    let steps = nav.route(pos, p)
     for (let tick = 0; run.balls[i].state !== 'collected' && tick < 90 * duration; tick++) {
       const ball = run.balls[i]
       if (!run.fighting && !run.pickupTarget && ball.seen?.live && ball.state === 'ground')
         assert.ok(run.requestPickup(ball))
       if (!run.fighting && !run.pickup) {
-        pace.advance(pos, 0, 0, steps, nav, 1 / 90, (from, to) => !run.blocker(from, to))
-        if (run.balls[i].state === 'carried' && run.nearby()?.carrying === run.balls[i]) {
-          assert.ok(run.engage())
-          assert.equal(run.fighting?.carrying, run.balls[i])
-        }
+        if (
+          ball.state === 'carried' &&
+          ball.seen?.live &&
+          (!steps.length || Math.hypot(steps.at(-1)!.x - ball.x, steps.at(-1)!.z - ball.z) > 1)
+        )
+          steps = nav.route(pos, { x: ball.x, z: ball.z })
+        pace.advance(pos, 0, 0, steps, nav, 1 / 90)
       }
       run.advance(pos, 1 / 90)
+      if (!run.fighting && ball.state === 'carried') {
+        const carrier = run.monsters.find((m) => m.carrying === ball)!
+        if (run.engage(carrier)) assert.equal(run.fighting?.carrying, ball)
+      }
       if (run.outcome) break
     }
     assert.equal(run.balls[i].state, 'collected')

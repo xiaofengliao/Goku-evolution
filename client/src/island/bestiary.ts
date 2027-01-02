@@ -162,12 +162,12 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           changed = true
         }
         const fighting = !!m && m === run?.fighting
-        if (m?.moving || m?.activity === 'charge' || m?.activity === 'attack' || fighting) changed = true
+        if (m?.moving || m?.activity === 'attack' || fighting) changed = true
         const offset = actor.animate(fighting ? t : t + i * 1.7, m, fighting, fighting ? distance(p, m) : 0)
         actor.root.rotation.y = m?.yaw ?? idleYaw(i)
         const position = actor.root.position.set(x, 0, z)
         if (offset) actor.root.translateZ(offset)
-        position.y = floor(position.x, position.z) + (m?.lift ?? 0)
+        position.y = floor(position.x, position.z)
       }
       return changed
     },

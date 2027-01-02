@@ -65,7 +65,8 @@ export function plaza(x: number, z: number) {
   return max(abs(x - p.x), abs(z - p.z + 2))
 }
 export function trail(x: number, z: number) {
-  const road = roads(x, z) - 1.17
+  // Only mark constrained passages. Keep open travel corridors in the tree layout.
+  const road = passage(x, z) || crossing(x, z, 2) ? roads(x, z) - 1.17 : 7
   const pad = plaza(x, z)
   const d = pad < 7 ? min(road, pad - 3.65) : road
   return max(d, relief(x, z) + 0.42)
