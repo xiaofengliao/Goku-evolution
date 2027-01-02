@@ -49,7 +49,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
     byId('beastText').textContent =
       info.text +
       (profile
-        ? (profile.alert ? ' 警戒 ' + profile.alert + ' 屏' : ' 始终清醒') +
+        ? (profile.alert ? ' 警戒 ' + profile.alert + ' 格' : ' 受击反击') +
           ' · 体力 ' +
           profile.hp +
           ' · ' +
@@ -83,8 +83,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           ' · ' +
           lootText(m.id) +
           '。' +
-          species[id].text +
-          (m.profile.alert ? ' 警戒 ' + m.profile.alert + ' 屏。' : '')
+          species[id].text
     }
     dialog.showModal()
     renderer ??= new T.WebGLRenderer({ canvas, antialias: true, alpha: true })

@@ -1,6 +1,6 @@
 import { routeDistance } from './pace'
 import { grid, senseRadius, clueRadius, radarRadius, type Expedition } from './exploration'
-import { damageRange, maxCharge, senseCost, parts, partFor } from './gear'
+import { maxBroken, parts, partFor } from './gear'
 import { cloudCharge, techniques } from './techniques'
 import { relief } from './ridges'
 import { sites, tunnels, orbs } from './plan'
@@ -511,20 +511,9 @@ export function radar(
   }
   function status() {
     planned = target && mode === 'walk' ? nav.route(pos, target) : undefined
-    const g = run?.gear
     commit.hidden = false
-    if (mode === 'sense' && g) {
-      const [a, b] = damageRange(g.charge)
-      const risk = a === b ? (a === 5 ? '必坏全部 5 件' : '零件安全') : '随机损坏 ' + a + '–' + b + ' 件'
-      info.textContent =
-        '探查半径 ' +
-        senseRadius +
-        ' 格\n寻珠仪耐久 ' +
-        g.charge +
-        ' → ' +
-        Math.max(0, g.charge - senseCost) +
-        '\n' +
-        risk
+    if (mode === 'sense') {
+      info.textContent = '探查半径 ' + senseRadius + ' 格\n每次随机损坏 1–' + maxBroken + ' 个组件'
       commit.textContent = '确认探查'
     } else if (mode === 'cloud') {
       info.textContent =
@@ -544,7 +533,7 @@ export function radar(
       : mode === 'cloud'
         ? '尚未选择落点'
         : '轻触地图选择位置'
-    if (mode === 'sense') note.textContent = '点地图调整选区，返回不扣耐久。'
+    if (mode === 'sense') note.textContent = '点地图调整选区，确认后才会损坏组件。'
     if (target && planned)
       note.textContent =
         region(target.x, target.z) + ' · 步行 ' + Math.round(routeDistance(pos, planned)) + ' 格'
@@ -638,32 +627,22 @@ export function radar(
     }
   }
   commit.onclick = () => {
-    if (mode === 'sense' && !target && run?.canSense) {
-      cancelAnimationFrame(waveFrame)
-      target = { ...pos }
-      status()
-      return
-    }
     if (!target) return
     if (run && mode === 'sense') {
       const pulse = run.sense(target)
       if (!pulse) return
       const begin = performance.now()
       target = undefined
-      commit.hidden = !run.canSense
-      commit.textContent = '再次选区'
+      commit.hidden = true
       redraw()
       info.textContent =
         '探查完成 · ' +
         pulse.found +
-        ' 颗\n' +
-        (pulse.lost.length
-          ? '损坏 ' +
-            pulse.lost
-              .map((i) => parts[i].key)
-              .sort()
-              .join('、')
-          : '零件完好　寻珠仪耐久 ' + run.gear.charge + '/' + maxCharge)
+        ' 颗\n已损坏 ' +
+        pulse.lost
+          .sort()
+          .map((i) => parts[i].key + '·' + parts[i].name)
+          .join('、')
       note.textContent = pulse.found ? '到半径 ' + clueRadius + ' 格的黄圈内用雷达定位' : '蓝色区域已排查'
       function wave(now: number) {
         if (!dialog.open || target || !pulse) return

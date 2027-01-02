@@ -72,10 +72,11 @@ test('survey uses the clicked centre, tests exact radius and keeps one offset cl
     ],
   })
   assert.equal(run.sense({ x: grid.west - 1, z: 0 }), undefined)
-  assert.equal(run.gear.charge, 10)
+  assert.ok(run.gear.complete)
   const pulse = run.sense(center)!
   assert.equal(pulse.found, 1)
-  assert.equal(run.gear.charge, 5)
+  assert.ok(!run.gear.complete)
+  assert.ok(pulse.lost.length >= 1 && pulse.lost.length <= 4)
   assert.equal(run.balls[1].hint, undefined)
   assert.equal(run.balls[2].hint, undefined)
   assert.ok(run.monsters[0].seen)
@@ -83,7 +84,10 @@ test('survey uses the clicked centre, tests exact radius and keeps one offset cl
   const hint = { ...run.balls[0].hint! }
   const d = Math.hypot(hint.x - a.x, hint.z - a.z)
   assert.ok(d > 0 && d <= 15)
-  assert.equal(run.sense({ x: 1.35, z: 0.4 })?.lost.length, 5)
+  assert.equal(run.sense(spawn), undefined)
+  for (const part of pulse.lost) run.gear.take(part)
+  run.gear.repair()
+  assert.ok(run.sense({ x: 1.35, z: 0.4 }))
   assert.deepEqual(run.balls[0].hint, hint)
   assert.equal(run.sense(spawn), undefined)
 })
@@ -156,7 +160,7 @@ test('excavating one surveyed ball removes only its own map clue', () => {
 test('all seven are diggable without equipment and both endings freeze play', () => {
   const run = new Expedition(nav, { orbs, wildlife: [] })
   run.sense(spawn)
-  run.sense(spawn)
+  assert.equal(run.canSense, false)
   for (const [i, b] of orbs.entries()) {
     run.advance(b, 10.01)
     assert.equal(run.signal, 5)

@@ -28,8 +28,7 @@
 #pack header {
   white-space: nowrap;
 }
-#pack strong,
-#materials strong {
+#pack strong {
   font-size: 1em;
   letter-spacing: normal;
   line-height: 1.45;
@@ -53,13 +52,6 @@
   color: #ffdfbd;
   font-weight: 900;
   word-spacing: 0.12em;
-}
-#durability {
-  height: 0.45em;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #133233 calc(10% - 1px) 10%),
-    linear-gradient(to right, #f9c757 var(--fill), #385454 var(--fill));
-  border-radius: 4px;
 }
 #parts {
   margin: 0.55em 0;
@@ -494,130 +486,4 @@
   width: 1.35em;
   color: #ffe082;
   stroke: none;
-}
-#refill {
-  width: min(410px, 94vw);
-  max-height: 96dvh;
-  padding: 20px;
-  border: 1px solid #d5b565;
-  border-radius: 18px;
-  color: #fff3d4;
-  background: linear-gradient(145deg, #164341, #0e2730);
-  box-shadow: 0 16px 68px #001b22aa;
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  touch-action: pan-y;
-}
-#refill::backdrop {
-  background: #061d26b8;
-}
-#refill header,
-#refill footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-#refill h2 {
-  font-size: 1.2em;
-  margin: 0;
-}
-#refill header strong {
-  color: #ffd46d;
-  font-size: 1.18em;
-  white-space: nowrap;
-}
-#refillRule {
-  margin: 8px 0 14px;
-  color: #bfe2d8;
-  font-size: 0.92em;
-  font-weight: 500;
-}
-#materials {
-  display: grid;
-  gap: 5px;
-}
-#materials > div {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1.8em 2.6em 1fr 2.65em 2em 2.65em;
-  padding: 4px 6px;
-  border-radius: 9px;
-  background: #ffffff0d;
-  border: 1px solid transparent;
-}
-#materials .used {
-  background: #ffe79710;
-  border-color: #f8cd6c70;
-}
-#materials .empty {
-  opacity: 0.46;
-}
-#materials strong {
-  text-align: center;
-  background: var(--part);
-  color: #0c2827;
-  width: 1.5em;
-  border-radius: 5px;
-}
-#materials b {
-  text-align: center;
-  color: #ffdc8a;
-}
-#materials small {
-  color: #b4dad4;
-}
-#refill button {
-  font: inherit;
-  border-radius: 8px;
-  background: #355857;
-  min-height: 2.55em;
-}
-#materials button {
-  font-size: 1.3em;
-  min-height: 2em;
-}
-#refill button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-#refill button:enabled:hover {
-  filter: brightness(1.18);
-}
-#refill footer {
-  margin-top: 16px;
-}
-#refill footer button {
-  padding: 0 0.9em;
-  white-space: nowrap;
-}
-#refillCount {
-  font-size: 0.92em;
-  margin-right: auto;
-}
-#refill #refillConfirm:enabled {
-  color: #272314;
-  background: #ffd475;
-}
-@media (max-height: 470px), (max-width: 366px) {
-  #refill {
-    padding: 12px 14px;
-    font-size: 13px;
-  }
-  #refillRule {
-    margin: 4px 0 8px;
-  }
-  #materials {
-    gap: 3px;
-  }
-  #materials > div {
-    padding: 1px 6px;
-  }
-  #refill footer {
-    margin-top: 8px;
-  }
-  #refill footer button {
-    padding: 0 0.72em;
-  }
 }

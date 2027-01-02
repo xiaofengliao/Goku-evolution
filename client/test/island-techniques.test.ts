@@ -23,7 +23,7 @@ test('cloud flight keeps the destination in view throughout the final descent', 
 
 test('invalid previews spend nothing, warp cancels a windup and has its own cooldown', () => {
   const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id: 2 }] })
-  const point = { ...spawn, x: spawn.x + 10 }
+  const point = { ...spawn, x: spawn.x + 11 }
   assert.equal(run.cast({ skill: 'warp', point: orbs[0] }), false)
   assert.ok(!run.previewSkill({ skill: 'warp', point }).error)
   assert.equal(run.cooldown('warp'), 0)
@@ -33,7 +33,7 @@ test('invalid previews spend nothing, warp cancels a windup and has its own cool
   assert.equal(run.cast({ skill: 'warp', point: spawn }), false)
   run.advance(point, 1, 0)
   assert.equal(run.hp, fullHp)
-  assert.equal(run.gear.charge, 10)
+  assert.ok(run.gear.complete)
   assert.ok(run.cast({ skill: 'flare' }))
   assert.equal(run.cooldown('flare'), 30)
   run.advance(point, 11.01, 0)
@@ -58,7 +58,7 @@ test('a beam needs a live target, locks movement and awards only its component',
   run.advance(spawn, 0.02)
   assert.equal(near.hp, 0)
   assert.equal(run.gear.spares[0], 1)
-  assert.equal(run.gear.charge, 5)
+  assert.ok(!run.gear.complete)
   assert.ok(!run.dig())
   run.advance(spawn, 0.5)
   assert.ok(run.dig())

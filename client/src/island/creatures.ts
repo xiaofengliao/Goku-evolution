@@ -1,12 +1,12 @@
 import * as T from 'three'
 import {
-  rhinoRange,
+  guardRange,
+  chaseRadius,
   rhinoDamage,
   strikePeriod,
   earthshaker,
   slam,
   drillRange,
-  drillAlertRange,
   drillDamage,
   type Monster,
 } from './encounters'
@@ -27,9 +27,9 @@ export const species = [
   },
   {
     name: '铁拳犀',
-    role: '重拳',
+    role: '远程拳风',
     height: 2.5,
-    text: `进入 ${rhinoRange} 格的红圈后，它会每隔 ${strikePeriod} 秒挥拳一次，造成 ${rhinoDamage} 点伤害。瞬移出圈避拳，或用太阳拳致盲。`,
+    text: `在原点周围 20 格内巡逻。进入 ${guardRange} 格红圈后，每 ${strikePeriod} 秒打出一道拳风，造成 ${rhinoDamage} 点伤害。离开射程后会继续追击，最远 ${chaseRadius} 格。`,
   },
   {
     name: '巡光蝠',
@@ -41,7 +41,7 @@ export const species = [
     name: '裂岩钻兽',
     role: '钻击',
     height: 2.07,
-    text: `进入 ${drillAlertRange} 格的黄色虚线警戒圈后，它会以铁拳犀两倍的速度追击。靠近到 ${drillRange} 格时才会钻击，每击 ${drillDamage} 点。用气功远攻，或先致盲再靠近。`,
+    text: `原地驻守。进入 ${guardRange} 格红圈后，它会以每秒 6.3 格追赶。靠近到 ${drillRange} 格后，每 2 秒钻击一次，造成 ${drillDamage} 点伤害。追击超过 ${chaseRadius} 格会回位。`,
   },
   {
     name: '豆芽怪',
@@ -66,7 +66,7 @@ export const species = [
     name: '震地甲兽',
     role: '震地',
     height: 2.22,
-    text: `抬起前爪后猛击地面，攻击半径 ${slam.range} 格。首次蓄力 ${slam.windup} 秒，每隔 ${slam.period} 秒造成 ${slam.damage} 点伤害。趁它抬爪时撤出红圈，或用太阳拳打断。`,
+    text: `原地驻守，最远追击 ${chaseRadius} 格。蓄力 ${slam.windup} 秒后踩地，${slam.range} 格内造成 ${slam.damage} 点伤害并眩晕 ${slam.stun} 秒，每 ${slam.period} 秒一次。趁它抬爪时撤出红圈，或用太阳拳打断。`,
   },
 ] as const
 

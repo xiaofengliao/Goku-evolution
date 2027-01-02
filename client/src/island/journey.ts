@@ -12,7 +12,7 @@ import {
   driller,
   drillDamage,
   drillRange,
-  drillAlertRange,
+  guardRange,
 } from './encounters'
 import { species } from './creatures'
 import { techniques, beamDamage, charge, blindDuration } from './techniques'
@@ -27,12 +27,9 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const guardTips: [number, string][] = [
-  [2, `红圈内每拳 ${rhinoDamage} 点。`],
-  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点。`],
-  [
-    driller,
-    `进入 ${drillAlertRange} 格黄色虚线圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`,
-  ],
+  [2, `巡逻时向 10 格内的目标发射拳风，每秒 ${rhinoDamage} 点。`],
+  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点，眩晕 1 秒。`],
+  [driller, `进入 ${guardRange} 格红圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`],
 ]
 const skills = [
   [
@@ -60,7 +57,7 @@ const skills = [
     techniques.cloud.cooldown,
   ],
   ['#dig', '挖掘', '原地挖 1.5 秒，半径 2 格。移动或受击会中断，挖空也会冷却。', 10],
-  ['#sense', '神识', '全岛选点，探查半径 100 格。耐久低于 10 时有损坏风险，归零必坏 5 件。', 5],
+  ['#sense', '神识', '全岛选点，探查半径 100 格。确认后要修好寻珠仪才能再用。', '损坏 1–4 件'],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {
@@ -136,7 +133,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
         const button = document.querySelector('#deck ' + selector)!
         const item = document.createElement('div')
         if (selector === '#sense') item.className = 'senseGuide'
-        const price = selector === '#sense' ? '耐久 −' + cost : '冷却 ' + cost + ' 秒'
+        const price = selector === '#sense' ? cost : '冷却 ' + cost + ' 秒'
         item.innerHTML =
           button.querySelector('svg')!.outerHTML +
           '<div><b>' +

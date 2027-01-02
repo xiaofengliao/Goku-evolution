@@ -123,6 +123,13 @@ export class Expedition {
   hp = fullHp
   deaths = 0
   respawning = 0
+  private stunUntil = 0
+  get stunLeft() {
+    return Math.max(0, this.stunUntil - this.elapsed)
+  }
+  get stunned() {
+    return this.stunLeft > 1e-8
+  }
   lost?: number
   lastHit?: { at: number; attacker: Monster; damage: number; interrupted: boolean }
   // The command survives the approach. Only the timed part drives the HUD and pose.
@@ -262,7 +269,7 @@ export class Expedition {
       return true
     }
     if (result.landing) {
-      // Only the destination is entered. Do not trace, scout or recharge
+      // Only the destination is entered. Do not trace or scout
       // along the straight line through intervening obstacles.
       Object.assign(this.position, to)
       this.visit(to)
@@ -279,7 +286,7 @@ export class Expedition {
     return true
   }
   nearby() {
-    if (this.outcome || this.respawning || this.channeling) return
+    if (this.outcome || this.respawning || this.stunned || this.channeling) return
     let best: Monster | undefined
     for (const m of this.monsters) {
       if (!m.seen?.live || distance(this.position, m) > reach) continue
@@ -305,6 +312,7 @@ export class Expedition {
       !m ||
       this.outcome ||
       this.respawning > 0 ||
+      this.stunned ||
       this.fighting ||
       this.channeling ||
       !m.seen?.live ||
@@ -322,7 +330,14 @@ export class Expedition {
     return this.nav.route(this.position, target, this.known)
   }
   get canSense() {
-    return this.gear.complete && !this.outcome && !this.channeling && !this.respawning && !this.digging
+    return (
+      this.gear.complete &&
+      !this.stunned &&
+      !this.outcome &&
+      !this.channeling &&
+      !this.respawning &&
+      !this.digging
+    )
   }
   sense(point: Point) {
     if (!this.canSense || !Number.isFinite(point.x + point.z) || index(point.x, point.z) < 0) return
@@ -405,7 +420,16 @@ export class Expedition {
     this.lastHit = { at: this.elapsed, attacker, damage, interrupted: !!this.digging }
     this.hp = Math.max(0, this.hp - damage)
     if (this.digging || !this.hp) this.stopDig()
-    if (this.hp) return
+    if (this.hp) {
+      const stun = attacker.profile.attack?.stun
+      if (stun) {
+        this.stunUntil = this.elapsed + stun
+        this.fighting = this.pursuing = undefined
+        if (this.channeling) this.lastCast = undefined
+      }
+      return
+    }
+    this.stunUntil = 0
     this.deaths++
     this.respawning = reviveSeconds
     this.fighting = this.pursuing = this.locked = undefined
@@ -432,7 +456,14 @@ export class Expedition {
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
   dig() {
-    if (this.elapsed < this.digReady || this.digging || this.outcome || this.respawning || this.channeling)
+    if (
+      this.elapsed < this.digReady ||
+      this.digging ||
+      this.outcome ||
+      this.respawning ||
+      this.stunned ||
+      this.channeling
+    )
       return false
     this.fighting = this.pursuing = undefined
     this.digging = { seconds: 0 }
@@ -463,7 +494,10 @@ export class Expedition {
     const until = Math.min(duration, this.elapsed + seconds)
     seconds = until - this.elapsed
     const moving =
-      !this.respawning && !this.channeling && (this.position.x !== p.x || this.position.z !== p.z)
+      !this.respawning &&
+      !this.stunned &&
+      !this.channeling &&
+      (this.position.x !== p.x || this.position.z !== p.z)
     if (moving) {
       this.stopDig()
       const { x, z } = this.position
@@ -495,7 +529,6 @@ export class Expedition {
         return
       }
       const dt = this.elapsed - previous
-      this.gear.tick(dt)
       for (const [i, at] of this.respawns)
         if (this.elapsed + 1e-8 >= at) {
           const old = this.monsters[i]
@@ -551,7 +584,7 @@ export class Expedition {
       this.excavate(dt)
       if (this.outcome) break
       this.advanceMonsters(dt, motion)
-      if (cast?.target && this.elapsed >= impact) {
+      if (cast?.target && this.lastCast === cast && this.elapsed >= impact) {
         const m = cast.target
         cast.to = { x: m.x, z: m.z }
         cast.target = undefined

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Navigation } from '../src/island/navigation.ts'
 import { guards, scatter, sectorHeight, sectorWidth } from '../src/island/placements.ts'
 import { grid, duration, senseRadius, radarRadius, sensed, clueRadius } from '../src/island/exploration.ts'
-import { damageRange, parts, maxCharge, recharge, senseCost } from '../src/island/gear.ts'
+import { capacity, parts, maxBroken } from '../src/island/gear.ts'
 import { distance } from '../src/island/encounters.ts'
 import { defaultSpeed, runSpeed } from '../src/island/pace.ts'
 
@@ -32,6 +32,7 @@ for (let seed = 0; seed < samples; seed++) {
   for (const [i, value] of bins.entries()) {
     if (!seed) bySpecies[i] = value
     assert.equal(value, bySpecies[i])
+    assert.equal(value, i < parts.length ? 48 : guards[i - parts.length].count)
   }
   for (const p of orbs) {
     assert.ok(nav.reachable(p.x, p.z))
@@ -62,9 +63,8 @@ console.log(
       areaRatio: (senseRadius / radarRadius) ** 2,
       maxTravel,
       radarStrip: 2 * radarRadius * maxTravel + Math.PI * radarRadius ** 2,
-      fullChargeCasts: 1 + Math.floor((duration - 1) / (senseCost * recharge)),
-      damageByRemaining: Array.from({ length: senseCost + 1 }, (_, r) => damageRange(r + senseCost)),
-      regenToFull: maxCharge * recharge,
+      spareCapacity: capacity,
+      lostPerScan: { min: 1, max: maxBroken, mean: (1 + maxBroken) / 2 },
     },
     null,
     2,

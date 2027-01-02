@@ -36,12 +36,12 @@ export const columns = 10,
 export const sectorWidth = (limits.x * 2) / columns,
   sectorHeight = (limits.z * 2) / rows
 export const restockSeconds = 20
-// Pre-expansion density: 14 rhinos, 14 drillers and 8 earthshakers on
-// ~55k walkable tiles. The new island has ~2.5 times as much usable land.
+// Keep the same 48 supply regions as guard density changes.
+const zoneCount = 48
 export const guards = [
-  { id: 2, count: 37 },
-  { id: driller, count: 37 },
-  { id: earthshaker, count: 22 },
+  { id: 2, count: 74 },
+  { id: driller, count: 74 },
+  { id: earthshaker, count: 44 },
 ] as const
 const west = midX - limits.x,
   north = midZ - limits.z
@@ -68,9 +68,6 @@ function habitat(nav: Navigation) {
   // Merge narrow coast and ridge fragments before populating. Retain the
   // merged sector identity when a patrol is replenished.
   const groups = sectors.map((_, i) => i)
-  // Keep two guards and one of each part per zone as the mountain footprints
-  // change. Merge the least usable sectors into the 48 roomiest ones.
-  const zoneCount = guards.reduce((sum, g) => sum + g.count, 0) / 2
   const core = sectors
     .map((_, i) => i)
     .sort((a, b) => sectors[b].length - sectors[a].length)
@@ -102,7 +99,7 @@ function pick(sites: readonly Point[], random: () => number, valid: (p: Point) =
 function patrolSite(p: Point, id: number, slot: number, nav: Navigation) {
   return (
     [...bridges, ...tunnels].every((c) => distance(c, p) > 15) &&
-    !patrolSpokes(nav, p, idleYaw(slot), profiles[id].radius).next().done
+    (!profiles[id].radius || !patrolSpokes(nav, p, idleYaw(slot), profiles[id].radius).next().done)
   )
 }
 // Keep stable slots per species so the scene can recycle actors across challenges.
@@ -141,8 +138,8 @@ function populate(nav: Navigation, start: Point, random: () => number) {
     bins.get(k)!.push(site)
     wildlife.push({ ...site, id })
   }
-  // Visit a seeded permutation cyclically. Each sector gets two
-  // guards, never two of one species. Keep the actor IDs stable across runs.
+  // Visit a seeded permutation cyclically. Each sector gets four
+  // guards with at least two species. Keep the actor IDs stable across runs.
   const sectors = habitat(nav).sectors.filter((s) => s.length)
   for (let i = sectors.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))

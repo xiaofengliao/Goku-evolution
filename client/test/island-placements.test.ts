@@ -50,23 +50,25 @@ test('scattered balls, patrols and random starts are reachable on the oval islan
       1: 48,
       3: 48,
       7: 48,
-      2: 37,
-      4: 37,
-      9: 22,
+      2: 74,
+      4: 74,
+      9: 44,
     })
-    const areas = new Map<ReturnType<typeof patrolArea>, Set<number>>()
+    const areas = new Map<ReturnType<typeof patrolArea>, number[]>()
     for (const p of wildlife) {
       assert.ok(nav.reachable(p.x, p.z) && distance(start, p) > 10)
       const area = patrolArea(nav, p)
-      if (!areas.has(area)) areas.set(area, new Set())
+      if (!areas.has(area)) areas.set(area, [])
       const ids = areas.get(area)!
-      assert.ok(!ids.has(p.id))
-      ids.add(p.id)
+      ids.push(p.id)
     }
     assert.equal(areas.size, 48)
     for (const ids of areas.values()) {
-      assert.equal(ids.size, 7)
-      assert.ok([5, 6, 1, 3, 7].every((id) => ids.has(id)))
+      assert.equal(ids.length, 9)
+      const guards = ids.filter((id) => [2, 4, 9].includes(id))
+      assert.equal(guards.length, 4)
+      assert.ok(new Set(guards).size >= 2)
+      assert.ok([5, 6, 1, 3, 7].every((id) => ids.includes(id)))
     }
   }
 })

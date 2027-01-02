@@ -5,7 +5,7 @@ import { questUi } from './quest-ui'
 import { equipmentHud, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
-import { distance, shownHp } from './encounters'
+import { distance, shownHp, slam } from './encounters'
 import { species } from './creatures'
 import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
@@ -141,7 +141,7 @@ function start() {
   marker.renderOrder = 5
   scene.add(marker)
   function go(target: Point, planned?: Point[]) {
-    if (stick.active) return
+    if (stick.active || run?.stunned) return
     if (run?.channeling) return notify('正在施放招式')
     run?.stopDig()
     cancelAttack()
@@ -176,6 +176,7 @@ function start() {
   const aerialTerrain = () => (relief ??= islandRelief(map.base, map.scale))
   let backdrop: ReturnType<typeof islandRelief> | undefined
   function activateSense() {
+    if (run?.stunned) return
     if (!run?.canSense)
       return notify(run?.gear.complete ? '请等当前动作完成' : '寻珠仪缺件 · 修好后才能施放神识')
     pauseInput()
@@ -214,7 +215,7 @@ function start() {
     renderer.shadowMap.needsUpdate = true
   }
   function cast(aim: Aim) {
-    if (!run) return
+    if (!run || run.stunned) return
     const message = run.previewSkill(aim).error
     if (message) return notify(message)
     if (run.cast(aim)) onCast(aim.skill)
@@ -226,7 +227,7 @@ function start() {
   document.querySelector<HTMLButtonElement>('#deck [data-skill="flare"]')!.onclick = solarFlare
   function setAim(action?: Action) {
     if (action) {
-      if (!run || run.respawning || run.channeling) return
+      if (!run || run.respawning || run.stunned || run.channeling) return
       if (run.cooldown(action)) return notify(techniques[action].name + '冷却中')
     }
     if (aiming === action) return
@@ -272,7 +273,7 @@ function start() {
   details.onclick = () => (!run && selection() === undefined ? book.open() : inspect())
   function targetMonster(i: number, e: PointerEvent) {
     if (!run) return select(i)
-    if (run.respawning || run.channeling) return
+    if (run.respawning || run.stunned || run.channeling) return
     if (aiming && e.button === 2) return setAim()
     const m = run.monsters[i]
     if (!m?.seen?.live || !m.hp) return notify('请重新选择目标')
@@ -353,7 +354,7 @@ function start() {
     }
   }
   function openMap(fly = false) {
-    if (run?.channeling) return
+    if (run?.channeling || run?.stunned) return
     if (fly && (!run || run.cooldown('cloud'))) return notify('筋斗云冷却中')
     setAim()
     angle.close()
@@ -404,7 +405,7 @@ function start() {
     () => reset('title'),
     log.open,
   )
-  const equipment = equipmentHud(() => run, notify, pauseInput)
+  const equipment = equipmentHud(() => run, notify)
   const quest = questUi(() => run)
   function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
     return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)
@@ -447,7 +448,6 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open || story.busy() || run?.respawning) return
-    if (equipment.dialog.open) return
     if (log.dialog.open) {
       if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
       return
@@ -548,7 +548,7 @@ function start() {
   canvas.oncontextmenu = (e) => e.preventDefault()
   byId('signs').oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
-    if (run?.respawning || (e.button !== 0 && e.button !== 2)) return
+    if (run?.respawning || run?.stunned || (e.button !== 0 && e.button !== 2)) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
     dragged = pointers.size > 1
@@ -581,7 +581,7 @@ function start() {
   }
   canvas.onpointerup = (e) => {
     stick.release(e)
-    if (!pointers.delete(e.pointerId) || dragged || run?.respawning || run?.channeling) return
+    if (!pointers.delete(e.pointerId) || dragged || run?.respawning || run?.stunned || run?.channeling) return
     // Accept a tap only after ruling out a joystick drag or pinch. Prefer
     // the target under the original press even if it has since moved.
     const start = pressed
@@ -605,15 +605,7 @@ function start() {
     skipClock = true
     if (document.hidden) {
       releaseInputs()
-      if (
-        run &&
-        !story.busy() &&
-        !log.dialog.open &&
-        !map.dialog.open &&
-        !equipment.dialog.open &&
-        !book.dialog.open
-      )
-        log.open()
+      if (run && !story.busy() && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
     }
   })
   const axis = (a: string, b: string) => {
@@ -630,11 +622,16 @@ function start() {
       }
       return
     }
+    if (run?.stunned) {
+      run.advance(run.position, seconds, dt, false)
+      hero.update(pos, 0, 0, dt, time, Infinity)
+      return
+    }
     if (run?.channeling) {
       const cast = run.lastCast!
       run.advance(pos, seconds, dt, false)
       if (cast.skill === 'cloud') {
-        if (!run.channeling && !run.respawning) {
+        if (run.lastCast === cast && !run.channeling && !run.respawning) {
           const yaw = Math.atan2(cast.from.x - cast.to.x, cast.from.z - cast.to.z)
           Object.assign(pos, run.position)
           hero.reset(yaw)
@@ -667,6 +664,7 @@ function start() {
       run?.digging,
     )
   }
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const projected = new T.Vector3()
   function onScreen(p: Point) {
     const radius = 1.7
@@ -678,7 +676,7 @@ function start() {
     )
   }
   let skipClock = true
-  for (const dialog of [map.dialog, equipment.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -694,7 +692,6 @@ function start() {
     if (
       log.launch.open ||
       story.busy() ||
-      equipment.dialog.open ||
       map.dialog.open ||
       book.dialog.open ||
       log.dialog.open ||
@@ -713,7 +710,13 @@ function start() {
     const ticks = Math.max(1, Math.ceil(dt * 90))
     for (let tick = 0; tick < ticks; tick++) {
       time += dt / ticks
+      const wasStunned = run?.stunned
       advance(dt / ticks, activeSeconds / ticks)
+      if (!wasStunned && run?.stunned) {
+        setAim()
+        route = []
+        pace.stop()
+      }
       if (run?.outcome) break
     }
     const alive = !run?.respawning
@@ -736,6 +739,13 @@ function start() {
     const pitch = T.MathUtils.degToRad(angle.degrees)
     camera.position.set(focus.x, y + 90 * Math.sin(pitch), focus.z + 90 * Math.cos(pitch))
     camera.lookAt(focus.x, y, focus.z)
+    if (run?.stunned && !reduceMotion.matches) {
+      // Translate the camera only. World positions and exploration remain stable.
+      const age = slam.stun - run.stunLeft
+      const kick = 0.23 * Math.max(0, 1 - age / 0.42) ** 2
+      camera.position.x += kick * Math.sin(age * 94)
+      camera.position.y += kick * Math.cos(age * 71)
+    }
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     if (Math.abs(camera.zoom - zoom) < 0.0001) camera.zoom = zoom
     camera.updateProjectionMatrix()

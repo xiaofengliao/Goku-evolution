@@ -1,6 +1,6 @@
 import { cloudCharge, cloudDuration } from './techniques'
 import { fullHp, digSeconds, type Expedition } from './exploration'
-import { rhinoDamage } from './encounters'
+import { rhinoDamage, slam } from './encounters'
 import { orbs } from './plan'
 import './quest.css'
 
@@ -48,7 +48,14 @@ export function questUi(getRun: () => Expedition | undefined) {
       label(damage.querySelector('b')!, '−' + hit.damage + (hit.interrupted ? ' · 动作中断' : ''))
     }
     const cloud = run.channeling && run.lastCast?.skill === 'cloud'
-    pickup.hidden = !run.digging && !cloud
+    pickup.hidden = !run.digging && !cloud && !run.stunned
+    if (run.stunned) {
+      label(
+        pickup.querySelector('b')!,
+        '震地 · 眩晕 ' + (Math.ceil(run.stunLeft * 10) / 10).toFixed(1) + ' 秒',
+      )
+      pickup.querySelector('i')!.style.width = (100 * run.stunLeft) / slam.stun + '%'
+    }
     if (cloud) {
       const t = run.elapsed - run.lastCast!.at
       label(

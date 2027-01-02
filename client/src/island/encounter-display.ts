@@ -1,7 +1,7 @@
 import { parts, partFor } from './gear'
 import * as T from 'three'
 import {
-  distance,
+  earthshaker,
   activities,
   alertOpacity,
   profiles,
@@ -22,21 +22,26 @@ function statusText(m?: Monster) {
     return m.counter > -0.55 ? '蓄力' : '迎战'
   }
   if (m.activity === 'chase') return activities.chase
-  if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
+  if (m.activity === 'return') return activities.return
+  if (m.activity === 'attack') {
+    const attack = m.profile.attack!
+    if (m.attackLeft > attack.windup) return '收招'
+    return (m.id === earthshaker ? '震地蓄力' : attack.name) + ' ' + m.attackLeft.toFixed(1) + 's'
+  }
   return ''
 }
 
 // Project each pair of edges once, even where two triangles share a vertex.
-function boundary(rx: number, rz: number, kind: 'alarm' | 'attack') {
-  const attack = kind === 'attack'
-  const segments = attack ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
-  const width = attack ? 0.0425 : 0.0275
+function boundary(radius: number) {
+  const segments = 2 * Math.round((Math.PI * 2 * radius) / 0.9)
+  const width = 0.035
   const offsets: number[] = [],
     indices: number[] = []
   for (let i = 0; i < segments; i++) {
     const angle = (Math.PI * 2 * i) / segments
-    for (const w of [-width, width]) offsets.push((rx + w) * Math.sin(angle), (rz + w) * Math.cos(angle))
-    if (!attack && i % 2) continue
+    for (const w of [-width, width])
+      offsets.push((radius + w) * Math.sin(angle), (radius + w) * Math.cos(angle))
+    if (i % 2) continue
     const a = i * 2,
       b = ((i + 1) % segments) * 2
     indices.push(a, a + 1, b + 1, a, b + 1, b)
@@ -48,7 +53,7 @@ function boundary(rx: number, rz: number, kind: 'alarm' | 'attack') {
   const ring = new T.Mesh(
     geo,
     new T.MeshBasicMaterial({
-      color: attack ? 0xff573d : kind === 'alarm' ? 0xffdb42 : 0xffdc73,
+      color: 0xff3529,
       side: T.DoubleSide,
       transparent: true,
       depthWrite: false,
@@ -118,10 +123,10 @@ export function encounterDisplay(
   }
   const tags = new Map<number, ReturnType<typeof createTag>>()
   const rings = new Map<number, ReturnType<typeof boundary>>()
-  function showRing(slot: number, center: Point, opacity: number, ...spec: Parameters<typeof boundary>) {
+  function showRing(slot: number, center: Point, opacity: number, radius: number) {
     let entry = rings.get(slot)
     if (!entry) {
-      entry = boundary(...spec)
+      entry = boundary(radius)
       scene.add(entry.ring)
       rings.set(slot, entry)
     }
@@ -223,22 +228,7 @@ export function encounterDisplay(
       }
       const { tag, hp, status } = entry
       const m = run?.monsters[i]
-      const danger = m && !m.blind && m.profile.attack
-      if (!hidden && m?.seen?.live) {
-        if (danger) {
-          const { range, alertRange } = danger
-          if (alertRange > range)
-            showRing(
-              i,
-              m,
-              m.activity === 'chase' || m.activity === 'attack' ? 0.95 : alpha,
-              alertRange,
-              alertRange,
-              'alarm',
-            )
-          else showRing(i, m, m.activity === 'attack' ? 0.96 : 0.52, range, range, 'attack')
-        }
-      }
+      if (m?.seen?.live && !m.blind && m.profile.alert) showRing(i, m, alpha, m.profile.alert)
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)

@@ -73,6 +73,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
   const { skill } = aim
   const spec = techniques[skill]
   const invalid = (error: string) => ({ error, targets: [] })
+  if (run.stunned) return invalid('眩晕中')
   if (run.respawning) return invalid('现在无法施放')
   if (run.outcome) return invalid('本局已结束')
   if (run.channeling) return invalid('正在施放招式')
@@ -117,7 +118,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     return {
       error,
       landing,
-      targets: nearby.filter((m) => m.detects(landing, nav)),
+      targets: nearby.filter((m) => m.detects(landing)),
     }
   }
   const targets = contacts(run, skill)

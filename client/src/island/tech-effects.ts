@@ -3,6 +3,7 @@ import { canvasMap } from '../shapes'
 import type { Expedition } from './exploration'
 import { floor } from './map'
 import { hoverHeight, species } from './creatures'
+import { earthshaker, rhinoWindup, slam } from './encounters'
 import { beamDuration, charge } from './techniques'
 
 const tau = Math.PI * 2
@@ -53,6 +54,51 @@ export function techniqueEffects(scene: T.Scene) {
     burst.add(streak)
     return streak
   })
+  // Pool effects by simultaneous attacks, independent of the island population.
+  const projectiles: T.Group[] = [],
+    quakes: T.Group[] = []
+  const orb = new T.SphereGeometry(1, 16, 10)
+  const flame = new T.MeshBasicMaterial({
+    color: 0xff8020,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  })
+  const hotGlow = new T.SpriteMaterial({
+    depthWrite: false,
+    map: canvasMap(64, (c) => {
+      const g = c.createRadialGradient(32, 32, 0, 32, 32, 32)
+      g.addColorStop(0, '#fffbe9')
+      g.addColorStop(0.23, '#ffe789')
+      g.addColorStop(0.47, '#ff822bc0')
+      g.addColorStop(1, '#ff532400')
+      c.fillStyle = g
+      c.fillRect(0, 0, 64, 64)
+    }),
+  })
+  const white = material(0xfff1ab)
+  const rock = new T.DodecahedronGeometry(1)
+  const earth = new T.MeshLambertMaterial({ color: 0xb86837 })
+  function createShot() {
+    const shot = new T.Group()
+    const hot = new T.Mesh(orb, white)
+    hot.scale.set(0.15, 0.15, 0.23)
+    const glow = new T.Mesh(orb, flame)
+    glow.scale.set(0.29, 0.29, 0.36)
+    glow.position.z = -0.12
+    const flash = new T.Sprite(hotGlow)
+    flash.scale.setScalar(1.45)
+    flash.position.z = 0.16
+    shot.add(hot, glow, flash)
+    scene.add(shot)
+    return shot
+  }
+  function createQuake() {
+    const group = new T.Group()
+    for (let i = 0; i < 44; i++) group.add(new T.Mesh(rock, i % 3 ? earth : flame))
+    scene.add(group)
+    return group
+  }
   const dazed = new T.Group()
   const gold = new T.MeshBasicMaterial({ color: 0xffdd41 })
   scene.add(dazed)
@@ -62,21 +108,55 @@ export function techniqueEffects(scene: T.Scene) {
     hand = new T.Vector3()
   return (run: Expedition | undefined, hero: T.Group, time: number) => {
     let count = 0
-    for (const m of run?.monsters ?? []) {
-      if (!m.seen?.live || !m.blind) continue
+    function stars(x: number, y: number, z: number) {
       for (let i = 0; i < 3; i++) {
         const a = time * 4 + (i * tau) / 3
         if (!dazed.children[count]) dazed.add(new T.Mesh(shard, gold))
         const star = dazed.children[count++]
-        star.position.set(
-          m.x + 0.58 * Math.cos(a),
-          floor(m.x, m.z) + species[m.id].height + hoverHeight(m.id) + 0.18,
-          m.z + 0.58 * Math.sin(a),
-        )
+        star.position.set(x + 0.58 * Math.cos(a), y, z + 0.58 * Math.sin(a))
         star.scale.set(0.11, 0.21, 0.11)
         star.rotation.y = a
       }
     }
+    if (run?.stunned) stars(hero.position.x, hero.position.y + 2.1, hero.position.z)
+    let shots = 0,
+      tremors = 0
+    for (const m of run?.monsters ?? []) {
+      if (!run || !m.seen?.live || !m.hp) continue
+      if (m.blind) {
+        stars(m.x, floor(m.x, m.z) + species[m.id].height + hoverHeight(m.id) + 0.18, m.z)
+        continue
+      }
+      if (m.id === 2 && m.activity === 'attack' && m.attackLeft <= rhinoWindup) {
+        const shot = (projectiles[shots] ??= createShot())
+        shots++
+        const travel = Math.max(0, 1 - m.attackLeft / 0.28)
+        const from = offset.set(m.x, floor(m.x, m.z) + 1.5, m.z)
+        const to = end.set(run.position.x, floor(run.position.x, run.position.z) + 0.9, run.position.z)
+        shot.visible = true
+        shot.position.lerpVectors(from, to, 0.08 + 0.92 * travel)
+        shot.lookAt(to)
+        const size = travel ? 1 : 0.3 + (0.7 * (rhinoWindup - m.attackLeft)) / (rhinoWindup - 0.28)
+        shot.scale.set(size, size, size + Math.min(4, travel * 6))
+      }
+      if (m.id === earthshaker && m.impactAge < 0.58) {
+        const quake = (quakes[tremors] ??= createQuake())
+        tremors++
+        quake.visible = true
+        const t = m.impactAge / 0.58
+        quake.children.forEach((chip, i) => {
+          const a = 2.4 * i
+          const r = (1 - (1 - t) ** 3) * slam.range * (1 - (i % 5) * 0.09)
+          const x = m.x + Math.sin(a) * r,
+            z = m.z + Math.cos(a) * r
+          chip.position.set(x, floor(x, z) + 0.12 + 4 * t * (1 - t) * (0.3 + (i % 7) * 0.14), z)
+          chip.rotation.set(4 * t, a, 6 * t)
+          chip.scale.setScalar((0.14 + (i % 3) * 0.09) * (1 - t * t))
+        })
+      }
+    }
+    for (let i = shots; i < projectiles.length; i++) projectiles[i].visible = false
+    for (let i = tremors; i < quakes.length; i++) quakes[i].visible = false
     dazed.children.forEach((s, i) => (s.visible = i < count))
     wave.visible = burst.visible = false
     const cast = run?.lastCast

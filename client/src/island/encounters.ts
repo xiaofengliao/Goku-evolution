@@ -24,22 +24,21 @@ export function alertOpacity(time?: number) {
   return time === undefined ? 0.65 : 0.55 + 0.36 * Math.cos(time * Math.PI)
 }
 
-export const rhinoRange = 7.5
+export const guardRange = 10
+export const chaseRadius = 20
 export const rhinoWindup = 0.45
-export const rhinoDamage = 34
-export const strikePeriod = 0.8
+export const rhinoDamage = 30
+export const strikePeriod = 1
 export const smallHp = 20
 export const retaliationDamage = 2
 const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
-const patrolRadius = 7.5
 const patrolPause = 4.5
 export const driller = 4
 export const earthshaker = 9
-export const slam = { alertRange: 6, range: 6, damage: 48, name: '震地', windup: 0.9, period: 1.6 }
-export const drillRange = 3.75
-export const drillAlertRange = 9.375
-export const drillDamage = rhinoDamage * 3
+export const slam = { range: guardRange, damage: 100, name: '震地', windup: 1.5, period: 2, stun: 1 }
+export const drillRange = 3
+export const drillDamage = 200
 export const profiles: Record<
   number,
   {
@@ -48,46 +47,44 @@ export const profiles: Record<
     speed: number
     hp: number
     attack?: {
-      alertRange: number
       range: number
       damage: number
       name: string
       windup: number
       period: number
+      stun?: number
     }
   }
 > = {
   2: {
-    alert: 0,
-    radius: patrolRadius,
+    alert: guardRange,
+    radius: 20,
     speed: rhinoSpeed,
     hp: 160,
     attack: {
-      alertRange: rhinoRange,
-      range: rhinoRange,
+      range: guardRange,
       damage: rhinoDamage,
-      name: '重拳',
+      name: '拳风',
       windup: rhinoWindup,
       period: strikePeriod,
     },
   },
   [driller]: {
-    alert: 0,
-    radius: patrolRadius,
-    speed: rhinoSpeed * 2,
+    alert: guardRange,
+    radius: 0,
+    speed: 6.3,
     hp: 80,
     attack: {
-      alertRange: drillAlertRange,
       range: drillRange,
       damage: drillDamage,
       name: '钻击',
-      windup: rhinoWindup,
-      period: strikePeriod,
+      windup: 0.45,
+      period: 2,
     },
   },
   [earthshaker]: {
-    alert: 0,
-    radius: patrolRadius,
+    alert: guardRange,
+    radius: 0,
     speed: 1.8,
     hp: 120,
     attack: slam,
@@ -104,8 +101,10 @@ export function lootText(id: number) {
   const key = partFor(id)
   return key >= 0 ? partName(key) : '无掉落'
 }
-type Activity = 'counter' | 'patrol' | 'chase' | 'attack' | 'defeated'
+type Activity = 'guard' | 'return' | 'counter' | 'patrol' | 'chase' | 'attack' | 'defeated'
 export const activities: Record<Activity, string> = {
+  guard: '驻守',
+  return: '回位',
   counter: '迎战',
   patrol: '巡逻',
   chase: '追击',
@@ -142,8 +141,9 @@ export class Monster implements Point {
   activity: Activity = 'patrol'
   private wait = 0
   private route: Stop[] = []
-  private offPatrol = false
-  private returnPath: Point[] = []
+  private detour: Point[] = []
+  private detourTarget?: Point
+  private recovery = 0
   private next = 0
   private tuskTime = 0
   // Time relative to the impact. A negative value means the boar is winding up.
@@ -159,8 +159,8 @@ export class Monster implements Point {
     this.moving = false
     this.tuskTime = 0
     this.attackLeft = 0
-    if (this.activity === 'counter' || this.activity === 'attack' || this.activity === 'chase')
-      this.activity = 'patrol'
+    if (this.activity === 'counter') this.activity = 'patrol'
+    if (this.activity === 'attack' || this.activity === 'chase') this.headHome()
   }
   walked = 0
   moving = false
@@ -174,51 +174,76 @@ export class Monster implements Point {
     this.hp = this.maxHp = this.profile.hp
     this.patrol(nav)
   }
-  detects(p: Point, nav: Navigation) {
-    const attack = this.profile.attack
+  detects(p: Point) {
     return (
-      !!attack && !this.blind && this.hp > 0 && distance(this, p) <= attack.alertRange && nav.clear(this, p)
+      !!this.profile.attack &&
+      !this.blind &&
+      this.hp > 0 &&
+      distance(this, p) <= this.profile.alert &&
+      (this.profile.radius > 0 || distance(this.home, p) <= chaseRadius)
     )
   }
+  private headHome() {
+    this.attackLeft = 0
+    this.wait = 0
+    this.next = 0
+    this.detourTarget = undefined
+    this.activity = distance(this, this.home) > 0 ? 'return' : this.profile.radius ? 'patrol' : 'guard'
+  }
   attackLeft = 0
-  private struck = false
   get impactAge() {
-    return this.struck && this.activity === 'attack' && this.profile.attack
-      ? this.profile.attack.period - this.attackLeft
+    const attack = this.profile.attack
+    return attack && this.activity === 'attack' && this.recovery > 0
+      ? attack.period - this.recovery
       : Infinity
   }
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
     const attack = this.profile.attack
     const ready = this.hp > 0 && !this.blind
-    const alerted = attack
-      ? this.detects(player, nav)
-      : engaged && distance(this, player) <= retaliationRange && nav.clear(this, player)
-    if (!ready || !alerted) {
-      this.attackLeft = 0
-      if (this.activity === 'attack' || this.activity === 'chase') this.activity = 'patrol'
-      return 0
-    }
+    const recovery = this.recovery
+    this.recovery = Math.max(0, recovery - seconds)
     if (attack) {
+      const tracking = this.activity === 'attack' || this.activity === 'chase'
+      const gap = distance(this, player)
+      if (!tracking && gap > this.profile.alert) return 0
+      const inTerritory = gap <= chaseRadius && distance(this.home, player) <= chaseRadius
+      // A patrolling rhino can shoot from the edge of its territory, but
+      // cannot be led beyond it. Stationary sentries always return home.
+      const present = gap <= this.profile.alert && (this.profile.radius > 0 || inTerritory)
+      if (!ready || !(present || (tracking && inTerritory))) {
+        if (tracking) this.headHome()
+        return 0
+      }
       this.yaw = Math.atan2(player.x - this.x, player.z - this.z)
-      if (distance(this, player) > attack.range) {
-        this.activity = 'chase'
+      if (gap > attack.range || (this.id !== earthshaker && !nav.clear(this, player))) {
         this.attackLeft = 0
+        if (!inTerritory) {
+          if (tracking) this.headHome()
+        } else {
+          if (this.activity !== 'chase') this.detourTarget = undefined
+          this.activity = 'chase'
+        }
         return 0
       }
       this.activity = 'attack'
       this.moving = false
+    } else if (!ready || !engaged || distance(this, player) > retaliationRange || !nav.clear(this, player)) {
+      this.attackLeft = 0
+      return 0
     }
-    if (!this.attackLeft) {
-      this.struck = false
-      this.attackLeft = attack ? attack.windup : this.id === 6 ? tuskDelay : 0.55
-    }
+    if (!this.attackLeft)
+      this.attackLeft = attack ? Math.max(recovery, attack.windup) : this.id === 6 ? tuskDelay : 0.55
     this.attackLeft -= seconds
     if (this.attackLeft > 1e-9) return 0
-    this.struck = true
     this.attackLeft += attack ? attack.period : this.id === 6 ? tuskPeriod : retaliationPeriod
+    if (attack) this.recovery = this.attackLeft
     return attack?.damage ?? retaliationDamage
   }
   private patrol(nav: Navigation) {
+    if (!this.profile.radius) {
+      this.activity = 'guard'
+      return
+    }
     this.activity = 'patrol'
     this.route = []
     this.next = 0
@@ -246,24 +271,42 @@ export class Monster implements Point {
       this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
       return
     }
-    if (this.activity === 'chase') {
-      // strike() verified a clear path. Move into striking distance before starting a fresh windup.
-      const gap = distance(this, p)
-      const step = Math.min(seconds * this.profile.speed, gap - this.profile.attack!.range + 0.001)
+    if (this.activity === 'chase' || this.activity === 'return') {
+      const returning = this.activity === 'return'
+      const target = returning ? this.home : p
+      const clear = nav.clear(this, target)
+      if (clear) this.detourTarget = undefined
+      else if (!this.detourTarget || distance(this.detourTarget, target) > 1.5) {
+        // Keep detours local even when the two banks of a river are close.
+        // Cache unreachable destinations too, so a stationary target on the
+        // opposite bank doesn't trigger a path search on every frame.
+        const within = (x: number, z: number) => Math.hypot(x - this.home.x, z - this.home.z) <= chaseRadius
+        this.detour = nav.route(this, target, returning ? undefined : within)
+        this.detourTarget = { x: target.x, z: target.z }
+      }
+      const goal = clear ? target : this.detour[0]
+      if (!goal) return
+      const gap = distance(this, goal)
+      const stop = clear && !returning ? this.profile.attack!.range - 0.001 : 0
+      const step = Math.min(seconds * this.profile.speed, gap - stop)
       if (step > 0) {
-        this.x += ((p.x - this.x) * step) / gap
-        this.z += ((p.z - this.z) * step) / gap
+        this.yaw = Math.atan2(goal.x - this.x, goal.z - this.z)
+        this.x += ((goal.x - this.x) * step) / gap
+        this.z += ((goal.z - this.z) * step) / gap
         this.walked += step
         this.moving = true
-        this.wait = 0
-        this.offPatrol = true
+      }
+      if (step >= gap) {
+        this.x = goal.x
+        this.z = goal.z
+        if (!clear) this.detour.shift()
+        if (returning && (clear || !this.detour.length)) {
+          this.moving = false
+          this.activity = this.profile.radius ? 'patrol' : 'guard'
+          this.wait = this.profile.radius ? patrolPause : 0
+        }
       }
       return
-    }
-    // A chase can round a corner. Rejoin the next patrol leg without cutting through terrain.
-    if (this.offPatrol && this.route.length) {
-      this.returnPath = nav.route(this, this.route[this.next])
-      this.offPatrol = false
     }
     while (seconds > 0) {
       if (!this.route.length) return
@@ -271,7 +314,7 @@ export class Monster implements Point {
       this.wait -= rest
       seconds -= rest
       if (seconds <= 0) return
-      const goal = this.returnPath[0] ?? this.route[this.next]
+      const goal = this.route[this.next]
       const length = distance(this, goal)
       const speed = this.profile.speed
       const step = Math.min(length, seconds * speed)
@@ -290,10 +333,6 @@ export class Monster implements Point {
       this.x = goal.x
       this.z = goal.z
       seconds -= step / speed
-      if (this.returnPath.length) {
-        this.returnPath.shift()
-        if (this.returnPath.length) continue
-      }
       this.wait = this.route[this.next].pause ?? 0
       if (++this.next === this.route.length) this.next = 0
     }
