@@ -4,8 +4,6 @@ import type { Expedition } from './exploration.ts'
 import type { Point } from './plan.ts'
 import type { Navigation } from './navigation.ts'
 
-export const initialKi = 100
-export const maxKi = 150
 export const beamDamage = 60
 export const charge = 0.8
 export const beamDuration = charge + 0.4
@@ -26,10 +24,10 @@ export function flightPhase(age: number) {
   }
 }
 export const techniques = {
-  cloud: { name: '筋斗云', cost: 80, range: Infinity },
-  warp: { name: '瞬间移动', cost: 30, range: 30 },
-  beam: { name: '龟派气功', cost: 60, range: 21 },
-  flare: { name: '太阳拳', cost: 60, range: 20 },
+  cloud: { name: '筋斗云', cooldown: 90, range: Infinity },
+  warp: { name: '瞬间移动', cooldown: 12, range: 30 },
+  beam: { name: '龟派气功', cooldown: 20, range: 21 },
+  flare: { name: '太阳拳', cooldown: 30, range: 20 },
 }
 export type Skill = keyof typeof techniques
 export const skills = ['warp', 'beam', 'flare'] as const
@@ -59,7 +57,7 @@ export function contacts(run: Expedition, skill: Skill) {
       m.seen?.live &&
       m.hp > 0 &&
       distance(run.position, m) <= techniques[skill].range &&
-      (skill !== 'flare' || (m.activity !== 'sleep' && !m.blind)),
+      (skill !== 'flare' || !m.blind),
   )
 }
 
@@ -78,7 +76,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
   if (run.respawning) return invalid('现在无法施放')
   if (run.outcome) return invalid('本局已结束')
   if (run.channeling) return invalid('正在施放招式')
-  const error = run.ki < spec.cost ? '气不足 · 还差 ' + (spec.cost - run.ki) + ' 点' : undefined
+  const error = run.cooldown(skill) > 0 ? '冷却中 · ' + Math.ceil(run.cooldown(skill)) + ' 秒' : undefined
   if (aim.skill === 'cloud') {
     if (error) return invalid(error)
     const p = aim.point
@@ -119,7 +117,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
     return {
       error,
       landing,
-      targets: nearby.filter((m) => m.alerts(landing) || m.detects(landing, nav)),
+      targets: nearby.filter((m) => m.detects(landing, nav)),
     }
   }
   const targets = contacts(run, skill)

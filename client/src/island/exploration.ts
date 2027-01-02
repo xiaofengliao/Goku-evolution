@@ -1,10 +1,10 @@
-import { supplies, type Plant, type SupplyKind } from './supplies.ts'
+import { Gear, partFor } from './gear.ts'
 import { viewport, inFrame, focusHeight, type Viewport } from './view.ts'
 import { floor, crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
-import { distance, reach, pickupRadius, Monster } from './encounters.ts'
-import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
+import { distance, reach, Monster } from './encounters.ts'
+import { limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
   cloudDuration,
   cloudCharge,
@@ -12,8 +12,6 @@ import {
   beamDuration,
   blindDuration,
   charge,
-  initialKi,
-  maxKi,
   plan,
   techniques,
   type Aim,
@@ -21,16 +19,16 @@ import {
   type Skill,
 } from './techniques.ts'
 import { travelHeight } from './pace.ts'
-import { radiusOf, inRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
+import { scatter, dropSite, replacePatrol, restockSeconds, type Layout } from './placements.ts'
 
-export { screen, inRange, senseRange, pickupRadius }
-export const maxSpirit = 40
-export const initialSpirit = maxSpirit / 2
-export const cost = 30
 export const duration = 8 * 60
-export const pickupSeconds = 2
 export const fullHp = 600
-const resourceCaps = { spirit: maxSpirit, ki: maxKi, hp: fullHp }
+export const digSeconds = 1.5,
+  digCD = 10,
+  digRadius = 2
+export const radarHalf = 25,
+  senseHalf = 150,
+  clueSize = 30
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -64,27 +62,21 @@ function classify() {
   return { types, total }
 }
 let classification: ReturnType<typeof classify> | undefined
-export type Area = {
-  total: number
-  land: number
-  known: number
-  water: number
-  ridge: number
+// Survey squares are unions of whole 30-tile cells. Overlapping casts
+// cannot be used to triangulate a more precise location by clipping a cell.
+export function senseCenter(p: Point) {
+  const axis = (v: number, min: number, size: number) =>
+    min + Math.max(senseHalf, Math.min(size - senseHalf, Math.round((v - min) / clueSize) * clueSize))
+  return { x: axis(p.x, grid.west, grid.width), z: axis(p.z, grid.north, grid.height) }
 }
-type OrbState = 'ground' | 'carried' | 'collected'
-type Observation = Point & { at: number; live: boolean; state?: OrbState }
-export type Orb = Point & {
-  state: OrbState
-  seen?: Observation
-  found?: number
-  taken?: number
-  source?: 'camera' | 'sense'
-}
-export type Supply = Plant & { state: 'ground' | 'collected'; seen?: Observation; taken?: number }
-export type Collectible = Orb | Supply
-export const pickupDuration = (item: Collectible) =>
-  'kind' in item ? supplies[item.kind].seconds : pickupSeconds
-export type Pulse = Point & { time: number; land: number; found: number }
+const clueCenter = (p: Point) => ({
+  x: grid.west + (Math.floor((p.x - grid.west) / clueSize) + 0.5) * clueSize,
+  z: grid.north + (Math.floor((p.z - grid.north) / clueSize) + 0.5) * clueSize,
+})
+const inside = (c: Point, p: Point) =>
+  p.x >= c.x - senseHalf && p.x < c.x + senseHalf && p.z >= c.z - senseHalf && p.z < c.z + senseHalf
+export type Orb = Point & { state: 'buried' | 'collected'; hint?: Point; taken?: number; found?: number }
+export type Pulse = Point & { time: number; found: number; lost: number[] }
 export type Outcome = 'complete' | 'timeout'
 
 export class Expedition {
@@ -94,7 +86,8 @@ export class Expedition {
   readonly position: Point
   readonly seed?: number
   readonly balls: Orb[]
-  readonly plants: Supply[]
+  readonly cleared = new Uint8Array(cells)
+  private lastSweep = -1
   readonly monsters: Monster[]
   private readonly nav: Navigation
   private readonly inView: (p: Point) => boolean
@@ -102,17 +95,22 @@ export class Expedition {
   pursuing?: Monster
   fighting?: Monster
   defeated = 0
-  lastDefeat?: { id: number; ki: number; spirit: number }
-  earned = 0
-  lastHarvest?: { kind: SupplyKind; amount: number }
+  lastDefeat?: { id: number; part: number; stored: boolean }
+  readonly gear = new Gear()
+  private readonly breakRandom: () => number
+  private readonly patrolRandom: () => number
+  private readonly respawns = new Map<number, number>()
+  private lastCombat = -Infinity
+  private healing = 0
   hp = fullHp
   deaths = 0
   respawning = 0
   lost?: number
   lastHit?: { at: number; attacker: Monster; damage: number; interrupted: boolean }
   // The command survives the approach. Only the timed part drives the HUD and pose.
-  pickupTarget?: Collectible
-  pickup?: { item: Collectible; seconds: number }
+  digReady = 0
+  digging?: { seconds: number }
+  lastDig?: Point & { at: number; index: number }
   private readonly dropRandom: () => number
   readonly pulses: Pulse[] = []
   private visited = new Uint8Array(cells)
@@ -126,18 +124,19 @@ export class Expedition {
   distance = 0
   repeated = 0
   elapsed = 0
-  ki = initialKi
-  private partialKi = 0
+  private ready: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
+  cooldown(skill: Skill) {
+    return Math.max(0, this.ready[skill] - this.elapsed)
+  }
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast
-  spirit = initialSpirit
   collected = 0
   outcome?: Outcome
 
   constructor(
     nav: Navigation,
     layout: Layout = scatter(nav),
-    inView: (p: Point) => boolean = () => true,
+    inView: (p: Point) => boolean = () => false,
     view = viewport(),
   ) {
     this.view = view
@@ -145,16 +144,10 @@ export class Expedition {
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
     this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
-    this.plants = (layout.supplies ?? []).map(({ x, z, kind }) => ({ x, z, kind, state: 'ground' }))
-    this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
+    this.breakRandom = randomSource((this.seed ?? 42) ^ 0xab4810)
+    this.patrolRandom = randomSource((this.seed ?? 42) ^ 0xfec812)
+    this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'buried' }))
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
-    for (const m of this.monsters) {
-      if (m.id !== 0) continue
-      const ball = this.balls
-        .filter((b) => b.state === 'ground')
-        .sort((a, b) => distance(m, a) - distance(m, b))[0]
-      if (ball) m.hideWith(ball, ball)
-    }
     this.nav = nav
     this.visit(this.position)
     this.scan()
@@ -217,57 +210,6 @@ export class Expedition {
       }
     if (changed) this.revision++
   }
-  // Count land already seen, never objects. Outside the rectangular world is sea.
-  private survey(center: Point, range: number, apply: boolean): Area {
-    if (
-      !Number.isFinite(center.x + center.z) ||
-      Math.abs(center.x - midX) > limits.x + radiusOf(range) ||
-      Math.abs(center.z - midZ) > limits.z + radiusOf(range)
-    ) {
-      return { total: 0, known: 0, land: 0, ridge: 0, water: 0 }
-    }
-    const radius = radiusOf(range)
-    const cx = center.x - grid.west - 0.5,
-      cz = center.z - grid.north - 0.5
-    let land = 0,
-      known = 0,
-      water = 0,
-      ridge = 0,
-      changed = false
-    // Rasterise horizontal chords at tile centres. The outer three tiles
-    // soften the fog but never extend the actual discovery radius.
-    for (let j = Math.ceil(cz - radius); j <= cz + radius; j++) {
-      const z2 = (j - cz) ** 2
-      const half = Math.sqrt(Math.max(0, radius * radius - z2))
-      for (let i = Math.ceil(cx - half); i <= cx + half; i++) {
-        if (j < 0 || j >= grid.height || i < 0 || i >= grid.width) {
-          water++
-          continue
-        }
-        const k = j * grid.width + i
-        if (this.fog[k]) known++
-        else if (this.terrain.types[k] === 1) land++
-        else if (this.terrain.types[k] === 2) ridge++
-        else water++
-        if (!apply || this.clarity[k] === 255) continue
-        const edge = Math.min(1, (radius * radius - z2 - (i - cx) ** 2) / (6 * radius - 9))
-        const value = Math.round(32 + 223 * edge * edge * (3 - 2 * edge))
-        if (value > this.clarity[k]) {
-          this.clarity[k] = value
-          this.fog[k] = 1
-          changed = true
-        }
-      }
-    }
-    if (changed) {
-      this.revealed += land
-      this.revision++
-    }
-    return { total: land + known + water + ridge, land, known, water, ridge }
-  }
-  preview() {
-    return this.survey(this.position, senseRange, false)
-  }
   get channeling() {
     const cast = this.lastCast
     if (!cast) return false
@@ -289,9 +231,9 @@ export class Expedition {
     const result = this.previewSkill(aim)
     if (result.error) return false
     const { skill } = aim
-    this.ki -= techniques[skill].cost
+    this.ready[skill] = this.elapsed + techniques[skill].cooldown
     this.uses[skill]++
-    if (skill !== 'flare') this.cancelPickup()
+    if (skill !== 'flare') this.stopDig()
     this.fighting = undefined
     const from = { ...this.position }
     const target = aim.skill === 'beam' ? aim.target : undefined
@@ -308,10 +250,10 @@ export class Expedition {
       this.visit(to)
       for (const m of this.monsters) {
         m.strike(to, this.nav, 0, false)
-        if (m.activity !== 'sleep' || this.inView(m)) m.advance(to, this.nav, 0)
+        m.advance(to, this.nav, 0)
       }
     } else if (target) {
-      target.wake()
+      this.lastCombat = this.elapsed
     } else {
       for (const m of result.targets) m.dazzle(blindDuration)
     }
@@ -322,7 +264,7 @@ export class Expedition {
     if (this.outcome || this.respawning || this.channeling) return
     let best: Monster | undefined
     for (const m of this.monsters) {
-      if (!m.seen?.live || m.activity === 'sleep' || distance(this.position, m) > reach) continue
+      if (!m.seen?.live || distance(this.position, m) > reach) continue
       if (
         (!best || distance(this.position, m) < distance(this.position, best)) &&
         this.nav.clear(this.position, m)
@@ -336,7 +278,7 @@ export class Expedition {
   }
   select(m?: Monster) {
     if (m && (this.respawning || !m.seen?.live || !this.monsters.includes(m) || !m.hp)) return false
-    this.cancelPickup()
+    this.stopDig()
     this.locked = m
     return true
   }
@@ -353,8 +295,7 @@ export class Expedition {
       !this.nav.clear(this.position, m)
     )
       return false
-    this.cancelPickup()
-    m.wake()
+    this.stopDig()
     this.pursuing = undefined
     this.fighting = m
     return true
@@ -362,88 +303,95 @@ export class Expedition {
   pursuitRoute(target: Monster) {
     return this.nav.route(this.position, target, this.known)
   }
-  // Only the renderer knows the current zoom, pitch and screen aspect ratio.
-  checkEscapes() {
-    if (this.outcome) return false
-    let escaped = false
-    for (const m of this.monsters) {
-      const ball = m.carrying
-      if (!ball || m.activity === 'sleep' || this.inView(m)) continue
-      if (this.pursuing === m) this.pursuing = undefined
-      if (this.fighting === m) this.fighting = undefined
-      if (this.locked === m) this.locked = undefined
-      if (this.lastCast?.target === m) this.lastCast.target = undefined
-      // Keep the carried orb, remaining health, and sightings.
-      m.hideWith(ball, m)
-      this.observe(m)
-      this.observe(ball)
-      escaped = true
-    }
-    return escaped
-  }
   get canSense() {
-    return !this.outcome && !this.respawning && !this.channeling && this.spirit >= cost
+    return this.gear.complete && !this.outcome && !this.channeling && !this.respawning && !this.digging
   }
-  sense() {
-    const center = this.position
-    if (!this.canSense || !Number.isFinite(center.x + center.z) || index(center.x, center.z) < 0) return
-    this.spirit -= cost
-    const area = this.survey(center, senseRange, true)
-    const found = this.scan(center)
-    const pulse = { x: center.x, z: center.z, time: this.elapsed, land: area.land, found }
+  sense(point: Point) {
+    if (!this.canSense || !Number.isFinite(point.x + point.z) || index(point.x, point.z) < 0) return
+    const center = senseCenter(point)
+    const lost = this.gear.use(this.breakRandom)!
+    const hints: Point[] = []
+    for (const b of this.balls) {
+      if (b.state === 'buried' && inside(center, b)) {
+        b.hint = clueCenter(b)
+        b.found ??= this.elapsed
+        hints.push(b.hint)
+      }
+    }
+    const x0 = center.x - senseHalf - grid.west,
+      z0 = center.z - senseHalf - grid.north
+    for (let j = z0; j < z0 + 2 * senseHalf; j++) {
+      const start = j * grid.width + x0
+      this.cleared.fill(1, start, start + 2 * senseHalf)
+      for (let k = start; k < start + 2 * senseHalf; k++) {
+        if (!this.fog[k] && this.terrain.types[k] === 1) this.revealed++
+        this.fog[k] = 1
+        this.clarity[k] = 255
+      }
+    }
+    for (const p of hints) {
+      const left = index(p.x - clueSize / 2, p.z - clueSize / 2)
+      for (let j = 0; j < clueSize; j++) {
+        const start = left + j * grid.width
+        this.cleared.fill(0, start, start + clueSize)
+      }
+    }
+    const pulse = { ...center, time: this.elapsed, found: hints.length, lost }
     this.pulses.push(pulse)
+    this.revision++
+    this.scan(center)
     return pulse
   }
-  private observe(item: Monster | Collectible, pulse?: Point) {
-    const live = inFrame(this.view, this.position, this.eye, item, item instanceof Monster ? 1 : undefined)
-    if (live || (pulse && inRange(pulse, item, senseRange))) {
-      if (item instanceof Monster) {
-        item.seen ??= {
-          x: item.x,
-          z: item.z,
-          at: this.elapsed,
-          live,
-          activity: item.activity,
-          hp: item.hp,
-          blind: item.blind,
-        }
-        item.seen.activity = item.activity
-        item.seen.hp = item.hp
-        item.seen.blind = item.blind
-      } else {
-        item.seen ??= { x: item.x, z: item.z, at: this.elapsed, live }
-        item.seen.state = item.state
-      }
-      const memory = item.seen
-      memory.x = item.x
-      memory.z = item.z
-      memory.live = live
-      memory.at = this.elapsed
-    } else if (item.seen) {
-      // Never substitute the real out-of-range position for the last sighting.
-      item.seen.live = false
+  get signal() {
+    let closest = Infinity
+    for (const b of this.balls) {
+      if (
+        b.state === 'buried' &&
+        Math.abs(b.x - this.position.x) <= radarHalf &&
+        Math.abs(b.z - this.position.z) <= radarHalf
+      )
+        closest = Math.min(closest, distance(b, this.position))
     }
+    return closest === Infinity
+      ? 0
+      : closest <= digRadius
+        ? 5
+        : closest <= 6
+          ? 4
+          : closest <= 12
+            ? 3
+            : closest <= 20
+              ? 2
+              : 1
+  }
+  private sweep() {
+    const { x, z } = this.position
+    const cell = index(x, z)
+    if (cell === this.lastSweep || this.signal) return
+    this.lastSweep = cell
+    // Only mark complete tiles covered by a silent sweep.
+    const l = Math.max(0, Math.ceil(x - grid.west - radarHalf)),
+      r = Math.min(grid.width, Math.floor(x - grid.west + radarHalf))
+    const bottom = Math.min(grid.height, Math.floor(z - grid.north + radarHalf))
+    for (let j = Math.max(0, Math.ceil(z - grid.north - radarHalf)); j < bottom; j++) {
+      this.cleared.fill(1, j * grid.width + l, j * grid.width + r)
+    }
+    this.revision++
   }
   private scan(pulse?: Point) {
     this.eye = focusHeight(this.position)
-    if (!pulse) this.surveyView()
-    let found = 0
-    for (const b of this.plants) if (b.state === 'ground') this.observe(b, pulse)
-    for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
-    if (!this.selected) this.locked = undefined
-    for (const ball of this.balls) {
-      if (ball.state === 'collected') continue
-      const known = !!ball.seen
-      this.observe(ball, pulse)
-      if (!ball.seen) continue
-      if (ball === this.pickupTarget && ball.seen.state !== 'ground') this.cancelPickup()
-      if (ball.found === undefined) {
-        ball.found = this.elapsed
-        ball.source = pulse ? 'sense' : 'camera'
-      }
-      if (!known) found++
+    if (!pulse) {
+      this.surveyView()
+      this.sweep()
     }
-    return found
+    for (const m of this.monsters) {
+      if (!m.hp) continue
+      const live = inFrame(this.view, this.position, this.eye, m, 1)
+      if (live || (pulse && inside(pulse, m))) {
+        m.seen = { x: m.x, z: m.z, at: this.elapsed, live, hp: m.hp, activity: m.activity, blind: m.blind }
+      } else if (m.seen) m.seen.live = false
+    }
+    if (!this.selected) this.locked = undefined
   }
   private visit(p: Point) {
     const cell = index(p.x, p.z)
@@ -453,24 +401,11 @@ export class Expedition {
       this.previousCell = cell
     }
   }
-  private gainKi(points: number) {
-    const gain = Math.min(points, maxKi - this.ki)
-    this.ki += gain
-    if (this.ki === maxKi) this.partialKi = 0
-    return gain
-  }
-  private recoverKi(seconds: number) {
-    if (this.ki >= maxKi) return
-    this.partialKi += seconds
-    const whole = Math.floor(this.partialKi + 1e-9)
-    if (!whole) return
-    this.partialKi = Math.max(0, this.partialKi - whole)
-    this.gainKi(whole)
-  }
   private hurt(attacker: Monster, damage: number) {
-    this.lastHit = { at: this.elapsed, attacker, damage, interrupted: !!this.pickup }
+    this.lastCombat = this.elapsed
+    this.lastHit = { at: this.elapsed, attacker, damage, interrupted: !!this.digging }
     this.hp = Math.max(0, this.hp - damage)
-    if (this.pickup || !this.hp) this.cancelPickup()
+    if (this.digging || !this.hp) this.stopDig()
     if (this.hp) return
     this.deaths++
     this.respawning = reviveSeconds
@@ -484,82 +419,54 @@ export class Expedition {
         this.lost = i
     }
     if (this.lost !== undefined) {
-      const { found, source } = this.balls[this.lost]
-      const occupied = [...this.balls, ...this.plants].filter((b) => b.state !== 'collected')
+      const occupied = this.balls.filter((b) => b.state === 'buried')
       this.balls[this.lost] = {
         ...dropSite(this.nav, this.position, occupied, this.dropRandom),
-        state: 'ground',
-        found,
-        source,
+        state: 'buried',
       }
+      // Old negative results no longer exclude the newly buried ball.
+      this.cleared.fill(0)
+      this.lastSweep = -1
+      this.revision++
       this.collected--
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
-  // Calculate the usable gain at the moment of harvest, after any passive regen.
-  harvestGain(item: Supply) {
-    const { resource, amount } = supplies[item.kind]
-    return Math.min(amount, Math.max(0, resourceCaps[resource] - this[resource]))
-  }
-  requestPickup(item: Collectible) {
-    if (
-      this.outcome ||
-      this.respawning ||
-      this.channeling ||
-      ('kind' in item ? !this.plants.includes(item) : !this.balls.includes(item)) ||
-      item.seen?.state !== 'ground'
-    )
+  dig() {
+    if (this.elapsed < this.digReady || this.digging || this.outcome || this.respawning || this.channeling)
       return false
-    if (this.pickupTarget === item) return true
-    this.locked = this.pursuing = this.fighting = undefined
-    this.pickupTarget = item
-    this.pickup = undefined
-    this.gather(0)
+    this.fighting = this.pursuing = undefined
+    this.digging = { seconds: 0 }
+    this.digReady = this.elapsed + digCD
     return true
   }
-  cancelPickup() {
-    this.pickupTarget = undefined
-    this.pickup = undefined
+  stopDig() {
+    this.digging = undefined
   }
-  private gather(seconds: number) {
-    const item = this.pickupTarget
-    if (!item || item.state !== 'ground') return
-    if (distance(this.position, item) > pickupRadius || !this.nav.clear(this.position, item)) {
-      if (this.pickup) this.cancelPickup()
-      return
-    }
-    this.pickup ??= { item, seconds: 0 }
-    this.pickup.seconds += seconds
-    if (this.pickup.seconds + 1e-9 < pickupDuration(item)) return
-    this.observe(item)
-    this.cancelPickup()
-    if ('kind' in item) {
-      const { resource } = supplies[item.kind]
-      const gain = this.harvestGain(item)
-      if (resource === 'ki') this.gainKi(gain)
-      else this[resource] += gain
-      this.lastHarvest = { kind: item.kind, amount: gain }
-      if (resource === 'spirit') this.earned += gain
-    } else if (item.found === undefined) {
-      item.found = this.elapsed
-      item.source = 'camera'
-    }
-    item.state = item.seen!.state = 'collected'
-    item.taken = this.elapsed
-    if ('kind' in item) return
-    if (++this.collected === this.balls.length) this.outcome = 'complete'
+  private excavate(dt: number) {
+    if (!this.digging) return
+    this.digging.seconds += dt
+    if (this.digging.seconds + 1e-8 < digSeconds) return
+    this.stopDig()
+    const i = this.balls.findIndex((b) => b.state === 'buried' && distance(b, this.position) <= digRadius)
+    this.lastDig = { ...this.position, index: i, at: this.elapsed }
+    if (i === -1) return
+    const b = this.balls[i]
+    b.state = 'collected'
+    b.hint = undefined
+    b.taken = this.elapsed
+    b.found ??= this.elapsed
+    this.revision++
+    if (++this.collected === 7) this.outcome = 'complete'
   }
   advance(p: Point, seconds: number, movementSeconds = seconds, updateSight = true) {
     if (this.outcome) return
-    if (this.elapsed + seconds >= duration) {
-      this.elapsed = duration
-      this.outcome = 'timeout'
-      this.cancelPickup()
-      return
-    }
+    const until = Math.min(duration, this.elapsed + seconds)
+    seconds = until - this.elapsed
     const moving =
       !this.respawning && !this.channeling && (this.position.x !== p.x || this.position.z !== p.z)
     if (moving) {
+      this.stopDig()
       const { x, z } = this.position
       this.fighting = undefined
       const length = Math.hypot(x - p.x, z - p.z, travelHeight(x, z) - travelHeight(p.x, p.z))
@@ -568,8 +475,7 @@ export class Expedition {
       if (this.returning) this.repeated += length
       Object.assign(this.position, { x: p.x, z: p.z })
     }
-    // Split slow frames around combat and pickup deadlines. Normal render ticks use one pass.
-    const until = this.elapsed + seconds
+    // Split slow frames around combat and dig deadlines. Normal render ticks use one pass.
     do {
       const cast = this.lastCast
       const impact = cast?.target ? cast.at + charge : Infinity
@@ -584,7 +490,28 @@ export class Expedition {
         launch > previous ? launch : Infinity,
         arrival > previous ? arrival : Infinity,
       )
+      if (this.elapsed >= duration) {
+        this.outcome = 'timeout'
+        this.stopDig()
+        return
+      }
       const dt = this.elapsed - previous
+      this.gear.tick(dt)
+      for (const [i, at] of this.respawns)
+        if (this.elapsed + 1e-8 >= at) {
+          const old = this.monsters[i]
+          const site = replacePatrol(
+            this.nav,
+            old.home,
+            old.id,
+            i,
+            this.monsters,
+            this.inView,
+            this.patrolRandom,
+          )
+          this.monsters[i] = new Monster(site, i, this.nav)
+          this.respawns.delete(i)
+        }
       const motion = seconds ? (movementSeconds * dt) / seconds : 0
       if (this.respawning) {
         for (const m of this.monsters) m.advance(absent, this.nav, motion, false, dt)
@@ -607,7 +534,13 @@ export class Expedition {
         }
         continue
       }
-      if (!moving && previous >= arrival) this.recoverKi(dt)
+      if (this.fighting || cast?.target) this.lastCombat = this.elapsed
+      if (this.elapsed > this.lastCombat + 5 && this.hp < fullHp) {
+        this.healing += Math.min(dt, this.elapsed - this.lastCombat - 5) * 15
+        const gain = Math.floor(this.healing + 1e-8)
+        this.hp = Math.min(fullHp, this.hp + gain)
+        this.healing -= gain
+      }
       for (const m of this.monsters) {
         const engaged = m === this.fighting || m === cast?.target
         if (!m.profile.attack && !engaged && !m.attackLeft) continue
@@ -616,7 +549,7 @@ export class Expedition {
         if (!this.hp) break
       }
       if (!this.hp) continue
-      this.gather(dt)
+      this.excavate(dt)
       if (this.outcome) break
       this.advanceMonsters(dt, motion)
       if (cast?.target && this.elapsed >= impact) {
@@ -632,20 +565,16 @@ export class Expedition {
     if (updateSight && !this.respawning && !this.airborne) this.scan()
   }
   private defeatedMonster(m: Monster) {
-    const reward = m.profile.bounty
-    const ki = reward ? this.gainKi(reward.ki) : 0
-    const spirit = reward ? Math.min(reward.spirit, maxSpirit - this.spirit) : 0
-    this.spirit += spirit
-    this.earned += spirit
-    this.lastDefeat = { id: m.id, ki, spirit }
+    const part = partFor(m.id)
+    m.seen = undefined
+    this.lastDefeat = { id: m.id, part, stored: this.gear.take(part) }
+    this.respawns.set(this.monsters.indexOf(m), this.elapsed + restockSeconds)
     this.defeated++
     this.fighting = undefined
   }
   private advanceMonsters(seconds: number, movementSeconds: number) {
     for (const m of this.monsters) {
-      // A zoomed-in or portrait camera may show less than the alarm ellipse.
-      // Offscreen sleepers stay put until their alarm and the view both overlap.
-      if (m.activity === 'sleep' && (!m.alerts(this.position) || !this.inView(m))) continue
+      if (!m.hp) continue
       if (m !== this.fighting) {
         const threatened = m === this.pursuing || m === this.lastCast?.target
         m.advance(this.position, this.nav, movementSeconds, threatened, seconds)

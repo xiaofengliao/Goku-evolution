@@ -1,17 +1,15 @@
-import { divineView, islandRelief } from './vision'
+import { islandRelief } from './vision'
 import { cloudRide } from './cloud-ride'
 import { focusHeight, initialZoom, minZoom, zoomStep, viewport } from './view'
-import { islandPlants } from './plants'
-import { supplyText } from './supplies'
 import { questUi } from './quest-ui'
-import { techniqueMenu, shortcut } from './tech-menu'
+import { equipmentHud, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
 import { encounterDisplay } from './encounter-display'
 import { distance, shownHp } from './encounters'
 import { species } from './creatures'
 import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
-import { Expedition, type Collectible } from './exploration'
+import { Expedition } from './exploration'
 import { journal } from './journal'
 import { journey } from './journey'
 import { veil } from './fog'
@@ -36,6 +34,7 @@ import { radar } from './radar'
 import './style.css'
 import './hunt.css'
 import './story.css'
+import './expedition.css'
 
 const byId = (id: string) => document.getElementById(id)!
 const canvas = byId('island') as HTMLCanvasElement
@@ -77,7 +76,6 @@ function start() {
   const nav = new Navigation()
   const gallery = roamLayout(nav)
   const samples = gallery.wildlife
-  const plants = islandPlants(scene, gallery.supplies)
   const encounters = encounterDisplay(scene, targetMonster, samples)
 
   const pos = { ...spawn }
@@ -119,7 +117,7 @@ function start() {
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
     byId('controlsHelp').textContent = '左下拖动快跑，点怪选中，再点同一只怪追击连拳。'
-    byId('skillHelp').textContent = '点地移动，轻触拾取或采集。瞬移可点小地图选落点。'
+    byId('skillHelp').textContent = '点地移动，雷达满格按挖掘。瞬移可点小地图选落点。'
   }
   function resize() {
     releaseInputs()
@@ -142,40 +140,24 @@ function start() {
   )
   marker.renderOrder = 5
   scene.add(marker)
-  function go(target: Point, item?: Collectible) {
+  function go(target: Point, planned?: Point[]) {
     if (stick.active) return
     if (run?.channeling) return notify('正在施放招式')
-    if (run && item) {
-      if (run.pickupTarget === item) return
-      if (!run.requestPickup(item)) {
-        return notify('kind' in item ? '植物已采集' : '龙珠已不在地面')
-      }
-      log.dismissHint()
-      prizes.select('kind' in item ? undefined : run.balls.indexOf(item))
-    } else {
-      run?.cancelPickup()
-      cancelAttack()
-    }
+    run?.stopDig()
+    cancelAttack()
     setAim()
     taps.clear()
-    if (run?.pickup) {
-      route = []
-      pace.stop()
-      return
-    }
-    route = nav.route(pos, target, run?.known)
+    route = planned ?? nav.route(pos, target)
     const end = route[route.length - 1]
     if (Math.abs(target.x - midX) > limits.x || Math.abs(target.z - midZ) > limits.z)
       notify('目的地在区域外，前往最近的边界')
-    else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74)
-      notify(run ? '先前往已探明的可达位置' : '前往最近可站立的位置')
+    else if (Math.hypot(end.x - target.x, end.z - target.z) > 0.74) notify('前往最近可站立的位置')
     marker.position.set(end.x, Math.max(0, floor(end.x, end.z)) + 0.08, end.z)
   }
   const map = radar(
     byId('map') as HTMLCanvasElement,
     pos,
     nav,
-    gallery,
     go,
     (destination) => {
       route = []
@@ -187,34 +169,26 @@ function start() {
       pace.stop()
       renderer.shadowMap.needsUpdate = true
     },
-    select,
     () => onCast('cloud'),
   )
   const ride = cloudRide(scene)
   let relief: ReturnType<typeof islandRelief> | undefined
   const aerialTerrain = () => (relief ??= islandRelief(map.base, map.scale))
-  const vision = divineView(scene, aerialTerrain, () => {
-    mist(run)
-    log.update()
-  })
   let backdrop: ReturnType<typeof islandRelief> | undefined
   function activateSense() {
-    if (!run?.canSense || vision.active) return
+    if (!run?.canSense)
+      return notify(run?.gear.complete ? '请等当前动作完成' : '神识不可用 · 先补齐背包中缺失的零件')
     pauseInput()
     log.dismissHint()
-    vision.start(run, camera.zoom)
-    overlay.hidden = true
+    map.open(route, 'sense')
   }
-  const menu = techniqueMenu(
-    () => run,
-    map.localMap,
-    () => {
-      setAim()
-      angle.close()
-      releaseInputs()
-    },
-    onCast,
-  )
+  function dig() {
+    if (!run || !run.dig()) return
+    pauseInput()
+    route = []
+    pace.stop()
+  }
+  byId('dig').onclick = dig
   function onCast(skill: Skill) {
     setAim()
     if (skill !== 'flare') {
@@ -253,10 +227,7 @@ function start() {
   function setAim(action?: Action) {
     if (action) {
       if (!run || run.respawning || run.channeling) return
-      if (run.ki < techniques[action].cost) {
-        setAim()
-        return notify(techniques[action].name + '需要 ' + techniques[action].cost + ' 气')
-      }
+      if (run.cooldown(action)) return notify(techniques[action].name + '冷却中')
     }
     if (aiming === action) return
     if (aiming) actions[aiming].classList.remove('primed')
@@ -284,12 +255,9 @@ function start() {
     return roamSelection
   }
   function select(i?: number) {
-    prizes.select()
     if (run) {
       const m = i === undefined ? undefined : run.monsters[i]
-      const collecting = !!run.pickupTarget
       if (!run.select(m)) return
-      if (collecting) route = []
       if (run.pursuing && run.pursuing !== m) {
         run.pursuing = undefined
         route = []
@@ -385,12 +353,12 @@ function start() {
     }
   }
   function openMap(fly = false) {
-    if (run?.channeling || vision.active) return
-    if (fly && (!run || run.ki < techniques.cloud.cost)) return notify('筋斗云需要 80 气')
+    if (run?.channeling) return
+    if (fly && (!run || run.cooldown('cloud'))) return notify('筋斗云冷却中')
     setAim()
     angle.close()
     releaseInputs()
-    map.open(route, fly)
+    map.open(route, fly ? 'cloud' : 'walk')
   }
   document.querySelector<HTMLButtonElement>('#deck [data-skill="cloud"]')!.onclick = () => openMap(true)
   byId('chart').onclick = (e) => {
@@ -408,7 +376,6 @@ function start() {
   function home(point: Point = spawn) {
     setAim()
     roamSelection = undefined
-    prizes.select()
     cancelAttack()
     route = []
     Object.assign(pos, point)
@@ -437,6 +404,7 @@ function start() {
     () => reset('title'),
     log.open,
   )
+  const equipment = equipmentHud(() => run, notify)
   const quest = questUi(() => run)
   function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
     return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)
@@ -445,7 +413,7 @@ function start() {
     camera.zoom = initialZoom
     run =
       mode === 'hunt'
-        ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed)), toadVisible, currentView())
+        ? new Expedition(nav, scatter(nav, code ?? randomSeed(run?.seed)), onScreen, currentView())
         : undefined
     home(run?.position)
     map.setRun(run)
@@ -456,10 +424,10 @@ function start() {
     notify(
       touch
         ? run
-          ? '点选怪物，再点同一只怪连拳 · 点地移动 · 轻触物品采集'
+          ? '点神识标记线索 · 雷达满格后点挖掘'
           : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键点怪连拳、点地移动、点物品拾取 · 左键选择'
+          ? '按 F 选区探查 · 右键移动或连拳 · 雷达满格按 Q 挖掘'
           : '右键移动 · 左键选目标 · Y 详情',
       6,
     )
@@ -478,21 +446,7 @@ function start() {
   }
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
-    if (vision.active) {
-      // Keep native dialog focus, button activation and Escape. Never repeat a cast.
-      if (e.repeat || !['Tab', 'Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) e.preventDefault()
-      return
-    }
-    if (
-      e.ctrlKey ||
-      e.metaKey ||
-      e.altKey ||
-      log.launch.open ||
-      story.busy() ||
-      menu.dialog.open ||
-      run?.respawning
-    )
-      return
+    if (e.ctrlKey || e.metaKey || e.altKey || log.launch.open || story.busy() || run?.respawning) return
     if (log.dialog.open) {
       if (e.code === 'KeyP' && !e.repeat && !run?.outcome) log.dialog.close()
       return
@@ -520,15 +474,14 @@ function start() {
     }
     const skill = shortcut(e.code)
     if (run && skill && !e.repeat) {
-      if (e.shiftKey) menu.open(skill)
-      else if (skill === 'flare') solarFlare()
+      if (skill === 'flare') solarFlare()
       else setAim(skill)
       return
     }
+    if (run && e.code === 'KeyQ' && !e.repeat) return dig()
     if (run && ['KeyW', 'KeyE', 'KeyR', 'KeyF', 'KeyS'].includes(e.code)) {
       e.preventDefault()
       if (e.repeat) return
-      if (e.code === 'KeyF' && !run.canSense) return
       switch (e.code) {
         case 'KeyW':
           return setAim('warp')
@@ -540,7 +493,7 @@ function start() {
           return activateSense()
         case 'KeyS':
           setAim()
-          run.cancelPickup()
+          run.stopDig()
           cancelAttack()
           route = []
           return
@@ -588,10 +541,6 @@ function start() {
   function targetAt(e: PointerEvent, hit?: T.Intersection) {
     const pixels = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
     const pick = new ScenePick(ray, hit?.distance ?? Infinity, pixels, e.pointerType !== 'mouse')
-    if (!aiming) {
-      prizes.pick(pick)
-      plants.pick(pick)
-    }
     if (run || e.button === 0) book.pick(pick, run)
     return pick.target
   }
@@ -647,26 +596,7 @@ function start() {
     const target = start ?? targetAt(e, hit)
     if (target?.kind === 'monster') return targetMonster(target.index, e)
     if (aiming) return notify('请点选怪物')
-    // Right-click (or a direct touch) orders movement and collection together.
-    // A mouse left-click only selects the object or inspects a plant.
-    const order = e.button === 2 || e.pointerType === 'touch' || e.pointerType === 'pen'
-    if (target?.kind === 'supply') {
-      const item = run?.plants[target.index]
-      const plant = item ?? gallery.supplies[target.index]
-      if (!order) {
-        if (run?.pickupTarget !== plant) select()
-        return notify(supplyText(plant.kind, item && run?.harvestGain(item)) + (run ? ' · 右键采集' : ''))
-      }
-      return go(plant, item)
-    }
-    const orb = target && prizes.destination(target.index, run)
-    if (orb && order) return go(orb, run?.balls[target.index])
-    if (!order) {
-      if (orb && run?.pickupTarget === orb) return
-      select()
-      if (orb) prizes.select(target.index)
-      return
-    }
+    if (e.button !== 2 && e.pointerType === 'mouse') return select()
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   window.addEventListener('blur', releaseInputs)
@@ -674,16 +604,7 @@ function start() {
     skipClock = true
     if (document.hidden) {
       releaseInputs()
-      if (
-        run &&
-        !vision.active &&
-        !story.busy() &&
-        !menu.dialog.open &&
-        !log.dialog.open &&
-        !map.dialog.open &&
-        !book.dialog.open
-      )
-        log.open()
+      if (run && !story.busy() && !log.dialog.open && !map.dialog.open && !book.dialog.open) log.open()
     }
   })
   const axis = (a: string, b: string) => {
@@ -717,21 +638,13 @@ function start() {
     const dx = stick.active ? stick.direction.x : axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft')
     const dz = stick.active ? stick.direction.z : axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp')
     if (dx || dz) {
-      run?.cancelPickup()
+      run?.stopDig()
       cancelAttack()
     }
     if (run?.pursuing) pursue(run)
     pace.multiplier = angle.speed
     const step = pace.advance(pos, dx, dz, route, nav, dt)
-    const approaching = run?.pickupTarget && !run.pickup
     run?.advance(pos, seconds, dt, false)
-    // Stop within reach and never leave an order armed at a clipped endpoint.
-    if (approaching && run) {
-      if (run.pickup || !run.pickupTarget) {
-        route = []
-        pace.stop()
-      } else if (!route.length) run.cancelPickup()
-    }
     hero.update(
       pos,
       step.dx,
@@ -742,12 +655,12 @@ function start() {
       run?.fighting,
       undefined,
       run?.fighting?.recoil,
-      run?.pickup,
+      run?.digging,
     )
   }
   const projected = new T.Vector3()
-  function toadVisible(p: Point) {
-    const radius = species[0].height * 0.6
+  function onScreen(p: Point) {
+    const radius = 1.7
     projected.set(p.x, floor(p.x, p.z) + radius, p.z).project(camera)
     // Wait until the whole body has crossed an edge, including at high zoom.
     return (
@@ -756,7 +669,7 @@ function start() {
     )
   }
   let skipClock = true
-  for (const dialog of [menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [map.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -772,7 +685,6 @@ function start() {
     if (
       log.launch.open ||
       story.busy() ||
-      menu.dialog.open ||
       map.dialog.open ||
       book.dialog.open ||
       log.dialog.open ||
@@ -782,16 +694,6 @@ function start() {
       if (book.dialog.open) book.draw(now * 0.001)
       requestAnimationFrame(frame)
       return
-    }
-    if (vision.active && run) {
-      skipClock = true
-      const sky = vision.draw(camera, Math.min(elapsed, 0.14), T.MathUtils.degToRad(angle.degrees))
-      if (vision.active) {
-        renderer.render(sky ?? scene, camera)
-        requestAnimationFrame(frame)
-        return
-      }
-      overlay.hidden = false
     }
     const activeSeconds = skipClock ? 0 : elapsed
     skipClock = false
@@ -834,7 +736,7 @@ function start() {
     landscape.update(pos, groundWindow(camera, pitch, groundY), Math.max(18, view.halfX + 1), destination)
     locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
-    if (time <= settle || run?.channeling || hero.gathering || run?.pickup)
+    if (time <= settle || run?.channeling || hero.gathering || run?.digging)
       renderer.shadowMap.needsUpdate = true
     const sx = Math.round(focus.x),
       sz = Math.round(focus.z)
@@ -849,11 +751,6 @@ function start() {
       byId('region').textContent = current
     }
     camera.updateMatrixWorld()
-    const pursued = run?.pursuing
-    if (!aerial && run?.checkEscapes()) {
-      if (pursued && !run.pursuing) route = []
-      renderer.shadowMap.needsUpdate = true
-    }
     if (book.animate(time, pos, run)) renderer.shadowMap.needsUpdate = true
     landing.visible = false
     if (aiming === 'warp' && run) {
@@ -868,15 +765,15 @@ function start() {
     updateActions()
     encounters(camera, time, book.position, run, selection())
     effects(run, hero.root, time)
-    menu.update()
+    equipment()
     flutter(time)
-    prizes.update(time, run, hero.palms)
-    plants.update(time, run, hero.palms)
+    prizes(time, run)
     mist(run)
     log.update(activeSeconds)
     quest.update()
     rotateMill(time)
-    breeze.value = time
+    breeze.breeze.value = time
+    breeze.update(pos, view.halfX, view.halfY / view.sin + 12)
     map.draw(hero.root.rotation.y, route, time, aiming === 'warp')
     renderer.render(scene, camera)
     if (run?.outcome) story.finish(run)

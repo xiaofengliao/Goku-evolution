@@ -1,12 +1,9 @@
+import { partFor, partName } from './gear.ts'
 import type { Point } from './map.ts'
-import { screen } from './plan.ts'
 import type { Navigation } from './navigation.ts'
-import type { Orb } from './exploration.ts'
-
 export const damagePerSecond = 10
 export const reach = 2
 const retaliationRange = 4
-export const pickupRadius = 1.25
 const tuskDelay = 1.15
 const stagger = 0.35
 const tuskPeriod = tuskDelay + stagger
@@ -37,11 +34,9 @@ const patrolRadius = 7.5
 const patrolPause = 4.5
 export const driller = 4
 export const earthshaker = 9
-export const guardBounty = { ki: 30, spirit: 9 } as const
 export const slam = { alertRange: 6, range: 6, damage: 48, name: '震地', windup: 0.9, period: 1.6 }
 export const drillRange = 3.75
 export const drillAlertRange = 9.375
-export const toadWindup = 3
 export const drillDamage = rhinoDamage * 3
 export const profiles: Record<
   number,
@@ -58,16 +53,13 @@ export const profiles: Record<
       windup: number
       period: number
     }
-    bounty?: typeof guardBounty
   }
 > = {
-  0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60 },
   2: {
     alert: 0,
     radius: patrolRadius,
     speed: rhinoSpeed,
     hp: 160,
-    bounty: guardBounty,
     attack: {
       alertRange: rhinoRange,
       range: rhinoRange,
@@ -97,26 +89,19 @@ export const profiles: Record<
     speed: 1.8,
     hp: 120,
     attack: slam,
-    bounty: guardBounty,
   },
-  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5 },
-  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15 },
-  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5 },
-  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 20 },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 35 },
 }
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
 export function lootText(id: number) {
-  const bounty = profiles[id]?.bounty
-  if (bounty) return '气 +' + bounty.ki + ' · 灵力 +' + bounty.spirit
-  return id === 0 ? '掉落龙珠' : '无掉落'
+  const key = partFor(id)
+  return key >= 0 ? partName(key) : '无掉落'
 }
-type Activity = 'counter' | 'sleep' | 'windup' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'
+type Activity = 'counter' | 'patrol' | 'chase' | 'attack' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
-  sleep: '熟睡',
-  windup: '蓄力',
-  flee: '逃跑',
   patrol: '巡逻',
   chase: '追击',
   attack: '攻击',
@@ -149,14 +134,12 @@ export class Monster implements Point {
   hp: number
   maxHp: number
   seen?: Sighting
-  activity: Activity = 'sleep'
-  carrying?: Orb
+  activity: Activity = 'patrol'
   private wait = 0
   private route: Stop[] = []
   private offPatrol = false
   private returnPath: Point[] = []
   private next = 0
-  private escapeGoal?: Point
   private tuskTime = 0
   // Time relative to the impact. A negative value means the boar is winding up.
   get counter() {
@@ -184,15 +167,8 @@ export class Monster implements Point {
     this.yaw = idleYaw(index)
     this.profile = profiles[id]
     this.hp = this.maxHp = this.profile.hp
-    if (id !== 0) this.patrol(nav)
+    this.patrol(nav)
   }
-  alerts(p: Point) {
-    return (
-      this.activity === 'sleep' &&
-      Math.hypot((p.x - this.x) / screen.x, (p.z - this.z) / screen.z) <= this.profile.alert
-    )
-  }
-  // Alarm and impact distances are in tiles. The sleeping toad's ellipse is in screens.
   detects(p: Point, nav: Navigation) {
     const attack = this.profile.attack
     return (
@@ -208,7 +184,7 @@ export class Monster implements Point {
   }
   strike(player: Point, nav: Navigation, seconds: number, engaged: boolean) {
     const attack = this.profile.attack
-    const ready = this.hp > 0 && !this.blind && this.activity !== 'sleep'
+    const ready = this.hp > 0 && !this.blind
     const alerted = attack
       ? this.detects(player, nav)
       : engaged && distance(this, player) <= retaliationRange && nav.clear(this, player)
@@ -250,87 +226,21 @@ export class Monster implements Point {
       if (this.route.length === 6) break
     }
   }
-  windupLeft = 0
-  hideWith(ball: Orb, site: Point) {
-    this.carrying = ball
-    ball.state = 'carried'
-    this.home.x = this.x = ball.x = site.x
-    this.home.z = this.z = ball.z = site.z
-    this.escapeGoal = undefined
-    this.windupLeft = 0
-    this.activity = 'sleep'
-    this.moving = false
-    this.blind = this.attackLeft = 0
-  }
-  wake() {
-    if (this.activity !== 'sleep' || !this.carrying) return
-    this.windupLeft = toadWindup
-    this.activity = 'windup'
-  }
-  private chargeEscape(elapsed: number) {
-    const delay = Math.min(elapsed, this.windupLeft)
-    this.windupLeft -= delay
-    if (this.windupLeft < 1e-9) {
-      this.activity = 'flee'
-      this.windupLeft = 0
-    }
-    return delay
-  }
-  private flee(player: Point, nav: Navigation, seconds: number) {
-    if (!this.carrying || !Number.isFinite(player.x + player.z)) return
-    let budget = seconds * this.profile.speed
-    while (budget > 0) {
-      // Follow a short clear stretch, turning along a bank or a wall if necessary.
-      if (!this.escapeGoal) {
-        const away = Math.atan2(this.x - player.x, this.z - player.z)
-        search: for (const length of [2.1, 0.6]) {
-          for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) {
-            const yaw = away + (turn * Math.PI) / 6
-            const goal = { x: this.x + length * Math.sin(yaw), z: this.z + length * Math.cos(yaw) }
-            if (!nav.clear(this, goal)) continue
-            this.escapeGoal = goal
-            break search
-          }
-        }
-      }
-      const goal = this.escapeGoal
-      if (!goal) return
-      const gap = distance(this, goal)
-      const step = Math.min(budget, gap)
-      this.yaw = Math.atan2(goal.x - this.x, goal.z - this.z)
-      this.x += step * Math.sin(this.yaw)
-      this.z += step * Math.cos(this.yaw)
-      this.carrying.x = this.x
-      this.carrying.z = this.z
-      this.walked += step
-      this.moving = true
-      budget -= step
-      if (step >= gap) this.escapeGoal = undefined
-    }
-  }
   advance(p: Point, nav: Navigation, seconds: number, threatened = false, elapsed = seconds) {
     this.tuskTime = 0
     if (this.activity === 'counter') this.activity = 'patrol'
     this.moving = false
     if (this.activity === 'defeated' || this.activity === 'attack') return
-    if (this.activity === 'sleep') {
-      if (!this.alerts(p)) return
-      this.wake()
-    }
-    // Windup and blindness run concurrently on the game clock. Only the
-    // unblocked part of a slow frame contributes to the movement budget.
-    const windup = this.activity === 'windup' ? this.chargeEscape(elapsed) : 0
-    const delay = Math.max(windup, Math.min(this.blind, elapsed))
+    const delay = Math.min(this.blind, elapsed)
     this.blind = Math.max(0, this.blind - elapsed)
     if (this.blind < 1e-9) this.blind = 0
-    if (this.blind || this.windupLeft) return
+    if (this.blind) return
     if (delay && elapsed) seconds *= 1 - delay / elapsed
     if (this.id === 6 && threatened && nav.clear(this, p)) {
       this.activity = 'counter'
       this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
       return
     }
-    if (this.activity === 'flee') return this.flee(p, nav, seconds)
     if (this.activity === 'chase') {
       // strike() verified a clear path. Move into striking distance before starting a fresh windup.
       const gap = distance(this, p)
@@ -384,7 +294,6 @@ export class Monster implements Point {
     }
   }
   hit(player: Point, seconds: number) {
-    if (this.activity === 'windup') this.chargeEscape(seconds)
     const blinded = Math.min(this.blind, seconds)
     this.blind -= blinded
     if (this.blind < 1e-9) this.blind = 0
@@ -402,13 +311,9 @@ export class Monster implements Point {
     this.hp = Math.max(0, this.hp - amount)
     if (this.hp > 1e-6) return
     this.blind = 0
-    this.windupLeft = 0
     this.activity = 'defeated'
     this.attackLeft = 0
     this.tuskTime = 0
     this.hp = 0
-    if (this.carrying) this.carrying.state = 'ground'
-    this.carrying = this.escapeGoal = undefined
-    this.seen = undefined
   }
 }

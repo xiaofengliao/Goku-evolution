@@ -1,5 +1,5 @@
+import { parts, partFor } from './gear'
 import * as T from 'three'
-import { orbImages } from '../relics'
 import {
   distance,
   activities,
@@ -11,25 +11,23 @@ import {
   type Spawn,
 } from './encounters'
 import { species } from './creatures'
-import { screen, type Expedition } from './exploration'
+import { type Expedition } from './exploration'
 import { floor, type Point } from './map'
 
 function statusText(m?: Monster) {
   if (!m) return ''
   if (m.blind) return '盲 ' + Math.ceil(m.blind)
-  if (m.activity === 'windup') return '蓄力 ' + (Math.ceil(m.windupLeft * 10) / 10).toFixed(1) + 's'
   if (m.activity === 'counter') {
     if (m.recoil !== undefined) return '顶撞'
     return m.counter > -0.55 ? '蓄力' : '迎战'
   }
   if (m.activity === 'chase') return activities.chase
   if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
-  if (m.carrying && m.activity === 'flee') return m.moving ? '逃跑' : '持珠'
-  return m.activity === 'sleep' ? 'Zz' : ''
+  return ''
 }
 
 // Project each pair of edges once, even where two triangles share a vertex.
-function boundary(rx: number, rz: number, kind: 'sleep' | 'alarm' | 'attack') {
+function boundary(rx: number, rz: number, kind: 'alarm' | 'attack') {
   const attack = kind === 'attack'
   const segments = attack ? 72 : 2 * Math.round((Math.PI * (rx + rz)) / 0.9)
   const width = attack ? 0.0425 : 0.0275
@@ -92,7 +90,8 @@ export function encounterDisplay(
   )
   marker.renderOrder = 6
   scene.add(marker)
-  const tags = wildlife.map(({ id }, i) => {
+  function createTag(i: number) {
+    const id = wildlife[i].id
     const tag = document.createElement('span')
     tag.hidden = true
     tag.className = 'tag'
@@ -107,16 +106,17 @@ export function encounterDisplay(
       '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b>'
     const hp = document.createTextNode('')
     tag.querySelector('b')!.append(hp)
-    const signal = id === 0 ? document.createElement('span') : undefined
-    if (signal) {
-      signal.className = 'toadSignal'
-      signal.setAttribute('aria-hidden', 'true')
-      signal.innerHTML = '<img alt="" src="' + orbImages[0] + '">'
-      tag.append(signal)
+    const part = parts[partFor(id)]
+    if (part) {
+      const chip = document.createElement('em')
+      chip.textContent = part.key
+      chip.style.color = part.color
+      tag.querySelector('b')!.append(chip)
     }
     signs.append(tag)
     return { tag, hp, status: tag.querySelector('small')! }
-  })
+  }
+  const tags = new Map<number, ReturnType<typeof createTag>>()
   const rings = new Map<number, ReturnType<typeof boundary>>()
   function showRing(slot: number, center: Point, opacity: number, ...spec: Parameters<typeof boundary>) {
     let entry = rings.get(slot)
@@ -209,12 +209,22 @@ export function encounterDisplay(
     }
     const alpha = alertOpacity(reducedMotion.matches ? undefined : time)
     for (const { ring } of rings.values()) ring.visible = false
-    for (const [i, { tag, hp, status }] of tags.entries()) {
+    for (let i = 0; i < wildlife.length; i++) {
+      const anchor = position(i)
+      if (!anchor || hidden) {
+        const entry = tags.get(i)
+        if (entry && !entry.tag.hidden) entry.tag.hidden = true
+        continue
+      }
+      let entry = tags.get(i)
+      if (!entry) {
+        entry = createTag(i)
+        tags.set(i, entry)
+      }
+      const { tag, hp, status } = entry
       const m = run?.monsters[i]
-      const sleep = m?.activity === 'sleep',
-        danger = m && !m.blind && m.profile.attack
+      const danger = m && !m.blind && m.profile.attack
       if (!hidden && m?.seen?.live) {
-        if (sleep) showRing(i, m.home, alpha, screen.x * m.profile.alert, screen.z * m.profile.alert, 'sleep')
         if (danger) {
           const { range, alertRange } = danger
           if (alertRange > range)
@@ -229,15 +239,10 @@ export function encounterDisplay(
           else showRing(i, m, m.activity === 'attack' ? 0.96 : 0.52, range, range, 'attack')
         }
       }
-      const anchor = position(i)
-      if (hidden || !anchor) {
-        if (!tag.hidden) tag.hidden = true
-        continue
-      }
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)
-      project.y += info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0)
+      project.y += info.height * 1.04 + (id === 7 ? 0.7 : 0)
       project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true
@@ -249,9 +254,8 @@ export function encounterDisplay(
       const life = shownHp(m?.hp ?? profiles[id].hp)
       const action = statusText(m)
       if (status.textContent !== action) status.textContent = action
-      const state = m?.blind ? 'blind' : m?.carrying && !sleep ? 'carried' : (m?.activity ?? '')
-      const badge = m?.carrying ? ' hasPrize' : ''
-      const css = 'tag ' + state + badge + (selected === i ? ' locked' : '')
+      const state = m?.blind ? 'blind' : (m?.activity ?? '')
+      const css = 'tag ' + state + (selected === i ? ' locked' : '')
       if (tag.className !== css || hp.data !== String(life)) {
         tag.className = css
         hp.data = String(life)

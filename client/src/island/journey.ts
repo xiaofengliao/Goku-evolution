@@ -1,14 +1,11 @@
-import { plantIcon } from './plants'
-import { supplies, resourceNames } from './supplies'
+import { partFor, partName } from './gear'
 import * as T from 'three'
 import { orbImages } from '../relics'
-import { cost as senseCost, initialSpirit, maxSpirit, senseRange, type Expedition } from './exploration'
+import type { Expedition } from './exploration'
 import {
   profiles,
-  toadWindup,
   earthshaker,
   slam,
-  lootText,
   rhinoDamage,
   driller,
   drillDamage,
@@ -28,9 +25,10 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
-  [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后右键或轻触拾取。`],
-  [2, `红圈内每拳 ${rhinoDamage} 点。击败后${lootText(2)}。`],
-  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点。击败后${lootText(earthshaker)}。`],
+  [5, '不主动进攻。靠近后连拳即可击败。'],
+  [6, '会用獠牙反击，打断连拳节奏。'],
+  [2, `红圈内每拳 ${rhinoDamage} 点。`],
+  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点。`],
   [
     driller,
     `进入 ${drillAlertRange} 格黄色虚线圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`,
@@ -41,27 +39,28 @@ const skills = [
     '[data-skill="warp"]',
     '瞬间移动',
     `瞬移到 ${techniques.warp.range} 格内已探明的空地。也可在小地图上点选落点。`,
-    techniques.warp.cost,
+    techniques.warp.cooldown,
   ],
   [
     '[data-skill="beam"]',
     '龟派气功',
     `蓄力 ${charge} 秒打出 ${beamDamage} 点伤害。可追踪移动中的目标。`,
-    techniques.beam.cost,
+    techniques.beam.cooldown,
   ],
   [
     '[data-skill="flare"]',
     '太阳拳',
     `直接释放，致盲周围清醒的怪物  ${blindDuration} 秒，趁机取珠。`,
-    techniques.flare.cost,
+    techniques.flare.cooldown,
   ],
   [
     '[data-skill="cloud"]',
     '筋斗云',
     '全岛选点，蓄力 1.5 秒后飞越山海。可飞进迷雾，途中不探查。',
-    techniques.cloud.cost,
+    techniques.cloud.cooldown,
   ],
-  ['#sense', '神识', `预览周围半径 ${senseRange} 屏，确认后消耗灵力并探明。点击画面返回。`, senseCost],
+  ['#dig', '挖掘', '原地挖 1.5 秒，半径 2 格。移动或受击会中断，挖空也会冷却。', 10],
+  ['#sense', '神识', '全图点选 300×300 区域。耐久低于 10 时有损坏风险，确认前可查看损耗。', 5],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {
@@ -99,7 +98,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
   }
   function briefing() {
     if (!el('guideMonsters').childElementCount) {
-      for (const [id, tip] of enemies) {
+      for (const [id, tip] of enemies.sort(([a], [b]) => partFor(a) - partFor(b))) {
         const profile = profiles[id]
         const item = document.createElement('div')
         item.innerHTML =
@@ -108,42 +107,19 @@ export function journey(start: (code?: number) => void, home: () => void, report
           '"/><div><b>' +
           species[id].name +
           '</b><em>' +
-          '体力 ' +
+          partName(partFor(id)) +
+          ' · 体力 ' +
           profile.hp +
           '</em><p>' +
           tip +
           '</p></div>'
         el('guideMonsters').append(item)
       }
-      for (const [small, large, tip] of [
-        [
-          supplies.marigold,
-          supplies.largeMarigold,
-          '开局 ' + initialSpirit + ' / ' + maxSpirit + '，攒到 ' + senseCost + ' 点就能释放神识。',
-        ],
-        [supplies.bluegrass, supplies.largeBluegrass, '蓝色尖叶，采集后恢复气。'],
-        [supplies.berry, undefined, '红色果实，采集后恢复生命。'],
-      ] as const) {
-        const row = document.createElement('div')
-        row.className = small.resource + 'Guide'
-        const gain =
-          resourceNames[small.resource] + ' +' + small.amount + (large ? ' / +' + large.amount : '')
-        row.innerHTML =
-          plantIcon(small.resource) +
-          '<div><b>' +
-          small.name +
-          '</b><em>' +
-          gain +
-          '</em><p>' +
-          tip +
-          '</p></div>'
-        el('guideSupplies').append(row)
-      }
       for (const [selector, label, tip, cost] of skills) {
         const button = document.querySelector('#deck ' + selector)!
         const item = document.createElement('div')
         if (selector === '#sense') item.className = 'senseGuide'
-        const price = selector === '#sense' ? cost + ' 灵力' : cost + ' 气'
+        const price = selector === '#sense' ? '耐久 −' + cost : '冷却 ' + cost + ' 秒'
         item.innerHTML =
           button.querySelector('svg')!.outerHTML +
           '<div><b>' +

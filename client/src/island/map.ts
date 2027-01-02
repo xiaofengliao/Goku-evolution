@@ -9,13 +9,13 @@ import {
   midX,
   midZ,
   orbs,
+  destinations,
   rivers,
   scale,
   shoreline,
   sites,
   spawn,
   trails,
-  wildlife,
   type Point,
 } from './plan.ts'
 export { bridges, limits, midX, midZ, sites, spawn, type Point }
@@ -47,8 +47,12 @@ export const rise = 1.62
 // Biome boundaries follow the two channels, peninsulas and the lower
 // shoulder of the snow range. The lookup also drives decoration and the atlas.
 export function zone(x: number, z: number) {
-  const u = 850 + (x - midX) / scale + 7 * sin(z * 0.34) + 5 * cos(x * 0.55)
-  const v = 475 + (z - midZ) / scale + 7 * sin(x * 0.39) + 4 * sin(z * 0.67)
+  const u =
+    850 +
+    (x - midX) / (scale * (1 - 0.46 * ((z - midZ) / limits.z) ** 2)) +
+    7 * sin(z * 0.34) +
+    5 * cos(x * 0.55)
+  const v = 475 + ((z - midZ) * 152) / (0.24 * limits.z) + 7 * sin(x * 0.39) + 4 * sin(z * 0.67)
   if (v > 655 && u > 987 && v > (u < 1110 ? 695 - 0.35 * (u - 987) : u < 1240 ? 650 : 687)) return 8
   if (u > 1000 && v < 380 + 0.17 * (u - 1200)) return 2
   if (u > 1020 && v > 310) return 5
@@ -183,7 +187,7 @@ function populate() {
     treeSize = sizeBag(seed(47)),
     rockSize = sizeBag(seed(89)),
     spireSize = sizeBag(seed(90))
-  const reserved = [...wildlife, ...orbs]
+  const reserved = [...destinations, ...orbs]
   const open = ({ x, z }: Point, r: number) =>
     dry(x, z) > r + 0.88 &&
     relief(x, z) < -r - 0.42 &&
@@ -207,8 +211,8 @@ function populate() {
     [8.9, -6.2, 0.375, 0],
   ])
     trees.push({ x: spawn.x + u, z: spawn.z + v, size, variety })
-  for (let u = midX - limits.x; u < midX + limits.x; u += 3.32)
-    for (let v = midZ - limits.z; v < midZ + limits.z; v += 3.32) {
+  for (let u = midX - limits.x; u < midX + limits.x; u += 3.98)
+    for (let v = midZ - limits.z; v < midZ + limits.z; v += 3.98) {
       const x = u + 1.55 * (rand() - 0.5),
         z = v + 1.55 * (rand() - 0.5)
       if (!open({ x, z }, 0.91) || hypot(x - spawn.x, z - spawn.z) < 10.15) continue
@@ -244,13 +248,13 @@ function populate() {
   function scatter(district: number, r: number, count: number, place: (p: Point, i: number) => void) {
     const center = sites[district]
     for (let n = 0; n < 1800 && count > 0; n++) {
-      const p = { x: center.x + rand() * 72 - 36, z: center.z + rand() * 62 - 31 }
+      const p = { x: center.x + rand() * 184 - 92, z: center.z + rand() * 156 - 78 }
       if (zone(p.x, p.z) === district && open(p, r) && spaceFor(p, r, trees, stones)) place(p, --count)
     }
   }
   for (const [i, count] of [
     [3, extras],
-    [5, 28],
+    [5, 470],
   ])
     scatter(i, 0.61, count, (p, k) =>
       trees.push({ ...p, size: k % 3 ? 0.25 : 0.375, variety: i === 3 ? 4 : 10 }),
@@ -264,7 +268,7 @@ function populate() {
   addOutcrops(
     trees,
     stones,
-    98,
+    720,
     rand,
     () => ({ x: midX + (rand() * 2 - 1) * limits.x, z: midZ + (rand() * 2 - 1) * limits.z }),
     open,

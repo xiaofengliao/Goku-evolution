@@ -1,3 +1,4 @@
+import { spawn } from '../../src/island/plan'
 import { Group, Vector3, type Object3D } from 'three'
 import { Pace } from '../../src/island/pace'
 import { Walker } from '../../src/island/walker'
@@ -88,7 +89,7 @@ export function sample(index: number, mirrored = false) {
   const spec = cases[index],
     pace = new Pace(spec.fast ? undefined : 4),
     avatar = new Walker()
-  const p = { x: mirrored ? 18.6 - spec.x : spec.x, z: spec.z }
+  const p = { x: spawn.x - 2.9 + (mirrored ? 18.6 - spec.x : spec.x), z: spawn.z - 1.04 + spec.z }
   const root = avatar.root
   const nodes = bones(root)
   const parts = joints.map((name) => root.getObjectByName(name)!)
@@ -124,8 +125,7 @@ export function sample(index: number, mirrored = false) {
     const wrists = [4, 5].map((i) => at(parts[i], -0.34))
     const axis = fwd(heading)
     const forward = (v: Vector3) => v.clone().sub(hips).dot(axis) / leg
-    const bend = (h: Vector3, k: Vector3, a: Vector3) =>
-      k.clone().sub(h).angleTo(a.clone().sub(k)) * degrees
+    const bend = (h: Vector3, k: Vector3, a: Vector3) => k.clone().sub(h).angleTo(a.clone().sub(k)) * degrees
     const width =
       ra
         .clone()

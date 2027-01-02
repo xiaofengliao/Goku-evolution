@@ -12,15 +12,6 @@
   </head>
   <body style="margin: 0; background: #143e39">
     <canvas id="island" aria-label="龟仙岛三维漫游，点击地面、拖动摇杆或用方向键移动"></canvas>
-    <dialog id="vision" aria-labelledby="visionTitle">
-      <canvas aria-hidden="true"></canvas>
-      <b id="visionTitle"></b>
-      <div id="visionActions">
-        <button id="visionCancel">取消</button>
-        <button id="visionConfirm" autofocus>确认<span></span></button>
-      </div>
-      <button id="visionDone" hidden><span aria-live="polite"></span></button>
-    </dialog>
     <main id="overlay" hidden>
       <div id="signs" aria-hidden="true"></div>
       <button id="menu" title="打开菜单和记录 (P)">
@@ -38,47 +29,33 @@
         <div id="slots" aria-label="龙珠收集进度"></div>
         <b id="count">0 / 7</b>
       </div>
+      <aside id="pack" aria-label="神识零件背包">
+        <header>零件背包 <b id="weight"></b></header>
+        <div id="gearState"></div><div id="durability"></div>
+        <div id="parts"></div>
+        <button id="repair">修复神识</button>
+        <div id="packHint"></div>
+      </aside>
+      <div id="detector" role="status">
+        <i></i><div><b id="signal">雷达待机</b><div id="bars"><s></s><s></s><s></s><s></s><s></s></div></div>
+      </div>
       <div id="deck">
-        <div
-          id="kiLabel"
-          role="meter"
-          aria-label="气"
-          aria-valuemin="0"
-          aria-valuemax="150"
-          aria-valuenow="100"
-          title="气 · 上限 150 点，静止每秒恢复 1 点，移动时不恢复"
-        >
-          <svg viewBox="0 0 40 44" aria-hidden="true">
-            <defs>
-              <path
-                id="kiFlame"
-                d="M21 1C27 13 15 14 27 24Q32 18 30 12C45 31 33 43 20 43C5 43-3 29 8 14Q7 21 13 24C10 13 20 11 21 1Z"
-              />
-              <linearGradient id="kiLight" x1="0" y1="1" x2="0" y2="0">
-                <stop stop-color="#0687ff" />
-                <stop offset=".5" stop-color="#12e7ff" />
-                <stop offset="1" stop-color="#e1ffff" />
-              </linearGradient>
-            </defs>
-            <use href="#kiFlame" fill="#8b9499" />
-            <g>
-              <use href="#kiFlame" fill="url(#kiLight)" />
-              <path d="M19 20C19 27 8 30 14 37C18 43 29 38 26 30Q25 33 22 33Q24 26 19 20Z" fill="#efffff" />
-            </g>
-          </svg>
-          <b>气 <span id="ki">100</span></b>
-        </div>
+        <button id="dig" data-skill="dig" aria-keyshortcuts="Q" title="原地挖掘 (Q) · 半径 2 格，冷却 10 秒">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="m18 7 7-4 4 4-4 7-5-1-7 8-3-3 8-8zM8 15l9 9-4 4-10 1 1-10z" />
+          </svg><span>挖掘</span><kbd>Q</kbd>
+        </button>
         <button
           data-skill="warp"
           aria-keyshortcuts="W"
-          title="瞬间移动 (W) · 点击场景或小地图选择落点，消耗 30 气"
+          title="瞬间移动 (W) · 点击场景或小地图选择落点，冷却 12 秒"
         >
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path d="M4 9h12M1 15h10M5 21h7M16 4l-6 23M21 4l-6 23M23 9l6 6-9 7" />
           </svg>
           <span>瞬移</span><kbd>W</kbd>
         </button>
-        <button data-skill="beam" aria-keyshortcuts="E" title="龟派气功 (E) · 点击怪物释放，消耗 60 气">
+        <button data-skill="beam" aria-keyshortcuts="E" title="龟派气功 (E) · 点击怪物释放，冷却 20 秒">
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="22" cy="10" r="6" />
             <path d="M16 7 2 23M24 16 9 30M17 15 5 27M29 3l1-1M22 2V1M30 11h1" />
@@ -88,7 +65,7 @@
         <button
           data-skill="flare"
           aria-keyshortcuts="R"
-          title="太阳拳 (R) · 直接释放，致盲附近清醒怪物 7.5 秒，消耗 60 气"
+          title="太阳拳 (R) · 直接释放，致盲附近清醒怪物 7.5 秒，冷却 30 秒"
         >
           <svg viewBox="0 0 32 32" aria-hidden="true">
             <path
@@ -99,7 +76,7 @@
           </svg>
           <span>太阳拳</span><kbd>R</kbd>
         </button>
-        <button data-skill="cloud" aria-keyshortcuts="T" title="筋斗云 (T) · 全岛选点，蓄力 1.5 秒，消耗 80 气">
+        <button data-skill="cloud" aria-keyshortcuts="T" title="筋斗云 (T) · 全岛选点，蓄力 1.5 秒，冷却 90 秒">
           <svg viewBox="0 0 36 36" aria-hidden="true">
             <path d="M5 23Q0 16 9 15Q8 9 14 10C18 0 33 6 29 15C38 18 32 26 26 24H10Q3 24 1 29Q1 25 5 23Z" fill="currentColor"/>
             <path d="M9 20Q16 21 16 16C14 11 10 17 14 17M20 15C23 18 28 12 23 10" stroke="#ad591c" fill="none"/>
@@ -107,15 +84,13 @@
           </svg>
           <span>筋斗云</span><kbd>T</kbd>
         </button>
-        <button id="sense" disabled aria-keyshortcuts="F" title="神识 (F) · 预览周围 2.5 屏，确认后消耗 30 点灵力">
+        <button id="sense" disabled aria-keyshortcuts="F" title="神识 (F) · 全图选区 300×300，确认后消耗 5 耐久">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
             <circle cx="20" cy="20" r="5" fill="currentColor" />
           </svg>
-          <b id="spiritCost"></b>
-          <span>神识<small id="spirit">灵力 20/40</small></span
-          ><kbd>F</kbd>
+          <span>神识</span><kbd>F</kbd>
         </button>
       </div>
       <div id="feedback">
@@ -199,61 +174,21 @@
         </button>
       </nav>
     </main>
-    <dialog id="technique" aria-labelledby="techName">
-      <div class="techLayout">
-        <div class="localMap">
-          <canvas
-            id="targetMap"
-            width="960"
-            height="760"
-            aria-label="招式范围与镜头内目标，点击选择"
-          ></canvas>
-          <span>↑ 北</span>
-        </div>
+    <dialog id="surveyMap" aria-label="全岛地图">
+      <div id="cartography">
+        <canvas id="atlasMap" width="2400" height="1800" aria-label="点选目标区域"></canvas>
         <section>
-          <header><b>招式预览　·　已暂停</b><span id="reserve"></span></header>
-          <div id="techTabs">
-            <button data-skill="warp" aria-keyshortcuts="1"><kbd>1</kbd>瞬移</button>
-            <button data-skill="beam" aria-keyshortcuts="2"><kbd>2</kbd>气功</button>
-            <button data-skill="flare" aria-keyshortcuts="3"><kbd>3</kbd>太阳拳</button>
+          <header><strong>龟仙岛</strong><button id="exitMap" aria-label="关闭地图">×</button></header>
+          <div class="mapTabs">
+            <button id="walkTab">寻路</button><button id="scanTab">神识 F</button><button id="flyTab">筋斗云 T</button>
           </div>
-          <h2 id="techName"></h2>
-          <p id="techRule"></p>
-          <div id="aimResult" role="status"><strong></strong><span></span></div>
-          <small>静止每秒恢复 1 点气，移动时不恢复</small>
-          <footer><button id="dismissTech">取消</button><button id="castTech">释放</button></footer>
+          <div id="legend"><span>▨ 已排查</span><span>▣ 龙珠线索</span><span>□ 随身雷达</span></div>
+          <div id="partFilter" aria-label="筛选怪物掉落"></div>
+          <div id="surveyInfo"></div>
+          <output id="mapNote" aria-live="polite"></output>
+          <footer><button id="mapBack">返回</button><button id="roamWalk" hidden>步行</button><button id="mapCommit">前往</button></footer>
         </section>
       </div>
-    </dialog>
-    <dialog id="atlas" aria-labelledby="mapTitle">
-      <header>
-        <div>
-          <span>龟仙岛</span>
-          <strong id="mapTitle">全岛地图</strong>
-        </div>
-        <button id="cloudPlan" hidden>筋斗云 · 80气</button>
-        <button id="samples" aria-pressed="false">查看布点</button>
-        <button id="closeMap" aria-label="关闭地图">
-          <svg viewBox="0 0 24 24"><path d="M5 5L19 19M5 19L19 5" /></svg>
-        </button>
-      </header>
-      <div id="atlasSheet">
-        <canvas id="atlasMap" width="2120" height="1600" aria-label="点击地图或地名规划路线"></canvas>
-        <div id="atlasSignals" aria-hidden="true"></div>
-      </div>
-      <footer>
-        <div id="forecast" hidden>
-          <div id="yield"></div>
-          <div class="choices">
-            <button id="cancelCloud">取消</button>
-            <button id="castCloud">乘云起飞</button>
-          </div>
-        </div>
-        <div id="trip" aria-live="polite">点选地名或空地规划路线</div>
-        <div id="travel" hidden>
-          <button id="inspect">看景直达</button><button id="depart">跑步前往</button>
-        </div>
-      </footer>
     </dialog>
     <div id="fallen" hidden><b></b><span></span></div>
     <dialog id="bestiary" aria-labelledby="beastName">
@@ -277,7 +212,7 @@
         <div class="edition"><i></i>龟仙岛 · 少年篇</div>
         <h1 id="gameTitle">龙珠<span>争夺战</span></h1>
         <div id="prizes" aria-hidden="true"></div>
-        <p>七颗龙珠散落全岛。你能在 <b>8 分钟</b>内集齐吗？</p>
+        <p>七颗龙珠埋在地下。你能在 <b>8 分钟</b>内集齐吗？</p>
         <form id="huntStart" autocomplete="off">
           <label for="playerName"
             >名字
@@ -313,21 +248,20 @@
       <header>
         <div>
           <small>龟仙岛 · 出发手册</small>
-          <h2 id="guideTitle">先找龙珠，再抢到手！</h2>
+          <h2 id="guideTitle">神识圈范围，雷达找埋点</h2>
         </div>
         <button id="changeName">换个名字</button>
       </header>
       <p class="mission">
-        进入镜头的龙珠会永久标记在地图上。右键点击或轻触龙珠，悟空会走近并用 <b>2 秒</b>拾取。受击后需再点一次。倒地时 1
-        颗已收集的龙珠会随机飞往岛上别处，5 秒后原地满血复活。
+        <b>F 神识</b> 在全岛任意选区，黄框标出 30×30 格线索。靠近时，随身<b>雷达</b>自动搜索 50×50 格，信号越强越近。满五格就按 <b>Q 挖掘</b>！龙珠在地下，肉眼看不见。
       </p>
       <div class="pages">
         <section>
           <h3>岛上怪物</h3>
           <div id="guideMonsters"></div>
-          <h3>野外采集 · 小株 2 秒，大株和朱果 3 秒</h3>
-          <div id="guideSupplies"></div>
-          <p>右键或轻触植物采集，移动或受击会中断。资源已满仍可采集，超出上限的部分会损失。</p>
+          <h3>神识耐久与维修</h3>
+          <p>开局已装齐 5 件，另有 5 格放备件。神识完整时每 15 秒回 1 耐久，归零必坏 5 件。击败对应怪物，点左侧修复，按备用数量可丢弃或交换。</p>
+          <p>脱战 5 秒后每秒回 15 生命。倒地 5 秒原地复活，已得龙珠会随机重埋一颗。</p>
         </section>
         <section>
           <h3>悟空的招式</h3>
@@ -336,9 +270,9 @@
       </div>
       <footer>
         <div>
-          <span id="controlsHelp">右键点怪追击连拳，点地移动，点物品采集。左键选择，Y 查看详情。</span>
+          <span id="controlsHelp">右键点怪追击连拳，点地移动。左键选择，Y 查看详情。</span>
           <br />
-          <span id="skillHelp">按 S 停手。W 点场景或小地图瞬移，E 点怪发气功，右键取消。</span>
+          <span id="skillHelp">按 S 停手。M 打开地图，P 暂停。按技能后右键取消瞄准。</span>
         </div>
         <button class="primary" id="departStory">出发！</button>
       </footer>

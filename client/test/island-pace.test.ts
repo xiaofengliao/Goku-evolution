@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bridges, deckLength, floor, height, onBridge, rise, shrine, type Point } from '../src/island/map.ts'
+import {
+  spawn,
+  bridges,
+  deckLength,
+  floor,
+  height,
+  onBridge,
+  rise,
+  shrine,
+  type Point,
+} from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace, routeDistance, travelHeight } from '../src/island/pace.ts'
 
@@ -16,12 +26,12 @@ test('different speeds use the surface distance in both directions', () => {
   for (const hz of [90, 120, 144]) {
     for (const speed of [4, 6.5]) {
       for (const [x, z, dx, dz] of [
-        [-151, -4, 1, 0],
-        [-150, -4, -1, 0],
+        [-441, -106, 1, 0],
+        [-440, -106, -1, 0],
         [stairsX, shrine.z + 3, 0, -1],
         [stairsX, shrine.z + 1, 0, 1],
         [stairsX, shrine.z + 2, 1, -1],
-        [3, 1.05, 1, 0],
+        [spawn.x, spawn.z, 1, 0],
       ]) {
         const p = { x, z }
         const pace = moving(p, dx, dz, speed)
@@ -76,8 +86,8 @@ test('the camera follows the stair ramp and bridge deck, independent of tread co
 })
 
 test('the western coastal slope has the same travel speed in both directions', () => {
-  const lower = { x: -151, z: -4 }
-  const upper = { x: -150, z: -4 }
+  const lower = { x: -441, z: -106 }
+  const upper = { x: -440, z: -106 }
   assert.ok(nav.clear(lower, upper))
   const distance = routeDistance(lower, [upper])
   assert.ok(distance > 1.01 && distance < 1.12)
@@ -104,10 +114,10 @@ test('manual directions and auto-routing share a single running speed and stop w
     [0, 0],
   ]) {
     const pace = new Pace()
-    const p = { x: 8, z: -2.6 }
+    const p = { x: spawn.x + 5, z: spawn.z - 3.6 }
     // Use the flat test area near the house, with its walls disabled.
     const free = { valid: () => true }
-    const route = [{ x: 12, z: -2.6 }]
+    const route = [{ x: spawn.x + 9, z: spawn.z - 3.6 }]
     const tick = () => pace.advance(p, x, z, route, free, 1 / 120)
     for (let i = 0; i < 42; i++) tick()
     const step = tick()

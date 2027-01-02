@@ -18,8 +18,18 @@ export function thinCherries(trees: Tree[]) {
 
 export function spaceFor(p: Point, r: number, trees: Tree[], rocks: Rock[]) {
   return (
-    trees.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > r + 1.75 * t.size + 0.3) &&
-    rocks.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > r + t.rx + 0.3)
+    trees.every(
+      (t) =>
+        Math.abs(t.x - p.x) > 6 ||
+        Math.abs(t.z - p.z) > 6 ||
+        Math.hypot(t.x - p.x, t.z - p.z) > r + 1.75 * t.size + 0.3,
+    ) &&
+    rocks.every(
+      (t) =>
+        Math.abs(t.x - p.x) > 6 ||
+        Math.abs(t.z - p.z) > 6 ||
+        Math.hypot(t.x - p.x, t.z - p.z) > r + t.rx + 0.3,
+    )
   )
 }
 

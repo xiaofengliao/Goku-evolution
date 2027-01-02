@@ -7,9 +7,6 @@ import {
   bank,
   crossing,
   dry,
-  limits,
-  midX,
-  midZ,
   spawn,
   height,
   house,
@@ -324,8 +321,11 @@ function tree(kind: number) {
 }
 
 // Collect repeated models by spatial tile, allowing Three to cull entire stands.
+const chunkSide = 20
+const chunkId = (x: number, z: number) => x + z * 1024
 class Grove {
-  groups = new Map<string, { g: T.BufferGeometry; mat: T.Material; items: T.Matrix4[] }>()
+  chunks = new Map<number, Map<string, { g: T.BufferGeometry; mat: T.Material; items: T.Matrix4[] }>>()
+  constructor(private readonly chunk?: number) {}
   add(
     g: T.BufferGeometry,
     mat: T.Material,
@@ -338,15 +338,18 @@ class Grove {
     y = height(x, z),
     tile = 9,
   ) {
+    const cell = this.chunk ?? chunkId(Math.floor(x / chunkSide), Math.floor(z / chunkSide))
+    let groups = this.chunks.get(cell)
+    if (!groups) this.chunks.set(cell, (groups = new Map()))
     const key = [g.id, mat.uuid, Math.floor(x / tile), Math.floor(z / tile)].join('/')
-    if (!this.groups.has(key)) this.groups.set(key, { g, mat, items: [] })
+    if (!groups.has(key)) groups.set(key, { g, mat, items: [] })
     const m = new T.Matrix4().makeRotationY(angle)
     m.scale(new T.Vector3(w, h, d))
     m.setPosition(x, y, z)
-    this.groups.get(key)!.items.push(m)
+    groups.get(key)!.items.push(m)
   }
-  place(scene: T.Scene) {
-    for (const { g, mat, items } of this.groups.values()) {
+  place(scene: T.Group, index: number) {
+    for (const { g, mat, items } of this.chunks.get(index)?.values() ?? []) {
       const mesh = new T.InstancedMesh(g, mat, items.length)
       items.forEach((m, i) => mesh.setMatrixAt(i, m))
       mesh.castShadow = mat.side === T.FrontSide
@@ -534,53 +537,94 @@ export function woodland(scene: T.Scene) {
   // Scatter undergrowth in spatial batches. Spare the paths, snow fields,
   // and fixed stone platforms.
   const accents = [bloom(C('#f73872')), bloom(C('#eaf3ff')), bloom(C('#ffda3c'))]
-  for (let i = 0; i < 315000; i++) {
-    const x = midX + (2 * rand() - 1) * limits.x,
-      z = midZ + (2 * rand() - 1) * limits.z
-    if (
-      (abs(x - spawn.x) < 14 && abs(z - spawn.z) < 13) ||
-      coast(x, z) < 2.4 ||
-      bank(x, z) < 0.24 ||
-      lake(x, z) < 1.22 ||
-      plaza(x, z) < 4.5
-    )
-      continue
-    const d = trail(x, z),
-      biome = zone(x, z)
-    if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
-    if (relief(x, z) > 0) continue
-    if (biome === 8) {
-      if (i % 4 === 0) {
-        const s = 0.084 + 0.19 * pebbleSize()
-        grove.add(coal, understory, x, z, s, 0.63 * s, 0.69 * s, z, height(x, z), 16)
-      }
-      continue
-    }
-    if (abs(d) < 0.27 || biome === 0 || biome === 2) {
-      if (i % 5 === 0) {
-        const k = pebbleSize()
-        grove.add(small, understory, x, z, 0.18 * k, 0.1 * k, 0.11 * k, x, height(x, z), 16)
-      }
-      if (biome !== 2 || i % 7) continue
-    }
-    if (i % 22 === 0) {
-      const k = fernSize()
-      grove.add(fern, foliage, x, z, 0.72 * k, 0.56 * k, 0.61 * k, x, height(x, z), 16)
-    } else {
-      const size = 0.3 * grassSize()
-      grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
-    }
-    if (i % (biome === 5 || biome === 3 ? 14 : 41) === 0) {
-      const bloom = accents[biome === 3 ? 0 : biome === 5 ? 2 : 1]
-      for (let j = 0; j < 6; j++) {
-        const w = 0.105 * flowerSize(),
-          u = x + rand() - 0.5,
-          v = z + rand() - 0.5
-        grove.add(bloom, foliage, u, v, w, w, w, x, height(u, v), 16)
-      }
-    }
-  }
   mushrooms(grove, mat)
-  grove.place(scene)
-  return breeze
+  // Only keep instanced batches for nearby cells. All the light ground cover
+  // is seeded per chunk so that a return trip restores the exact same grove.
+  function groundCover(cx: number, cz: number) {
+    const id = chunkId(cx, cz)
+    const grove = new Grove(id),
+      rand = seed(Math.imul(id + 472, 0x9e3779b1))
+    const grassSize = sizeBag(rand),
+      fernSize = sizeBag(rand),
+      flowerSize = sizeBag(rand),
+      pebbleSize = sizeBag(rand)
+    for (let i = 0; i < 965; i++) {
+      const x = (cx + rand()) * chunkSide,
+        z = (cz + rand()) * chunkSide
+      if (
+        (abs(x - spawn.x) < 14 && abs(z - spawn.z) < 13) ||
+        coast(x, z) < 2.4 ||
+        bank(x, z) < 0.24 ||
+        lake(x, z) < 1.22 ||
+        plaza(x, z) < 4.5
+      )
+        continue
+      const d = trail(x, z),
+        biome = zone(x, z)
+      if (d < -0.34 || sin(x * 3 + z) + cos(z * 2 - x) < -0.55) continue
+      if (relief(x, z) > 0) continue
+      if (biome === 8) {
+        if (i % 4 === 0) {
+          const s = 0.084 + 0.19 * pebbleSize()
+          grove.add(coal, understory, x, z, s, 0.63 * s, 0.69 * s, z, height(x, z), 16)
+        }
+        continue
+      }
+      if (abs(d) < 0.27 || biome === 0 || biome === 2) {
+        if (i % 5 === 0) {
+          const k = pebbleSize()
+          grove.add(small, understory, x, z, 0.18 * k, 0.1 * k, 0.11 * k, x, height(x, z), 16)
+        }
+        if (biome !== 2 || i % 7) continue
+      }
+      if (i % 22 === 0) {
+        const k = fernSize()
+        grove.add(fern, foliage, x, z, 0.72 * k, 0.56 * k, 0.61 * k, x, height(x, z), 16)
+      } else {
+        const size = 0.3 * grassSize()
+        grove.add(grass, foliage, x, z, size, size, size, z, height(x, z), 16)
+      }
+      if (i % (biome === 5 || biome === 3 ? 14 : 41) === 0) {
+        const bloom = accents[biome === 3 ? 0 : biome === 5 ? 2 : 1]
+        for (let j = 0; j < 6; j++) {
+          const w = 0.105 * flowerSize(),
+            u = x + rand() - 0.5,
+            v = z + rand() - 0.5
+          grove.add(bloom, foliage, u, v, w, w, w, x, height(u, v), 16)
+        }
+      }
+    }
+    return grove
+  }
+  const active = new Map<number, T.Group>()
+  function update(p: { x: number; z: number }, halfX: number, halfZ: number) {
+    const keep = new Set<number>()
+    for (
+      let i = Math.floor((p.x - halfX - 7) / chunkSide);
+      i <= Math.floor((p.x + halfX + 7) / chunkSide);
+      i++
+    ) {
+      for (
+        let j = Math.floor((p.z - halfZ - 8) / chunkSide);
+        j <= Math.floor((p.z + halfZ + 8) / chunkSide);
+        j++
+      ) {
+        const id = chunkId(i, j)
+        keep.add(id)
+        if (active.has(id)) continue
+        const group = new T.Group()
+        grove.place(group, id)
+        groundCover(i, j).place(group, id)
+        active.set(id, group)
+        scene.add(group)
+      }
+    }
+    for (const [id, group] of active)
+      if (!keep.has(id)) {
+        for (const mesh of group.children) (mesh as T.InstancedMesh).dispose()
+        scene.remove(group)
+        active.delete(id)
+      }
+  }
+  return { breeze, update }
 }

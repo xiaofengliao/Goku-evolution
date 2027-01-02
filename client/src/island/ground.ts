@@ -79,7 +79,7 @@ export function terrain(feet: T.Vector3) {
   const water = waterMaterial()
   const group = new T.Group(),
     cache = new Map<number, ReturnType<typeof tile>>()
-  const key = (x: number, z: number) => 100 * z + x
+  const key = (x: number, z: number) => 4096 * z + x
   function add(x: number, z: number, ready?: Prepared) {
     const mesh = tile(x, z, feet, water, ready)
     cache.set(key(x, z), mesh)

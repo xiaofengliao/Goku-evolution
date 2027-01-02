@@ -19,7 +19,7 @@ import {
 } from './map.ts'
 const { abs, round, hypot } = Math
 type Knowledge = (x: number, z: number) => boolean
-const unit = 0.25
+const unit = 0.5
 const cols = (limits.x * 2) / unit + 1,
   rows = (limits.z * 2) / unit + 1
 const index = (x: number, z: number) =>

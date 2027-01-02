@@ -125,7 +125,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
       for (const [index, { root, lift }] of active) {
         const m = run?.monsters[index]
         if (m && (!m.seen?.live || !m.hp)) continue
-        const height = species[samples[index].id].height * (m?.activity === 'sleep' ? 0.72 : 1)
+        const height = species[samples[index].id].height
         const center = root.position.clone()
         // Follow the actual bob, hop or flight of the rendered body.
         center.y += height * 0.5 + lift
@@ -144,7 +144,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
       for (const [i, home] of samples.entries()) {
         const m = run?.monsters[i]
         const { x, z, id } = m ?? home
-        const visible = m ? m.seen?.live : Math.abs(p.x - x) < 28 && Math.abs(p.z - z) < 64
+        const visible = m ? m.hp > 0 && m.seen?.live : Math.abs(p.x - x) < 28 && Math.abs(p.z - z) < 64
         let actor = active.get(i)
         if (!visible) {
           if (actor) {
@@ -162,7 +162,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           changed = true
         }
         const fighting = !!m && m === run?.fighting
-        if (m?.moving || m?.activity === 'windup' || m?.activity === 'attack' || fighting) changed = true
+        if (m?.moving || m?.activity === 'attack' || fighting) changed = true
         const offset = actor.animate(fighting ? t : t + i * 1.7, m, fighting, fighting ? distance(p, m) : 0)
         actor.root.rotation.y = m?.yaw ?? idleYaw(i)
         const position = actor.root.position.set(x, 0, z)

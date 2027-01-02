@@ -1,8 +1,7 @@
 import { cloudCharge, cloudDuration } from './techniques'
-import { fullHp, pickupDuration, type Expedition } from './exploration'
+import { fullHp, digSeconds, type Expedition } from './exploration'
 import { rhinoDamage } from './encounters'
 import { orbs } from './plan'
-import { supplies } from './supplies'
 import './quest.css'
 
 const el = (id: string) => document.getElementById(id)!
@@ -49,10 +48,7 @@ export function questUi(getRun: () => Expedition | undefined) {
       label(damage.querySelector('b')!, '−' + hit.damage + (hit.interrupted ? ' · 动作中断' : ''))
     }
     const cloud = run.channeling && run.lastCast?.skill === 'cloud'
-    const target = run.pickup?.item
-    const resource = target && 'kind' in target ? supplies[target.kind].resource : ''
-    if (pickup.dataset.resource !== resource) pickup.dataset.resource = resource
-    pickup.hidden = !run.pickup && !cloud
+    pickup.hidden = !run.digging && !cloud
     if (cloud) {
       const t = run.elapsed - run.lastCast!.at
       label(
@@ -65,11 +61,10 @@ export function questUi(getRun: () => Expedition | undefined) {
       )
       pickup.querySelector('i')!.style.width = 100 * Math.min(1, t / cloudCharge) + '%'
     }
-    if (run.pickup) {
-      const { seconds, item } = run.pickup
-      const duration = pickupDuration(item)
-      const action =
-        'kind' in item ? '采集' + supplies[item.kind].name : '拾取' + orbs[run.balls.indexOf(item)].name
+    if (run.digging) {
+      const { seconds } = run.digging
+      const duration = digSeconds,
+        action = '挖掘中'
       label(pickup.querySelector('b')!, action + ' · ' + (duration - seconds).toFixed(1) + ' 秒')
       pickup.querySelector('i')!.style.width = (100 * seconds) / duration + '%'
     }

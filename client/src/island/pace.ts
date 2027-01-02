@@ -44,6 +44,7 @@ export function routeDistance(start: Point, route: Point[]) {
 }
 
 export const defaultSpeed = 0.8
+export const runSpeed = 6.5
 const maxStep = 0.064
 
 // Speed, braking distance and the returned travel budget are measured along the surface.
@@ -56,7 +57,7 @@ export class Pace {
   private readonly topSpeed: number
 
   // The gait viewer can replay measured speeds. On the island every input runs.
-  constructor(topSpeed = 6.5) {
+  constructor(topSpeed = runSpeed) {
     this.topSpeed = topSpeed
   }
 

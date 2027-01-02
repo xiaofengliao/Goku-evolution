@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {
   rhinoRange,
-  toadWindup,
   rhinoDamage,
   strikePeriod,
   earthshaker,
@@ -15,10 +14,10 @@ import { Batch, solid, tau, type XYZ } from './batch'
 
 export const species = [
   {
-    name: '宝袋蟾',
-    role: '带珠逃跑',
+    name: '岩蛙',
+    role: '图鉴收藏',
     height: 1.88,
-    text: `抱着龙珠熟睡。每次进入金圈，都会惊醒它。它会蓄力 ${toadWindup} 秒再逃跑，离开画面就停在原地睡觉。趁蓄力时用气功击败它，右键点击或轻触掉落的龙珠拾取。`,
+    text: '背着行囊在谷中旅行。',
   },
   {
     name: '疾风狸',
@@ -46,13 +45,13 @@ export const species = [
   },
   {
     name: '豆芽怪',
-    role: '图鉴收藏',
+    role: '叶芯',
     height: 1.25,
     text: '头顶的双叶会随呼吸轻轻摇摆。常在草甸和林边成对出没。',
   },
   {
     name: '野猪怪',
-    role: '图鉴收藏',
+    role: '反击',
     height: 1.56,
     text: '迎战时会停下巡逻，低头蓄力后用獠牙顶撞，短暂打断连拳。致盲期间无法还击。',
   },
@@ -684,7 +683,6 @@ export function creature(index: number) {
     ['Foot', 'Hind'].map((key, i) => ({ joint: rig.getObjectByName(key + s), side: i ? -s : s })),
   )
   function animate(t: number, m?: Monster, fighting = false, gap = 0) {
-    const sleep = m?.activity === 'sleep'
     const hop = index === 0 || index === 5
     const phase = (m?.walked ?? 0) * (hop ? Math.PI / 1.42 : 5.6)
     const motion = m?.moving ? 1 : 0
@@ -702,12 +700,12 @@ export function creature(index: number) {
         joint.position.z = motion * side * Math.cos(phase) * 0.19
         joint.position.y = motion * Math.max(0, side * Math.sin(phase)) * 0.14
       }
-    rig.rotation.x = (sleep ? 0.1 : 0) - kick * 0.13
+    rig.rotation.x = -kick * 0.13
     rig.rotation.z = motion * 0.048 * Math.sin(phase)
     rig.position.y = rest + (hop ? 0.37 : 0.045) * lift
     const breath = Math.sin(t * 2.7)
     head.rotation.y = 0.115 * Math.sin(1.87 * t)
-    head.rotation.x = (sleep ? 0.4 : -0.13) + 0.047 * breath
+    head.rotation.x = -0.13 + 0.047 * breath
     if (index === 6) {
       rig.position.y += 0.17 * Math.sin(lunge * Math.PI)
       rig.rotation.x += 0.08 * crouch - 0.12 * lunge
@@ -725,7 +723,7 @@ export function creature(index: number) {
     for (const [i, s] of sides.entries()) {
       const wing = wings[i],
         fist = fists[i]
-      if (wing) wing.rotation.z = sleep ? s * 0.48 : s * 0.39 * Math.sin(t * 6.7)
+      if (wing) wing.rotation.z = s * 0.39 * Math.sin(t * 6.7)
       if (fist)
         fist.rotation.x = motion * s * Math.cos(phase) * 0.45 - 0.18 + 0.15 * Math.sin(t * 2.1 + i * 2)
     }
@@ -750,14 +748,8 @@ export function creature(index: number) {
         for (const fist of fists) if (fist) fist.rotation.x += 0.6 * draw - 1.54 * punch
       }
     }
-    if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
-    rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
-    if (m?.activity === 'windup') {
-      const crouch = 1 - m.windupLeft / toadWindup
-      rig.scale.y *= 1 - 0.22 * crouch
-      rig.rotation.x += crouch * 0.18
-      head.rotation.x -= crouch * 0.25
-    }
+    if (wings[0]) rig.position.y = rest + 0.63 + 0.12 * breath
+    rig.scale.y = form!.scale.y * (1 + 0.017 * breath - 0.065 * kick)
     if (index === 0 && motion) {
       rig.rotation.x += (0.5 - lift) * 0.18
       rig.scale.y *= 0.9 + lift * 0.16

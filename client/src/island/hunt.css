@@ -69,8 +69,7 @@ button {
   color: #ffdb7a;
 }
 #launch button,
-#journal button,
-#atlas #forecast button {
+#journal button {
   border-radius: 30px;
   background: #193b39c9;
   border: 1px solid #ffefb870;
@@ -81,8 +80,7 @@ button {
 }
 #launch .gold,
 #journal .gold,
-#journal #restart,
-#atlas #castCloud:not(:disabled) {
+#journal #restart {
   color: #432411;
   background: linear-gradient(#ffe891, #ffbf45 72%, #ffad38);
   border: 1.5px solid #fff0b6;
@@ -235,7 +233,6 @@ button {
   z-index: 1;
 }
 #news,
-#visionDone span,
 #pickup {
   max-width: 100%;
   font-size: clamp(16px, 1.35vw, 20px);
@@ -260,7 +257,6 @@ button {
     gap: 4px;
   }
   #news,
-  #visionDone span,
   #pickup {
     font-size: 14px;
     padding: 6px 12px;
@@ -268,50 +264,11 @@ button {
 }
 @media (max-width: 690px) {
   #news,
-  #visionDone span,
   #pickup {
     padding: 4px 8px;
     font-size: 12px;
     border-radius: 14px;
   }
-}
-#atlas #cloudPlan {
-  border-radius: 24px;
-  width: auto;
-  margin-left: auto;
-  font-weight: 700;
-  color: var(--sense-yellow);
-  padding: 0 12px;
-}
-#atlas #forecast,
-#atlas #forecast .choices {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 9px;
-}
-#atlas #forecast {
-  justify-content: space-between;
-  width: 100%;
-}
-#atlas #forecast #yield {
-  display: grid;
-  gap: 3px;
-  font-size: 13px;
-  color: #b4dbd2;
-}
-#yield b {
-  color: #ffe19e;
-  font-size: 15px;
-}
-#atlas #forecast button {
-  font-size: 14px;
-  padding: 8px 13px;
-}
-#atlas #cloudPlan:disabled,
-#atlas #castCloud:disabled {
-  opacity: 0.48;
-  cursor: default;
 }
 #journal {
   width: min(94vw, 520px);
@@ -454,37 +411,8 @@ button {
   #journal {
     padding: 14px;
   }
-  #atlas #forecast {
-    gap: 5px;
-  }
-  #atlas #forecast #yield {
-    font-size: 11px;
-  }
-  #atlas #forecast button {
-    font-size: 12px;
-    padding: 7px 10px;
-  }
-  #atlas #forecast .choices {
-    gap: 6px;
-  }
 }
 @media (max-height: 460px) {
-  #atlas #forecast,
-  #atlas #forecast .choices {
-    flex-direction: column;
-    gap: 12px;
-  }
-  #atlas #forecast #yield span {
-    line-height: 1.6;
-  }
-  #atlas #forecast button {
-    font-size: 13px;
-    padding: 7px 13px;
-  }
-  #atlas #forecast #yield {
-    gap: 6px;
-    font-size: 12px;
-  }
   #journal {
     width: min(740px, 94vw);
     padding: 10px 16px;
@@ -577,12 +505,6 @@ button {
   }
   #sense {
     bottom: calc(var(--pad) + 114px + env(safe-area-inset-bottom, 0px));
-  }
-  #atlas #forecast {
-    flex-direction: column;
-  }
-  #atlas #forecast #yield {
-    justify-items: center;
   }
 }
 

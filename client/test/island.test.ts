@@ -11,7 +11,6 @@ import {
   trails,
   tunnels,
   viewpoint,
-  wildlife,
   type Point,
 } from '../src/island/plan.ts'
 import {
@@ -34,11 +33,13 @@ import {
   stones,
 } from '../src/island/map.ts'
 
+import { roamLayout } from '../src/island/placements.ts'
 const nav = new Navigation()
+const { wildlife } = roamLayout(nav)
 
-test('the 17 by 16 screen map links every landmark, lookout and sample orb', () => {
-  assert.equal(limits.x * 2, 17 * 24)
-  assert.equal(limits.z * 2, 16 * 19)
+test('the 1200 by 900 tile map links every landmark, lookout and sample orb', () => {
+  assert.equal(limits.x * 2, 1200)
+  assert.equal(limits.z * 2, 900)
   assert.equal(sites.length, 10)
   assert.equal(destinations.length, 15)
   assert.equal(orbs.length, 7)
@@ -100,7 +101,7 @@ test('only the two main river bridges and one tributary bridge cross water', () 
       assert.equal(immersed(x, z), 0)
     }
   }
-  for (const p of [point(840, 278), point(817, 609), point(1340, 667)]) {
+  for (const p of [point(826, 297), point(817, 609), point(1406, 643)]) {
     assert.ok(immersed(p.x, p.z) > 0.5 && !nav.valid(p.x, p.z))
   }
   for (const river of rivers) {
@@ -151,6 +152,6 @@ test('taps on obstacles, lakes or beyond the coast resolve to reachable tiles', 
     const center = point(mean(0), mean(1))
     assert.ok(immersed(center.x, center.z) > 1)
     const bank = shore(center)
-    assert.ok(Math.hypot(bank.x - center.x, bank.z - center.z) < 13)
+    assert.ok(Math.hypot(bank.x - center.x, bank.z - center.z) < 30)
   }
 })

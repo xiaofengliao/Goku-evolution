@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import type { Walker } from '../src/island/walker.ts'
 import type { Gait as IslandGait } from '../src/island/gait.ts'
 import { heroScale } from '../src/island/scale.ts'
-import { point } from '../src/island/plan.ts'
+import { spawn, point } from '../src/island/plan.ts'
 import { floor, shrine } from '../src/island/map.ts'
 
 function bootReader(avatar: Walker, ground: number) {
@@ -44,15 +44,16 @@ test('island footwork', async (t) => {
         const pace = new Pace(),
           gait: IslandGait = new Gait()
         gait.yaw = 0
-        const p = { x: 9.3, z: 0 }
+        const p = { x: spawn.x - 2.9 + 9.3, z: spawn.z - 1.04 + 0 }
+        const stopZ = p.z - 0.24
         gait.update(p, 0, 0, 0)
         const start = gait.feet.map((f) => ({ ...f }))
         let peak = 0,
           frames = 0
         for (let i = 0; i < 80; i++) {
-          const d = pace.distance(p, 0, -1, 0.24 + p.z, dt)
+          const d = pace.distance(p, 0, -1, p.z - stopZ, dt)
           p.z -= d
-          gait.update(p, 0, -d, dt, 0.24 + p.z)
+          gait.update(p, 0, -d, dt, p.z - stopZ)
           if (d > 0) {
             frames++
             const offset = gait.feet.map((f, j) => Math.hypot(f.x - start[j].x, f.z - start[j].z))
@@ -62,7 +63,7 @@ test('island footwork', async (t) => {
         }
         assert.ok(frames > 12 && frames < 40)
         assert.ok(peak > 0.05)
-        assert.equal(p.z, -0.24)
+        assert.equal(p.z, stopZ)
         for (const foot of gait.feet)
           assert.ok(Math.abs(foot.y - 0.19) < 0.001 && Math.abs(foot.z - p.z) < 0.001)
       },
@@ -77,7 +78,7 @@ test('island footwork', async (t) => {
       ]) {
         const pace = new Pace(),
           gait: IslandGait = new Gait(),
-          p = { x: 9.3, z: 0.3 }
+          p = { x: spawn.x - 2.9 + 9.3, z: spawn.z - 1.04 + 0.3 }
         gait.yaw = 0
         const peak = [0, 0]
         for (let i = 0; i < 240; i++) {
@@ -95,36 +96,33 @@ test('island footwork', async (t) => {
       }
     })
 
-    await t.test(
-      'stride length and cadence rise together with speed and do not depend on frame rate',
-      () => {
-        for (const hz of [30, 60, 120]) {
-          const lengths: number[] = []
-          for (const speed of [2.76, 4, 6.5]) {
-            const gait = new Gait(),
-              p = { x: 0, z: 0 }
-            gait.yaw = -Math.PI / 2
-            const landings: number[] = []
-            for (let i = 0; i < hz * 3; i++) {
-              p.x += speed / hz
-              gait.update(p, speed / hz, 0, 1 / hz)
-              if (gait.touchdown) landings.push(gait.touchdown.x)
-            }
-            const gaps = landings.slice(3).map((x, i) => x - landings[i + 2])
-            assert.ok(gaps.length >= 4)
-            assert.ok(Math.max(...gaps) - Math.min(...gaps) < 0.01)
-            lengths.push(gaps.reduce((a, b) => a + b, 0) / gaps.length)
+    await t.test('stride length and cadence rise together with speed and do not depend on frame rate', () => {
+      for (const hz of [30, 60, 120]) {
+        const lengths: number[] = []
+        for (const speed of [2.76, 4, 6.5]) {
+          const gait = new Gait(),
+            p = { x: spawn.x - 2.9 + 0, z: spawn.z - 1.04 + 0 }
+          gait.yaw = -Math.PI / 2
+          const landings: number[] = []
+          for (let i = 0; i < hz * 3; i++) {
+            p.x += speed / hz
+            gait.update(p, speed / hz, 0, 1 / hz)
+            if (gait.touchdown) landings.push(gait.touchdown.x)
           }
-          const [wet, jog, sprint] = lengths
-          assert.ok(wet < jog && jog < sprint)
-          assert.ok(2.76 / wet < 4 / jog && 4 / jog < 6.5 / sprint)
+          const gaps = landings.slice(3).map((x, i) => x - landings[i + 2])
+          assert.ok(gaps.length >= 4)
+          assert.ok(Math.max(...gaps) - Math.min(...gaps) < 0.01)
+          lengths.push(gaps.reduce((a, b) => a + b, 0) / gaps.length)
         }
-      },
-    )
+        const [wet, jog, sprint] = lengths
+        assert.ok(wet < jog && jog < sprint)
+        assert.ok(2.76 / wet < 4 / jog && 4 / jog < 6.5 / sprint)
+      }
+    })
 
     await t.test('scaled boots plant in map coordinates and report splashes at the actual step', () => {
       const avatar: Walker = new Avatar(heroScale)
-      const p = { x: 6.54, z: -2.6 }
+      const p = { x: spawn.x - 2.9 + 6.54, z: spawn.z - 1.04 + -2.6 }
       assert.equal(avatar.root.scale.x, 5 / 6)
       const read = bootReader(avatar, floor(p.x, p.z))
       avatar.update(p, 0, 0, 0, 0)
@@ -153,7 +151,7 @@ test('island footwork', async (t) => {
     await t.test('flat-ground boot vertices stay close to the floor and contact points stay put', () => {
       // Use a level section of the foundation as a test plane without navigation.
       const avatar: Walker = new Avatar(),
-        p = { x: 6.42, z: -2.6 }
+        p = { x: spawn.x - 2.9 + 6.42, z: spawn.z - 1.04 + -2.6 }
       const read = bootReader(avatar, floor(p.x, p.z))
       avatar.update(p, 0, 0, dt, 0)
       avatar.root.updateMatrixWorld(true)
@@ -183,47 +181,43 @@ test('island footwork', async (t) => {
       assert.ok(slide / (near * dt) < 0.4)
     })
 
-    await t.test(
-      'accelerating and braking to a nearby destination always leave a boot on the ground',
-      () => {
-        const avatar: Walker = new Avatar()
-        // Replay the 5.52-tile dash, including the last slow step and the recovery.
-        for (const hz of [90, 120]) {
-          const p = { x: 6.54, z: -2.6 },
-            end = p.x + 5.52
-          const pace = new Pace(),
-            read = bootReader(avatar, floor(p.x, p.z))
-          avatar.reset()
-          avatar.update(p, 0, 0, 0, 0)
-          let peak = 0
-          for (let i = 1; i <= hz * 1.6; i++) {
-            const d = pace.distance(p, 1, 0, end - p.x, 1 / hz)
-            p.x += d
-            peak = Math.max(peak, d * hz)
-            avatar.update(p, d, 0, 1 / hz, i / hz, end - p.x)
-            avatar.root.updateMatrixWorld(true)
-            const [a, b] = read()
-            const gap = Math.min(a.clearance, b.clearance)
-            assert.ok(gap >= -0.001 && gap < 0.01, `support gap ${gap} at ${i}/${hz}`)
-          }
-          assert.ok(Math.abs(peak - 6.5) < 1e-6)
-          assert.equal(p.x, end)
-          assert.ok(read().every((foot) => foot.clearance < 0.01))
+    await t.test('accelerating and braking to a nearby destination always leave a boot on the ground', () => {
+      const avatar: Walker = new Avatar()
+      // Replay the 5.52-tile dash, including the last slow step and the recovery.
+      for (const hz of [90, 120]) {
+        const p = { x: spawn.x - 2.9 + 6.54, z: spawn.z - 1.04 + -2.6 },
+          end = p.x + 5.52
+        const pace = new Pace(),
+          read = bootReader(avatar, floor(p.x, p.z))
+        avatar.reset()
+        avatar.update(p, 0, 0, 0, 0)
+        let peak = 0
+        for (let i = 1; i <= hz * 1.6; i++) {
+          const d = pace.distance(p, 1, 0, end - p.x, 1 / hz)
+          p.x += d
+          peak = Math.max(peak, d * hz)
+          avatar.update(p, d, 0, 1 / hz, i / hz, end - p.x)
+          avatar.root.updateMatrixWorld(true)
+          const [a, b] = read()
+          const gap = Math.min(a.clearance, b.clearance)
+          assert.ok(gap >= -0.001 && gap < 0.01, `support gap ${gap} at ${i}/${hz}`)
         }
-      },
-    )
+        assert.ok(Math.abs(peak - 6.5) < 1e-6)
+        assert.equal(p.x, end)
+        assert.ok(read().every((foot) => foot.clearance < 0.01))
+      }
+    })
 
     await t.test('key release brings the rear boot level without retracting the front boot', () => {
       const avatar: Walker = new Avatar()
       const ankles = ['L', 'R'].map((side) => avatar.root.getObjectByName('Foot_' + side)!)
-      const positions = () =>
-        ankles.map((ankle) => new Vector3().setFromMatrixPosition(ankle.matrixWorld).x)
+      const positions = () => ankles.map((ankle) => new Vector3().setFromMatrixPosition(ankle.matrixWorld).x)
       for (const speed of [4, 6.5]) {
         let planted = 0,
           airborne = 0
         // Sample a whole stride, including both sides of each weight transfer.
         for (let release = 48; release <= 120; release += 4) {
-          const p = { x: 6.54, z: -2.6 },
+          const p = { x: spawn.x - 2.9 + 6.54, z: spawn.z - 1.04 + -2.6 },
             pace = new Pace(speed)
           const read = bootReader(avatar, floor(p.x, p.z))
           avatar.reset()
@@ -264,7 +258,7 @@ test('island footwork', async (t) => {
     await t.test('releasing mid-pass sets the swing foot down without a second lift', () => {
       const avatar: Walker = new Avatar()
       for (const ticks of [123, 158]) {
-        const p = { x: 6.7, z: -2.6 },
+        const p = { x: spawn.x - 2.9 + 6.7, z: spawn.z - 1.04 + -2.6 },
           pace = new Pace(4)
         avatar.reset()
         avatar.update(p, 0, 0, 0, 0)
@@ -301,10 +295,9 @@ test('island footwork', async (t) => {
           const avatar: Walker = new Avatar(scale)
           const feet = ['L', 'R'].map((s) => avatar.root.getObjectByName('Foot_' + s)!)
           const hips = avatar.root.getObjectByName('Hips')!
-          const toes = () =>
-            feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
+          const toes = () => feet.map((foot) => new Vector3(0, -0.137, -0.27).applyMatrix4(foot.matrixWorld))
           function check(hz: number, sign: number, hold: number, start: number, speed: number) {
-            const p = { x: 9.3 - sign * 1.5, z: -2.6 },
+            const p = { x: spawn.x - 2.9 + 9.3 - sign * 1.5, z: spawn.z - 1.04 + -2.6 },
               pace = new Pace(speed)
             avatar.reset()
             avatar.update(p, 0, 0, 0, 0)
@@ -361,7 +354,7 @@ test('island footwork', async (t) => {
     await t.test('rapid left/right turns unwind, including a key-up before the transfer', () => {
       const avatar: Walker = new Avatar()
       for (const release of [4, 13, 21, 30]) {
-        const p = { x: 8.05, z: -2.6 },
+        const p = { x: spawn.x - 2.9 + 8.05, z: spawn.z - 1.04 + -2.6 },
           pace = new Pace(4)
         avatar.reset()
         avatar.update(p, 0, 0, 0, 0)
@@ -388,7 +381,7 @@ test('island footwork', async (t) => {
       const avatar: Walker = new Avatar()
       const joints = ['Foot_L', 'Foot_R', 'Hips'].map((name) => avatar.root.getObjectByName(name)!)
       for (const hz of [90, 120]) {
-        const p = { x: 9.3, z: -1.5 },
+        const p = { x: spawn.x - 2.9 + 9.3, z: spawn.z - 1.04 + -1.5 },
           pace = new Pace()
         avatar.reset()
         let time = 0
@@ -420,7 +413,7 @@ test('island footwork', async (t) => {
       const avatar: Walker = new Avatar()
       const arm = avatar.root.getObjectByName('UpperArm_R')!
       for (const speed of [4, 6.5]) {
-        const p = { x: 6.54, z: -2.6 },
+        const p = { x: spawn.x - 2.9 + 6.54, z: spawn.z - 1.04 + -2.6 },
           pace = new Pace(speed)
         avatar.reset()
         const angles: number[] = []
@@ -441,7 +434,7 @@ test('island footwork', async (t) => {
     await t.test('turning during a fast step keeps the planted leg within reach', () => {
       const avatar: Walker = new Avatar()
       for (const angle of [-Math.PI / 3, Math.PI / 4, Math.PI / 2]) {
-        const p = { x: 9.3, z: -2.6 },
+        const p = { x: spawn.x - 2.9 + 9.3, z: spawn.z - 1.04 + -2.6 },
           pace = new Pace(),
           read = bootReader(avatar, floor(p.x, p.z))
         avatar.reset()
@@ -472,7 +465,7 @@ test('island footwork', async (t) => {
         heel = new Vector3()
       for (const speed of [2.76, 4]) {
         avatar.reset()
-        const p = { x: 9.3, z: 0.3 }
+        const p = { x: spawn.x - 2.9 + 9.3, z: spawn.z - 1.04 + 0.3 }
         const ground = floor(p.x, p.z)
         const passes = [0, 0]
         const rolls = [0, 0]
@@ -526,17 +519,21 @@ test('island footwork', async (t) => {
       assert.equal(avatar.root.position.distanceTo(before), 0)
       assert.equal(avatar.root.position.y, floor(p.x, p.z))
       avatar.reset()
-      avatar.update({ x: 3, z: 1.05 }, 0, 0, dt, time)
+      avatar.update({ x: spawn.x - 2.9 + 3, z: spawn.z - 1.04 + 1.05 }, 0, 0, dt, time)
       assert.ok(Math.abs(avatar.root.rotation.y - (Math.PI - 0.45)) < 0.001)
     })
 
     await t.test('pace brakes on reversal and honours water and sprint limits', () => {
       const pace = new Pace()
-      for (let i = 0; i < 50; i++) pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt)
-      assert.equal(pace.distance({ x: 3, z: 1 }, 1, 0, Infinity, dt), 6.5 * dt)
-      assert.equal(pace.distance(point(840, 278), 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
-      assert.ok(pace.distance(point(840, 278), -1, 0, Infinity, dt) < 1.5 * dt)
-      assert.equal(pace.distance(point(840, 278), 0, 0, Infinity, dt), 0)
+      for (let i = 0; i < 50; i++)
+        pace.distance({ x: spawn.x - 2.9 + 3, z: spawn.z - 1.04 + 1 }, 1, 0, Infinity, dt)
+      assert.equal(
+        pace.distance({ x: spawn.x - 2.9 + 3, z: spawn.z - 1.04 + 1 }, 1, 0, Infinity, dt),
+        6.5 * dt,
+      )
+      assert.equal(pace.distance(point(826, 297), 1, 0, Infinity, dt), 6.5 * 0.69 * dt)
+      assert.ok(pace.distance(point(826, 297), -1, 0, Infinity, dt) < 1.5 * dt)
+      assert.equal(pace.distance(point(826, 297), 0, 0, Infinity, dt), 0)
     })
   } finally {
     await vite.close()

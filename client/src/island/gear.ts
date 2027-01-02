@@ -1,0 +1,96 @@
+// One installed part and any spare of that type each occupy one slot.
+export const capacity = 10
+export const recharge = 15
+export const maxCharge = 10
+export const senseCost = 5
+export const parts = [
+  { key: 'A', name: '叶芯', color: '#99ed79', monster: 5 },
+  { key: 'B', name: '兽牙', color: '#ffb275', monster: 6 },
+  { key: 'C', name: '钻头', color: '#88e0ff', monster: 4 },
+  { key: 'D', name: '甲片', color: '#eaabff', monster: 9 },
+  { key: 'E', name: '犀角', color: '#ffe16d', monster: 2 },
+] as const
+export const partFor = (monster: number) => parts.findIndex((p) => p.monster === monster)
+export const partName = (i: number) => parts[i].key + '·' + parts[i].name
+
+export function damageRange(before: number): [number, number] {
+  const left = Math.max(0, before - senseCost)
+  if (left >= senseCost) return [0, 0]
+  if (left === 0) return [5, 5]
+  return [4 - left, 6 - left]
+}
+export class Gear {
+  charge = maxCharge
+  private fraction = 0
+  readonly installed = parts.map(() => true)
+  readonly spares = parts.map(() => 0)
+  pending?: number
+  repaired = 0
+  broken = 0
+  get load() {
+    return this.installed.filter(Boolean).length + this.spares.reduce((a, b) => a + b, 0)
+  }
+  get complete() {
+    return this.installed.every(Boolean)
+  }
+  get canRepair() {
+    return this.installed.some((ok, i) => !ok && this.spares[i] > 0)
+  }
+  get nextPoint() {
+    return this.complete && this.charge < maxCharge ? Math.ceil(recharge - this.fraction) : 0
+  }
+  tick(seconds: number) {
+    if (!this.complete || this.charge >= maxCharge) return
+    this.fraction += seconds
+    const points = Math.floor((this.fraction + 1e-8) / recharge)
+    this.charge = Math.min(maxCharge, this.charge + points)
+    this.fraction = this.charge === maxCharge ? 0 : Math.max(0, this.fraction - points * recharge)
+  }
+  use(random: () => number) {
+    if (!this.complete) return
+    const [min, max] = damageRange(this.charge)
+    this.charge = Math.max(0, this.charge - senseCost)
+    const count = min === max ? min : min + Math.floor(random() * (max - min + 1))
+    const available = parts.map((_, i) => i),
+      lost: number[] = []
+    for (let i = 0; i < count; i++) {
+      const [part] = available.splice(Math.floor(random() * available.length), 1)
+      this.installed[part] = false
+      lost.push(part)
+    }
+    this.broken += count
+    // The exchange offer is outside the pack and cannot act as an 11th slot.
+    if (count) this.pending = undefined
+    return lost
+  }
+  private storePending() {
+    if (this.pending !== undefined && this.load < capacity) {
+      this.spares[this.pending]++
+      this.pending = undefined
+    }
+  }
+  take(i: number) {
+    if (!parts[i]) return false
+    // A full pack can exchange one spare for the latest unclaimed drop.
+    this.pending = i
+    this.storePending()
+    return this.pending === undefined
+  }
+  discard(i: number) {
+    if (!this.spares[i]) return false
+    this.spares[i]--
+    this.storePending()
+    return true
+  }
+  repair() {
+    const used: number[] = []
+    for (let i = 0; i < parts.length; i++)
+      if (!this.installed[i] && this.spares[i]) {
+        this.installed[i] = true
+        this.spares[i]--
+        used.push(i)
+      }
+    this.repaired += used.length
+    return used
+  }
+}

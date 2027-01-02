@@ -4,7 +4,7 @@ import { OrthographicCamera, Vector3 } from 'three'
 import { floor, spawn } from '../src/island/map.ts'
 import { focusHeight, inFrame, viewport, orbHeight, initialZoom, minZoom } from '../src/island/view.ts'
 
-test('pearl discovery matches the rendered camera at all pitches and zoom limits', () => {
+test('object visibility matches the rendered camera at all pitches and zoom limits', () => {
   assert.equal(initialZoom, 0.55 * 1.22 * 1.22)
   assert.ok(minZoom < initialZoom)
   for (const [width, height] of [

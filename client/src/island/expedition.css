@@ -1,0 +1,439 @@
+#overlay:not(.hunt) :is(#pack, #detector),
+#overlay.hidden :is(#pack, #detector) {
+  display: none;
+}
+#pack,
+#detector {
+  position: absolute;
+  border: 1px solid #7dc3ae99;
+  background: linear-gradient(145deg, #143d3bf5, #0c242eef);
+  border-radius: 15px;
+  color: #fff4ce;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#pack {
+  left: var(--pad);
+  top: calc(var(--pad) + 122px);
+  width: 11.25em;
+  padding: 0.72em;
+}
+#pack header,
+#gearState {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#weight,
+#gearState {
+  color: #ffe197;
+}
+#gearState {
+  margin: 0.5em 0 0.35em;
+  font-size: 0.91em;
+  white-space: pre;
+}
+#durability {
+  height: 0.45em;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #133233 calc(10% - 1px) 10%),
+    linear-gradient(to right, #f9c757 var(--fill), #385454 var(--fill));
+  border-radius: 4px;
+}
+#parts {
+  margin: 0.55em 0;
+  display: grid;
+  gap: 3px;
+}
+#parts button {
+  font: inherit;
+  display: grid;
+  grid-template-columns: 1.45em 1fr 1.3em 2.1em;
+  align-items: center;
+  background: #ffffff0d;
+  padding: 0.27em;
+  border-radius: 0.4em;
+}
+#parts button:hover,
+#parts .discard {
+  background: #da8a2355;
+}
+#parts strong {
+  color: #14282b;
+  background: var(--part);
+  border-radius: 0.3em;
+}
+#parts span {
+  color: #82ddba;
+  font-size: 0.86em;
+}
+#parts em {
+  font-style: normal;
+  color: var(--part);
+  font-size: 0.93em;
+}
+#parts .missing {
+  background: #91342a66;
+}
+#parts .missing span {
+  color: #ff996e;
+}
+#repair {
+  background: #ffcf70;
+  color: #173435;
+  font: inherit;
+  width: 100%;
+  padding: 0.43em;
+  border-radius: 0.6em;
+}
+#repair:disabled {
+  background: #385956;
+  color: #b4c9c0;
+}
+#packHint {
+  font-size: 0.85em;
+  color: #cae5dd;
+  text-align: center;
+  margin-top: 0.4em;
+}
+#overlay #locked {
+  top: calc(var(--pad) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+#detector {
+  right: var(--pad);
+  width: var(--chart);
+  top: calc(var(--pad) + var(--chart) + 42px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.62em;
+  padding: 0.6em 0;
+  --light: #77e7c2;
+  color: var(--light);
+  font-size: clamp(11px, 1vw, 14px);
+}
+#detector.active {
+  --light: #ffdc65;
+  border-color: var(--light);
+}
+#detector i {
+  display: block;
+  width: 2.6em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid var(--light);
+  background:
+    radial-gradient(circle, var(--light) 6%, transparent 8% 36%, var(--light) 38%, transparent 42%),
+    conic-gradient(transparent 60%, #75e8bfa1 98%, var(--light));
+  animation: sweep 2.6s linear infinite;
+}
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#bars {
+  display: flex;
+  gap: 0.18em;
+  margin-top: 0.22em;
+}
+#bars s {
+  border-radius: 1px;
+  width: 0.78em;
+  height: 0.43em;
+  background: #486466;
+}
+#bars s.lit {
+  background: var(--light);
+  box-shadow: 0 0 7px #ffce5899;
+}
+#deck {
+  grid-template-columns: repeat(6, 3.6em);
+}
+#deck #sense {
+  padding: 0.72em 0.12em 0.18em;
+}
+#deck #sense span {
+  font-size: 0.82em;
+}
+#dig {
+  --tint: #ffc897;
+  --tone: #ad532d;
+}
+#dig.hot {
+  border-color: #ffec65;
+  box-shadow: 0 0 20px #ffcd5b;
+  background: #ba7110;
+}
+.cooldown:not(:empty) {
+  position: absolute;
+  inset: 0 0 26%;
+  display: grid;
+  place-items: center;
+  background: #142c32e0;
+  border-radius: 0.7em 0.7em 0 0;
+  color: white;
+  font-size: 1.35em;
+}
+#signs em {
+  font-style: normal;
+  font-weight: 900;
+  padding: 0 0.26em;
+}
+#surveyMap {
+  border: 1px solid #89b7a9;
+  color: #fff6d6;
+  background: #0c2b32;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  max-width: 97vw;
+  max-height: 96dvh;
+  box-shadow: 0 8px 80px #021717a6;
+}
+#surveyMap::backdrop {
+  background: #061d26ba;
+}
+#cartography {
+  display: flex;
+  align-items: center;
+  font-size: clamp(13px, 1vw, 17px);
+}
+#surveyMap #atlasMap {
+  width: min(96vw - 18em, 124dvh);
+  height: auto;
+  aspect-ratio: 4/3;
+  touch-action: none;
+}
+#cartography section {
+  width: 18em;
+  display: grid;
+  gap: 1.25em;
+  padding: 1.2em;
+}
+#cartography header,
+.mapTabs,
+#cartography footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+#cartography header {
+  font-size: 1.42em;
+}
+#cartography button {
+  border-radius: 0.56em;
+  padding: 0.75em 0.25em;
+  background: #27494c;
+  color: #ebfff3;
+  font: inherit;
+  font-weight: 800;
+  flex: 1;
+  white-space: nowrap;
+}
+#cartography #exitMap {
+  flex: none;
+  padding: 0;
+  width: 1.6em;
+  height: 1.6em;
+}
+#cartography .chosen,
+#cartography #mapCommit {
+  background: #ffd16e;
+  color: #202f2a;
+}
+#cartography button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55em;
+  color: #ade7ca;
+  font-size: 0.95em;
+}
+#legend span:first-child {
+  color: #59d5ff;
+}
+#legend span:nth-child(2) {
+  color: #ffda75;
+}
+#surveyInfo {
+  white-space: pre-line;
+  line-height: 1.68;
+  font-weight: 700;
+  min-height: 5em;
+}
+#mapNote {
+  display: block;
+  min-height: 3em;
+  color: #93d7c5;
+}
+@media (max-height: 580px), (max-width: 780px) {
+  #pack {
+    font-size: 11px;
+    top: calc(var(--pad) + 96px);
+    padding: 0.5em;
+  }
+  #parts button {
+    padding: 0.12em;
+  }
+  #overlay #locked {
+    top: calc(var(--pad) + 46px);
+  }
+  #cartography section {
+    gap: 0.5em;
+    padding: 0.8em;
+  }
+  #cartography button {
+    padding: 0.55em 0.25em;
+  }
+  #surveyInfo {
+    min-height: 3em;
+  }
+  #mapNote {
+    min-height: 2em;
+  }
+}
+@media (max-height: 455px) {
+  #pack {
+    width: 10em;
+    top: calc(var(--pad) + 90px);
+    padding: 0.4em;
+  }
+  #pack header {
+    line-height: 1.15;
+  }
+  #gearState {
+    margin: 0.32em 0;
+  }
+  #parts {
+    margin: 0.28em 0;
+    gap: 1px;
+  }
+  #parts button {
+    padding: 0.05em;
+  }
+  #repair {
+    padding: 0.15em;
+  }
+  #packHint {
+    margin-top: 0.15em;
+  }
+  #detector {
+    padding: 0.25em 0;
+  }
+}
+@media (max-height: 380px) {
+  #pack {
+    font-size: 10px;
+  }
+  #packHint {
+    display: none;
+  }
+  #cartography {
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait), (max-width: 550px) {
+  #cartography {
+    flex-direction: column;
+  }
+  #surveyMap #atlasMap {
+    width: min(95vw, 78dvh);
+  }
+  #cartography section {
+    width: 100%;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 0.55em;
+    padding: 0.9em;
+  }
+  #legend {
+    grid-column: 1/-1;
+  }
+  #surveyInfo {
+    grid-column: 1/-1;
+  }
+  #cartography header {
+    font-size: 1.2em;
+  }
+  #cartography #exitMap {
+    order: -1;
+  }
+  #deck {
+    grid-template-columns: repeat(6, 3.52em);
+  }
+  #overlay #locked {
+    top: calc(var(--pad) + 138px);
+    left: auto;
+    right: var(--pad);
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #detector i {
+    animation: none;
+  }
+}
+
+#partFilter:not([hidden]) {
+  display: flex;
+  gap: 0.42em;
+}
+#partFilter button {
+  padding: 0.36em;
+}
+@media (max-width: 550px), (orientation: portrait) {
+  #partFilter:not([hidden]) {
+    grid-column: 1/-1;
+  }
+  #overlay #progress {
+    top: calc(var(--pad) + 97px);
+    left: calc(var(--pad) + 130px);
+    transform: none;
+    padding: 6px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #slots {
+    grid-row: 2;
+    grid-column: span 2;
+    max-width: 94px;
+    flex-wrap: wrap;
+  }
+  #slots img {
+    width: 18px;
+    height: 18px;
+  }
+  #overlay #locked {
+    top: calc(var(--pad) + 205px);
+  }
+}
+@media (max-height: 440px) {
+  #cartography section {
+    gap: 0.45em;
+    font-size: 12px;
+    padding: 0.8em;
+  }
+  #surveyMap #atlasMap {
+    width: min(96vw - 17em, 123dvh);
+  }
+}
+
+@media (max-width: 365px) and (orientation: portrait) {
+  #overlay #progress {
+    top: calc(var(--pad) + 193px);
+    left: auto;
+    right: var(--pad);
+  }
+  #overlay #locked {
+    top: calc(var(--pad) + 271px);
+  }
+}

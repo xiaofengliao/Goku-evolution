@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { pickupDuration, type Expedition } from './exploration'
+import { digSeconds, type Expedition } from './exploration'
 import { charge } from './techniques'
 import { kid, wag } from '../goku/kid'
 import { clamp, floor, trees, type Point } from './map'
@@ -61,25 +61,10 @@ export class Walker {
     target?: Point,
     charging?: number,
     recoil?: number,
-    pickup?: Expedition['pickup'],
+    pickup?: Expedition['digging'],
   ) {
-    // Let the last stride land before bending. Walking past an item never
-    // locks movement, and a hit or a new action releases the pose.
-    const reaching = pickup && !target && !dx && !dz && this.gait.activity < 0.04
-    if (reaching) {
-      const { item, seconds } = pickup
-      const x = p.x - item.x,
-        z = p.z - item.z
-      if (hypot(x, z) > 0.18) {
-        const turn = atan2(x, z) - this.gait.yaw
-        const delta = atan2(sin(turn), cos(turn))
-        if (Math.abs(delta) > 0.001) {
-          const yaw = this.gait.yaw + clamp(delta, -11 * dt, 11 * dt)
-          this.gait = new Gait(this.scale)
-          this.gait.yaw = yaw
-        }
-      }
-      const phase = seconds / pickupDuration(item)
+    if (pickup && !target && !dx && !dz && this.gait.activity < 0.04) {
+      const phase = pickup.seconds / digSeconds
       this.gather = min(1, this.gather + dt * 4, T.MathUtils.smoothstep(phase, 0.06, 0.39))
       this.crouch = this.gather * (1 - T.MathUtils.smoothstep(phase, 0.48, 0.84))
     } else {

@@ -5,7 +5,7 @@ import { Box3, type Group } from 'three'
 import { Navigation } from '../src/island/navigation.ts'
 import { immersed } from '../src/island/map.ts'
 
-test('all models animate independently and the four active species stand on accessible land', async () => {
+test('all models animate independently and the five active species stand on accessible land', async () => {
   const vite = await createServer({
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
@@ -31,8 +31,8 @@ test('all models animate independently and the four active species stand on acce
     assert.equal(Math.max(...heights), Math.min(...heights) * 2)
     const nav = new Navigation()
     const encounters = roamLayout(nav).wildlife
-    assert.equal(encounters.length, 39)
-    assert.deepEqual(new Set(encounters.map(({ id }: { id: number }) => id)), new Set([0, 2, 4, 9]))
+    assert.equal(encounters.length, 1950)
+    assert.deepEqual(new Set(encounters.map(({ id }: { id: number }) => id)), new Set([5, 6, 4, 9, 2]))
     for (const { x, z } of encounters) {
       assert.ok(nav.valid(x, z), [x, z].join(','))
       assert.equal(immersed(x, z), 0)
