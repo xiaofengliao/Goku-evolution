@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Gear, damageRange, capacity, partFor } from '../src/island/gear.ts'
+import { Gear, damageRange, capacity, partFor, recharge } from '../src/island/gear.ts'
 test('damage uses remaining durability and selects distinct installed parts', () => {
   const low = [5, 5, 5, 5, 5, 5, 3, 2, 1, 0, 0]
   const high = [5, 5, 5, 5, 5, 5, 5, 4, 3, 2, 0]
@@ -35,12 +35,25 @@ test('two back-to-back scans break all five parts, repair keeps the load and res
   assert.ok(g.complete)
   assert.equal(g.charge, 10)
   assert.deepEqual(g.use(Math.random), [])
-  g.tick(14.99)
+  g.tick(29.99)
   assert.equal(g.charge, 5)
   g.tick(0.01)
   assert.equal(g.charge, 6)
   g.tick(300)
   assert.equal(g.charge, 10)
+})
+test('a full power scan takes 150 seconds to regenerate in 30-second steps', () => {
+  const g = new Gear()
+  g.use(() => 0)
+  for (let point = 5; point < 10; point++) {
+    assert.equal(g.nextPoint, 30)
+    g.tick(29.99)
+    assert.equal(g.charge, point)
+    assert.equal(g.nextPoint, 1)
+    g.tick(0.01)
+  }
+  assert.equal(g.charge, 10)
+  assert.equal(g.nextPoint, 0)
 })
 test('overflow allows exchanging a duplicate, incomplete sets cannot be spent', () => {
   const g = new Gear()
@@ -70,7 +83,7 @@ test('any mix of spares can fill the remaining durability at two per point', () 
   ]) {
     const g = new Gear()
     g.use(() => 0)
-    g.tick(45)
+    g.tick(3 * recharge)
     assert.equal(g.charge, 8)
     assert.equal(g.missingCharge, 2)
     mix.forEach((n, i) => {
@@ -94,12 +107,12 @@ test('refill never consumes installed pieces, invalid mixes or the unclaimed dro
   g.use(() => 0)
   for (let i = 0; i < 5; i++) g.take(0)
   assert.equal(g.take(3), false)
-  g.tick(30)
+  g.tick(2 * recharge)
   assert.equal(g.charge, 7)
   assert.equal(g.refillLimit, 4)
   assert.equal(g.canRefill, true)
   assert.ok(!g.refill([5, 0, 0, 1, 0]))
-  g.tick(15)
+  g.tick(recharge)
   const initial = JSON.stringify(g)
   for (const mix of [
     [4],
@@ -126,18 +139,18 @@ test('reaching maximum durability resets the automatic regeneration timer', () =
   g.use(() => 0)
   g.take(2)
   g.take(4)
-  g.tick(74.9)
+  g.tick(5 * recharge - 0.1)
   assert.equal(g.refillLimit, 2)
   assert.equal(g.refill([0, 0, 1, 0, 1]), true)
   g.use(() => 0)
   g.tick(0.2)
   assert.equal(g.charge, 5)
-  assert.equal(g.nextPoint, 15)
+  assert.equal(g.nextPoint, recharge)
 })
 test('repair requires every broken part even if the pack holds plenty of other spares', () => {
   const g = new Gear()
   g.use(() => 0)
-  g.tick(49)
+  g.tick(3 * recharge + 4)
   const lost = g.use(() => 0.5)!
   assert.equal(lost.length, 2)
   assert.equal(g.charge, 3)
@@ -174,13 +187,13 @@ test('repair requires every broken part even if the pack holds plenty of other s
     g.use(() => 0),
     [],
   )
-  assert.equal(g.nextPoint, 15)
+  assert.equal(g.nextPoint, recharge)
 })
 
 test('choose two or four spares independently of the deficit and preserve the running timer', () => {
   const g = new Gear()
   g.use(() => 0)
-  g.tick(13)
+  g.tick(recharge - 2)
   g.take(1)
   assert.equal(g.canRefill, false)
   g.take(4)
@@ -207,7 +220,7 @@ test('a stale selection cannot overfill charge, spend unused spares or consume t
   g.use(() => 0)
   for (const i of [0, 0, 0, 0, 0, 3]) g.take(i)
   assert.equal(g.refillLimit, 4)
-  g.tick(60)
+  g.tick(4 * recharge)
   assert.equal(g.charge, 9)
   assert.equal(g.refillLimit, 2)
   assert.ok(!g.refill([4, 0, 0, 0, 0]))

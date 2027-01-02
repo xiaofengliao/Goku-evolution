@@ -1,7 +1,7 @@
 import { routeDistance } from './pace'
 import { grid, senseRadius, clueRadius, radarRadius, type Expedition } from './exploration'
-import { damageRange, parts, partFor } from './gear'
-import { techniques } from './techniques'
+import { damageRange, maxCharge, senseCost, parts, partFor } from './gear'
+import { cloudCharge, techniques } from './techniques'
 import { relief } from './ridges'
 import { sites, tunnels, orbs } from './plan'
 import {
@@ -295,7 +295,9 @@ export function radar(
   const atlas = sheet.getContext('2d')!
   const info = document.getElementById('surveyInfo')!,
     note = document.getElementById('mapNote')!
-  const tabs = { walk: button('walkTab'), sense: button('scanTab'), cloud: button('flyTab') }
+  const title = document.getElementById('mapTitle')!
+  const filterPanel = document.getElementById('partFilter')!
+  const legend = document.getElementById('legend')!
   const commit = button('mapCommit')
   let run: Expedition | undefined,
     mode: Mode = 'walk',
@@ -313,8 +315,8 @@ export function radar(
     atlasMask = false,
     filter = -1
   let planned: Point[] | undefined
-  // The atlas pauses play, so both views can reuse one canvas. In the small
-  // map, even the cutouts for buried balls are part of the explored terrain.
+  let waveFrame = 0
+  // The atlas pauses play, so both views can reuse the same fog canvas.
   function shade(all: boolean) {
     if (!run || (atlasMask === all && last === run.revision)) return
     last = run.revision
@@ -352,9 +354,36 @@ export function radar(
     c.strokeStyle = color
     c.stroke()
   }
-  function atlasMarks(c: CanvasRenderingContext2D, time: number) {
-    if (run) c.drawImage(film, 0, 0, w, h)
-    itinerary(c, pos, planned ?? path)
+  // Only draw the offset survey clues. The same live hint is removed on
+  // excavation, so neither map needs a separate cache of discoveries.
+  function drawClues(c: CanvasRenderingContext2D, cx: number, cy: number, factor: number) {
+    if (!run) return
+    const small = c === mini
+    c.save()
+    c.shadowColor = '#ff9b0b'
+    c.shadowBlur = small ? 4 : 8
+    for (const { hint } of run.balls) {
+      if (!hint) continue
+      const x = cx + (hint.x - pos.x) * factor
+      const y = cy + (hint.z - pos.z) * factor
+      const r = clueRadius * factor
+      if (small && Math.hypot(x - cx, y - cy) > cx + r + 4) continue
+      c.beginPath()
+      c.arc(x, y, r, 0, Math.PI * 2)
+      c.fillStyle = '#ffbf1585'
+      c.fill()
+      c.lineWidth = small ? 7 : 12
+      c.strokeStyle = '#6b3600'
+      c.stroke()
+      c.lineWidth = small ? 4 : 7
+      c.strokeStyle = '#fff57c'
+      c.stroke()
+    }
+    c.restore()
+  }
+  function atlasMarks(c: CanvasRenderingContext2D) {
+    if (run && mode !== 'cloud') c.drawImage(film, 0, 0, w, h)
+    if (mode === 'walk') itinerary(c, pos, planned ?? path)
     c.font = 'bold 40px system-ui'
     c.lineWidth = 7
     c.lineJoin = 'round'
@@ -384,7 +413,7 @@ export function radar(
       }
       c.restore()
     }
-    if (run) {
+    if (run && mode === 'walk') {
       for (const m of run.monsters) {
         const p = m.seen
         if (!p || !m.hp) continue
@@ -406,25 +435,13 @@ export function radar(
         c.fillText(part.key, px(p.x), py(p.z) + r * 0.52)
       }
       c.globalAlpha = 1
-      for (const { hint } of run.balls)
-        if (hint) {
-          c.shadowColor = '#ff8c00'
-          c.shadowBlur = 8
-          circle(c, hint, clueRadius, '#6b3600', '#ffad0c66', 12)
-          circle(
-            c,
-            hint,
-            clueRadius,
-            '#ffef79',
-            'rgba(255,217,42,' + (0.17 + 0.1 * Math.sin(time * 4)) + ')',
-            7,
-          )
-          c.shadowBlur = 0
-        }
       c.setLineDash([14, 10])
       circle(c, pos, radarRadius, '#ccfff3', 'transparent', 4)
       c.setLineDash([])
-    } else
+    }
+    // Known clue rings also serve as landing references on the flight map.
+    if (run) drawClues(c, px(pos.x), py(pos.z), scale)
+    else
       for (const p of orbs) {
         c.fillStyle = '#ff8531'
         c.beginPath()
@@ -446,7 +463,10 @@ export function radar(
     const layer = (image: HTMLCanvasElement) =>
       mini.drawImage(image, left, top, localWidth, localWidth, 0, 0, canvas.width, canvas.height)
     layer(terrain)
-    if (run) layer(film)
+    if (run) {
+      layer(film)
+      drawClues(mini, cx, cy, factor)
+    }
     if (warp) {
       mini.strokeStyle = '#8ffffa'
       mini.lineWidth = 2
@@ -464,10 +484,10 @@ export function radar(
       z: pos.z + ((e.clientY - b.top) / b.height - 0.5) * localWidth,
     }
   }
-  function redraw(now = performance.now()) {
-    shade(true)
+  function redraw() {
+    if (mode !== 'cloud') shade(true)
     atlas.drawImage(base, 0, 0)
-    atlasMarks(atlas, now / 1000)
+    atlasMarks(atlas)
     compass(atlas, 156, 156, 105)
     if (!target) return
     if (mode === 'sense') {
@@ -476,34 +496,39 @@ export function radar(
     }
     const x = px(target.x),
       y = py(target.z)
-    atlas.strokeStyle = '#ffefae'
-    atlas.lineWidth = 6
     atlas.beginPath()
     atlas.arc(x, y, 21, 0, Math.PI * 2)
     atlas.moveTo(x - 35, y)
     atlas.lineTo(x + 35, y)
     atlas.moveTo(x, y - 35)
     atlas.lineTo(x, y + 35)
+    atlas.strokeStyle = '#3f3019'
+    atlas.lineWidth = 11
+    atlas.stroke()
+    atlas.strokeStyle = '#ffefae'
+    atlas.lineWidth = 6
     atlas.stroke()
   }
   function status() {
     planned = target && mode === 'walk' ? nav.route(pos, target) : undefined
-    for (const key of ['walk', 'sense', 'cloud'] as const) tabs[key].classList.toggle('chosen', mode === key)
     const g = run?.gear
-    filterPanel.hidden = tabs.sense.hidden = tabs.cloud.hidden = !run
-    tabs.sense.disabled = !run?.canSense
-    tabs.cloud.disabled = !run || !!run.cooldown('cloud') || !!run.respawning
-    tabs.cloud.textContent = run?.cooldown('cloud')
-      ? '云 ' + Math.ceil(run.cooldown('cloud')) + 's'
-      : '筋斗云 T'
+    commit.hidden = false
     if (mode === 'sense' && g) {
       const [a, b] = damageRange(g.charge)
       const risk = a === b ? (a === 5 ? '必坏全部 5 件' : '零件安全') : '随机损坏 ' + a + '–' + b + ' 件'
       info.textContent =
-        '神识 · 半径 100 格\n寻珠仪耐久 ' + g.charge + ' → ' + Math.max(0, g.charge - 5) + '　' + risk
+        '探查半径 ' +
+        senseRadius +
+        ' 格\n寻珠仪耐久 ' +
+        g.charge +
+        ' → ' +
+        Math.max(0, g.charge - senseCost) +
+        '\n' +
+        risk
       commit.textContent = '确认探查'
     } else if (mode === 'cloud') {
-      info.textContent = '筋斗云 · 全岛选点\n蓄力 1.5 秒，冷却 90 秒'
+      info.textContent =
+        '点选可降落的空地\n蓄力 ' + cloudCharge + ' 秒，冷却 ' + techniques.cloud.cooldown + ' 秒'
       commit.textContent = '起飞'
     } else {
       info.textContent = run
@@ -516,7 +541,9 @@ export function radar(
         ' · 直线 ' +
         Math.round(Math.hypot(target.x - pos.x, target.z - pos.z)) +
         ' 格'
-      : '轻触地图选择位置'
+      : mode === 'cloud'
+        ? '尚未选择落点'
+        : '轻触地图选择位置'
     if (mode === 'sense') note.textContent = '点地图调整选区，返回不扣耐久。'
     if (target && planned)
       note.textContent =
@@ -533,21 +560,23 @@ export function radar(
     }
     redraw()
   }
-  function choose(next: Mode) {
-    mode = next
-    if (next === 'sense') target = target ?? { ...pos }
-    status()
-  }
+  // Each entry point owns the dialog until it closes. Skill maps must never
+  // fall through to navigation, including after a successful scan.
   function open(route: Point[], next: Mode) {
+    mode = next
     path = route
-    target = undefined
+    target = mode === 'sense' ? { ...pos } : undefined
+    title.textContent =
+      mode === 'sense' ? '神识探查' : mode === 'cloud' ? '筋斗云' : run ? '全岛寻路' : '自由漫游'
+    legend.hidden = !run || mode === 'cloud'
+    document.getElementById('radarKey')!.hidden = mode !== 'walk'
+    document.getElementById('guardKey')!.hidden = mode !== 'walk'
+    filterPanel.hidden = !run || mode !== 'walk'
     filter = -1
-    for (const node of Array.from(document.querySelectorAll('#partFilter button')))
-      node.classList.remove('chosen')
+    for (const node of Array.from(filterPanel.children)) node.classList.remove('chosen')
+    status()
     dialog.showModal()
-    choose(next)
   }
-  const filterPanel = document.getElementById('partFilter')!
   button('roamWalk').onclick = () => {
     if (!run && target && planned) {
       go(target, planned)
@@ -576,11 +605,10 @@ export function radar(
     }
     filterPanel.append(key)
   })
-  tabs.walk.onclick = () => choose('walk')
-  tabs.cloud.onclick = () => choose('cloud')
-  tabs.sense.onclick = () => choose('sense')
   button('mapBack').onclick = button('exitMap').onclick = () => dialog.close()
   function locate(e: MouseEvent) {
+    if (mode === 'sense' && !run?.canSense) return
+    cancelAnimationFrame(waveFrame)
     const b = sheet.getBoundingClientRect()
     const p = {
       x: grid.west + ((e.clientX - b.left) / b.width) * grid.width,
@@ -610,14 +638,21 @@ export function radar(
     }
   }
   commit.onclick = () => {
+    if (mode === 'sense' && !target && run?.canSense) {
+      cancelAnimationFrame(waveFrame)
+      target = { ...pos }
+      status()
+      return
+    }
     if (!target) return
     if (run && mode === 'sense') {
       const pulse = run.sense(target)
       if (!pulse) return
       const begin = performance.now()
       target = undefined
-      mode = 'walk'
-      status()
+      commit.hidden = !run.canSense
+      commit.textContent = '再次选区'
+      redraw()
       info.textContent =
         '探查完成 · ' +
         pulse.found +
@@ -628,19 +663,19 @@ export function radar(
               .map((i) => parts[i].key)
               .sort()
               .join('、')
-          : '零件完好　寻珠仪耐久 ' + run.gear.charge + '/10')
-      note.textContent = pulse.found ? '到半径 15 格的黄圈内用雷达定位' : '蓝色区域已排查'
+          : '零件完好　寻珠仪耐久 ' + run.gear.charge + '/' + maxCharge)
+      note.textContent = pulse.found ? '到半径 ' + clueRadius + ' 格的黄圈内用雷达定位' : '蓝色区域已排查'
       function wave(now: number) {
         if (!dialog.open || target || !pulse) return
         const t = Math.max(0, (now - begin) / 680)
-        redraw(now)
+        redraw()
         if (t >= 1) return
         atlas.globalAlpha = 1 - t
         circle(atlas, pulse, senseRadius * Math.sqrt(t), '#fff5c4', '#ffe27955', 9)
         atlas.globalAlpha = 1
-        requestAnimationFrame(wave)
+        waveFrame = requestAnimationFrame(wave)
       }
-      requestAnimationFrame(wave)
+      waveFrame = requestAnimationFrame(wave)
       return
     }
     if (run && mode === 'cloud') {
@@ -650,11 +685,7 @@ export function radar(
     else jump(target)
     dialog.close()
   }
-  dialog.onkeydown = (e) => {
-    if (e.repeat) return
-    if (e.code === 'KeyF') tabs.sense.click()
-    if (e.code === 'KeyT') tabs.cloud.click()
-  }
+  dialog.onclose = () => cancelAnimationFrame(waveFrame)
   return {
     base,
     scale,

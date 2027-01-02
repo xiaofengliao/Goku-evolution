@@ -9,10 +9,11 @@
 }
 #deck {
   position: absolute;
-  left: calc(clamp(20px, 5vw, 96px) + env(safe-area-inset-left));
+  left: 50%;
+  transform: translateX(-50%);
   bottom: var(--deck-bottom);
   display: grid;
-  grid-template-columns: 4.2em repeat(4, 3.6em) auto;
+  grid-template-columns: repeat(6, 3.6em);
   grid-auto-rows: var(--deck-height);
   gap: 0.5em;
   font-size: var(--deck-font);
@@ -22,32 +23,51 @@
     --deck-font: 13px;
   }
   #deck {
-    left: calc(var(--pad) + env(safe-area-inset-left));
     gap: 0.35em;
   }
 }
-@media (max-width: 780px), (any-pointer: coarse) and (max-width: 870px) {
+/* A centered deck needs room on both sides. Pack the camera controls
+   into two short rows before the right edge can overlap the skills. */
+@media (min-width: 560px) and (max-width: 1140px) {
+  #overlay.hunt nav {
+    width: min(184px, 50vw - 11.7 * var(--deck-font) - var(--pad) - env(safe-area-inset-right) - 10px);
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+  }
+  #overlay.hunt nav > button {
+    grid-column: span 2;
+    width: 100%;
+    height: 37px;
+  }
+  #overlay.hunt :is(#pitchToggle, #speedToggle) {
+    grid-column: span 3;
+    gap: 2px;
+    font-size: 12px;
+  }
+  #overlay.hunt :is(#pitchValue, #speedValue) {
+    font-size: 13px;
+  }
+}
+@media (min-width: 560px) and (max-width: 780px) {
+  #overlay {
+    --deck-font: clamp(11px, 1.67vw, 13px);
+  }
+}
+@media (max-width: 559px) {
   #overlay {
     --deck-bottom: calc(var(--pad) + 50px + env(safe-area-inset-bottom));
     --deck-font: clamp(10px, 3.7vw, 13px);
   }
 }
-@media (any-pointer: coarse) and (max-width: 520px) {
+@media (max-width: 520px) {
   #overlay {
     --deck-bottom: calc(var(--pad) + 106px + env(safe-area-inset-bottom));
   }
 }
-/* Leave thumb room beside the skills on short touch screens. */
-@media (any-pointer: coarse) and (orientation: landscape) and (min-width: 560px) and (max-width: 870px) {
-  #overlay {
-    --deck-bottom: var(--baseline);
-    --deck-font: clamp(11px, 1.9vw, 13px);
-  }
-  #deck {
-    left: max(var(--pad), min(13vw, 100vw - 230px - 26 * var(--deck-font) - env(safe-area-inset-right)));
-  }
+@media (orientation: landscape) and (min-width: 560px) and (max-width: 870px) {
   #overlay #feedback {
-    width: min(56vw, 100vw - 2 * (200px + var(--pad) + env(safe-area-inset-right)));
+    width: min(56vw, 100vw - 2 * (150px + var(--pad)));
   }
   #feedback #pickup {
     min-width: 0;
@@ -137,6 +157,75 @@
 }
 #deck #sense small {
   font-size: 0.68em;
+}
+/* The native disabled state follows canSense during digging, travel and repairs. */
+#deck #sense:enabled svg {
+  filter: drop-shadow(0 0 0.24em #ffb72d);
+}
+#sense .sparks {
+  position: absolute;
+  inset: 0 0 32%;
+  pointer-events: none;
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #sense:enabled .sparks {
+    display: block;
+  }
+  .sparks i {
+    position: absolute;
+    left: 8%;
+    bottom: 4%;
+    width: 0.24em;
+    height: 0.24em;
+    border-radius: 50%;
+    background: #fffbd5;
+    box-shadow: 0 0 0.3em 0.09em #ffbb19;
+    animation: senseSpark 1.65s ease-out infinite;
+  }
+  .sparks i:nth-child(even) {
+    width: 0.52em;
+    height: 0.52em;
+    background: #fff2a4;
+    clip-path: polygon(50% 0, 64% 34%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 34%);
+  }
+  .sparks i:nth-child(2) {
+    left: 13%;
+    animation-delay: -0.81s;
+  }
+  .sparks i:nth-child(3) {
+    left: 34%;
+    animation-delay: -1.21s;
+  }
+  .sparks i:nth-child(4) {
+    left: 58%;
+    animation-delay: -1.04s;
+  }
+  .sparks i:nth-child(5) {
+    left: 90%;
+    animation-delay: -0.58s;
+  }
+  .sparks i:nth-child(6) {
+    left: 79%;
+    animation-delay: -0.3s;
+  }
+}
+@keyframes senseSpark {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.3);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-1.2em) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-3.6em) scale(0.45);
+  }
 }
 #signs .blind {
   background: #643b10e6;

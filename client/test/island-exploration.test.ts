@@ -140,6 +140,19 @@ test('misses and interrupted digs spend 10 seconds, a successful dig removes the
   assert.equal(run.balls[0].hint, undefined)
   assert.equal(run.signal, 0)
 })
+test('excavating one surveyed ball removes only its own map clue', () => {
+  const run = new Expedition(nav, { orbs: [spawn, local(60), local(120)], wildlife: [] })
+  assert.equal(run.sense(spawn)?.found, 2)
+  const other = run.balls[1].hint
+  assert.ok(other)
+  assert.ok(run.dig())
+  run.advance(spawn, 1.5)
+  assert.equal(run.collected, 1)
+  assert.deepEqual(
+    run.balls.map((b) => b.hint),
+    [undefined, other, undefined],
+  )
+})
 test('all seven are diggable without equipment and both endings freeze play', () => {
   const run = new Expedition(nav, { orbs, wildlife: [] })
   run.sense(spawn)

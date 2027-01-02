@@ -1,6 +1,6 @@
 // One installed part and any spare of that type each occupy one slot.
 export const capacity = 10
-export const recharge = 15
+export const recharge = 30
 export const maxCharge = 10
 export const senseCost = 5
 export const sparesPerPoint = 2

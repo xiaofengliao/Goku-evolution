@@ -98,6 +98,7 @@
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
             <circle cx="20" cy="20" r="5" fill="currentColor" />
           </svg>
+          <i class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></i>
           <span>神识</span><kbd>F</kbd>
         </button>
       </div>
@@ -192,15 +193,15 @@
         <button id="refillConfirm" disabled>确认恢复</button>
       </footer>
     </dialog>
-    <dialog id="surveyMap" aria-label="全岛地图">
+    <dialog id="surveyMap" aria-labelledby="mapTitle">
       <div id="cartography">
         <canvas id="atlasMap" width="2400" height="1800" aria-label="点选目标区域"></canvas>
         <section>
-          <header><strong>龟仙岛</strong><button id="exitMap" aria-label="关闭地图">×</button></header>
-          <div class="mapTabs">
-            <button id="walkTab">寻路</button><button id="scanTab">神识 F</button><button id="flyTab">筋斗云 T</button>
+          <header><strong id="mapTitle"></strong><button id="exitMap" aria-label="关闭地图">×</button></header>
+          <div id="legend">
+            <span id="clearedKey">▨ 已排查</span><span id="clueKey">◯ 龙珠线索</span>
+            <span id="radarKey">◌ 随身雷达</span><span id="guardKey">！大怪</span>
           </div>
-          <div id="legend"><span>▨ 已排查</span><span>◯ 龙珠线索</span><span>◌ 随身雷达</span><span id="guardKey">！大怪</span></div>
           <div id="partFilter" aria-label="筛选怪物掉落"></div>
           <div id="surveyInfo"></div>
           <output id="mapNote" aria-live="polite"></output>
@@ -281,7 +282,7 @@
           <h3>大怪 · 主动攻击，无掉落</h3>
           <div id="guideGuards"></div>
           <h3>寻珠仪 · 补充耐久与维修</h3>
-          <p>寻珠仪完好时每 15 秒恢复 1 点耐久，也可用任意 2 件备件恢复 1 点。损坏后无法施放神识。集齐对应备件，点击「修复仪器」即可修好并回满耐久。</p>
+          <p>寻珠仪完好时每 30 秒恢复 1 点耐久，也可用任意 2 件备件恢复 1 点。损坏后无法施放神识。集齐对应备件，点击「修复仪器」即可修好并回满耐久。</p>
           <p>脱战 5 秒后每秒回 15 生命。倒地 5 秒原地复活，已得龙珠会随机重埋一颗。</p>
         </section>
         <section>
