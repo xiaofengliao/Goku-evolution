@@ -34,15 +34,16 @@ export class Gear {
   get load() {
     return this.installed.filter(Boolean).length + this.spareCount
   }
-  get refillCost() {
-    return (maxCharge - this.charge) * sparesPerPoint
+  get missingCharge() {
+    return maxCharge - this.charge
+  }
+  // Only whole pairs can be spent. Never offer to spend past full charge.
+  get refillLimit() {
+    if (!this.complete) return 0
+    return Math.min(this.missingCharge, Math.floor(this.spareCount / sparesPerPoint)) * sparesPerPoint
   }
   get canRefill() {
-    return this.complete && this.refillCost > 0 && this.spareCount >= this.refillCost
-  }
-  private restoreCharge() {
-    this.charge = maxCharge
-    this.fraction = 0
+    return this.refillLimit > 0
   }
   refill(selected: readonly number[]) {
     if (!this.canRefill || selected.length !== parts.length) return false
@@ -54,9 +55,11 @@ export class Gear {
       if (!Number.isInteger(count) || count < 0 || count > this.spares[i]) return false
       total += count
     }
-    if (total !== this.refillCost) return false
+    if (!total || total % sparesPerPoint !== 0 || total > this.refillLimit) return false
     for (let i = 0; i < parts.length; i++) this.spares[i] -= selected[i]
-    this.restoreCharge()
+    this.charge += total / sparesPerPoint
+    // A partial refill keeps progress toward the next automatic point.
+    if (this.charge === maxCharge) this.fraction = 0
     this.storePending()
     return true
   }
@@ -64,7 +67,7 @@ export class Gear {
     return this.installed.every(Boolean)
   }
   get canRepair() {
-    return this.installed.some((ok, i) => !ok && this.spares[i] > 0)
+    return !this.complete && this.installed.every((ok, i) => ok || this.spares[i] > 0)
   }
   get nextPoint() {
     return this.complete && this.charge < maxCharge ? Math.ceil(recharge - this.fraction) : 0
@@ -113,15 +116,17 @@ export class Gear {
     return true
   }
   repair() {
+    if (!this.canRepair) return []
     const used: number[] = []
     for (let i = 0; i < parts.length; i++)
-      if (!this.installed[i] && this.spares[i]) {
+      if (!this.installed[i]) {
         this.installed[i] = true
         this.spares[i]--
         used.push(i)
       }
     this.repaired += used.length
-    if (used.length && this.complete) this.restoreCharge()
+    this.charge = maxCharge
+    this.fraction = 0
     return used
   }
 }

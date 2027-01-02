@@ -38,9 +38,10 @@
           </svg>寻珠仪</strong>
           <span>背包 <b id="weight"></b></span>
         </header>
-        <div id="gearState"></div><div id="durability"></div>
+        <div id="gearState"><span id="gearLabel"></span><span id="gearDetail"></span></div>
+        <div id="durability" aria-hidden="true"></div>
         <div id="parts"></div>
-        <button id="repair" disabled>耐久已满</button>
+        <button id="repair" aria-describedby="packHint" disabled>恢复耐久</button>
         <div id="packHint"></div>
       </aside>
       <div id="detector" role="status">
@@ -182,13 +183,13 @@
       </nav>
     </main>
     <dialog id="refill" aria-labelledby="refillTitle" aria-describedby="refillRule">
-      <header><h2 id="refillTitle">寻珠仪 · 补满耐久</h2><strong id="refillPreview"></strong></header>
-      <p id="refillRule">每点耐久消耗 2 件备件，可混合使用。已装零件不参与。</p>
+      <header><h2 id="refillTitle">恢复耐久</h2><strong id="refillPreview"></strong></header>
+      <p id="refillRule">每 2 件备件恢复 1 点耐久，可混用不同种类。</p>
       <div id="materials"></div>
       <footer>
         <output id="refillCount" aria-live="polite"></output>
         <button id="refillCancel" autofocus>取消</button>
-        <button id="refillConfirm">确认补满</button>
+        <button id="refillConfirm" disabled>确认恢复</button>
       </footer>
     </dialog>
     <dialog id="surveyMap" aria-label="全岛地图">
@@ -280,7 +281,7 @@
           <h3>大怪 · 主动攻击，无掉落</h3>
           <div id="guideGuards"></div>
           <h3>寻珠仪 · 补充耐久与维修</h3>
-          <p>寻珠仪装齐 5 件才能施放神识。完整时每 15 秒回 1 点耐久，也能消耗任意备件补满，每点用 2 件。损坏后击败对应小怪，补齐缺件即回满耐久。</p>
+          <p>寻珠仪完好时每 15 秒恢复 1 点耐久，也可用任意 2 件备件恢复 1 点。损坏后无法施放神识。集齐对应备件，点击「修复仪器」即可修好并回满耐久。</p>
           <p>脱战 5 秒后每秒回 15 生命。倒地 5 秒原地复活，已得龙珠会随机重埋一颗。</p>
         </section>
         <section>

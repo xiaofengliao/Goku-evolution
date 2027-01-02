@@ -41,7 +41,18 @@
 #gearState {
   margin: 0.5em 0 0.35em;
   font-size: 0.91em;
-  white-space: pre;
+  white-space: nowrap;
+}
+#gearState.broken {
+  color: #ffb29a;
+  background: #672d2c;
+  border-radius: 0.4em;
+  padding: 0.25em 0.42em;
+}
+#gearState.broken #gearDetail {
+  color: #ffdfbd;
+  font-weight: 900;
+  word-spacing: 0.12em;
 }
 #durability {
   height: 0.45em;
@@ -58,38 +69,49 @@
 #parts button {
   font: inherit;
   display: grid;
-  grid-template-columns: 1.45em 1fr 1.3em 2.1em;
+  grid-template-columns: 1.45em 1fr 2.45em;
   align-items: center;
   background: #ffffff0d;
   padding: 0.27em;
   border-radius: 0.4em;
-}
-#parts button:hover,
-#parts .discard {
-  background: #da8a2355;
 }
 #parts strong {
   color: #14282b;
   background: var(--part);
   border-radius: 0.3em;
 }
-#parts span {
-  color: #82ddba;
-  font-size: 0.86em;
+#parts b {
+  text-align: left;
+  padding-left: 0.72em;
 }
 #parts em {
   font-style: normal;
   color: var(--part);
   font-size: 0.93em;
 }
-#parts .missing {
-  background: #91342a66;
+#parts .damaged {
+  background: #743833a8;
+  color: #ffcebb;
 }
-#parts .missing span {
-  color: #ff996e;
+#parts .damaged em {
+  color: #ffbba3;
+}
+#parts .ready {
+  background: #24544d;
+  color: #caffde;
+}
+#parts .ready em {
+  color: #96f4c5;
+}
+#parts button:hover,
+#parts .discard {
+  box-shadow: inset 0 0 0 1px #ffcf70;
+}
+#parts .discard em {
+  color: #ffe5a1;
 }
 #repair {
-  background: #ffcf70;
+  background: linear-gradient(#ffe197, #ffbf55);
   color: #173435;
   font: inherit;
   width: 100%;
@@ -97,8 +119,9 @@
   border-radius: 0.6em;
 }
 #repair:disabled {
-  background: #385956;
-  color: #b4c9c0;
+  background: #435558;
+  color: #bfcdcf;
+  cursor: default;
 }
 #packHint {
   font-size: 0.85em;
@@ -510,7 +533,8 @@
 }
 #refill header strong {
   color: #ffd46d;
-  font-size: 1.3em;
+  font-size: 1.18em;
+  white-space: nowrap;
 }
 #refillRule {
   margin: 8px 0 14px;
@@ -580,7 +604,7 @@
   font-size: 0.92em;
   margin-right: auto;
 }
-#refill #refillConfirm {
+#refill #refillConfirm:enabled {
   color: #272314;
   background: #ffd475;
 }
@@ -600,5 +624,8 @@
   }
   #refill footer {
     margin-top: 8px;
+  }
+  #refill footer button {
+    padding: 0 0.72em;
   }
 }

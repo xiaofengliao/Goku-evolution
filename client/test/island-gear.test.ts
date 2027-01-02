@@ -42,7 +42,7 @@ test('two back-to-back scans break all five parts, repair keeps the load and res
   g.tick(300)
   assert.equal(g.charge, 10)
 })
-test('overflow allows exchanging a duplicate, partial repairs do not regenerate', () => {
+test('overflow allows exchanging a duplicate, incomplete sets cannot be spent', () => {
   const g = new Gear()
   for (let i = 0; i < 5; i++) assert.ok(g.take(0))
   assert.equal(g.take(4), false)
@@ -52,7 +52,9 @@ test('overflow allows exchanging a duplicate, partial repairs do not regenerate'
   assert.equal(g.pending, undefined)
   g.use(() => 0)
   g.use(() => 0)
-  assert.deepEqual(g.repair(), [0, 4])
+  assert.deepEqual(g.repair(), [])
+  assert.deepEqual(g.spares, [4, 0, 0, 0, 1])
+  assert.equal(g.repaired, 0)
   assert.equal(g.load, 5)
   assert.equal(g.canRepair, false)
   g.tick(30)
@@ -60,7 +62,7 @@ test('overflow allows exchanging a duplicate, partial repairs do not regenerate'
   assert.ok(!g.discard(1))
 })
 
-test('a working finder takes exactly two spare parts per missing point, with any mix', () => {
+test('any mix of spares can fill the remaining durability at two per point', () => {
   for (const mix of [
     [4, 0, 0, 0, 0],
     [2, 2, 0, 0, 0],
@@ -70,12 +72,13 @@ test('a working finder takes exactly two spare parts per missing point, with any
     g.use(() => 0)
     g.tick(45)
     assert.equal(g.charge, 8)
-    assert.equal(g.refillCost, 4)
+    assert.equal(g.missingCharge, 2)
     mix.forEach((n, i) => {
       for (let j = 0; j < n; j++) g.take(i)
     })
     g.take(4)
     assert.ok(g.canRefill)
+    assert.equal(g.refillLimit, 4)
     assert.ok(g.refill(mix))
     assert.deepEqual(g.spares, [0, 0, 0, 0, 1])
     assert.equal(g.load, 6)
@@ -93,13 +96,15 @@ test('refill never consumes installed pieces, invalid mixes or the unclaimed dro
   assert.equal(g.take(3), false)
   g.tick(30)
   assert.equal(g.charge, 7)
-  assert.equal(g.refillCost, 6)
-  assert.equal(g.canRefill, false)
+  assert.equal(g.refillLimit, 4)
+  assert.equal(g.canRefill, true)
   assert.ok(!g.refill([5, 0, 0, 1, 0]))
   g.tick(15)
   const initial = JSON.stringify(g)
   for (const mix of [
     [4],
+    [0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0],
     [3, 0, 0, 0, 0],
     [5, 0, 0, 0, 0],
     [3, 0, 0, 1, 0],
@@ -116,20 +121,20 @@ test('refill never consumes installed pieces, invalid mixes or the unclaimed dro
   assert.equal(g.pending, undefined)
   assert.deepEqual(g.spares, [1, 0, 0, 1, 0])
 })
-test('manual refill discards fractional regeneration time and checks the live price', () => {
+test('reaching maximum durability resets the automatic regeneration timer', () => {
   const g = new Gear()
   g.use(() => 0)
   g.take(2)
   g.take(4)
   g.tick(74.9)
-  assert.equal(g.refillCost, 2)
+  assert.equal(g.refillLimit, 2)
   assert.equal(g.refill([0, 0, 1, 0, 1]), true)
   g.use(() => 0)
   g.tick(0.2)
   assert.equal(g.charge, 5)
   assert.equal(g.nextPoint, 15)
 })
-test('partial repairs require matching parts and only the final piece fills the finder', () => {
+test('repair requires every broken part even if the pack holds plenty of other spares', () => {
   const g = new Gear()
   g.use(() => 0)
   g.tick(49)
@@ -141,7 +146,12 @@ test('partial repairs require matching parts and only the final piece fills the 
   assert.deepEqual(g.repair(), [])
   assert.equal(g.canRefill, false)
   g.take(lost[0])
-  assert.deepEqual(g.repair(), [lost[0]])
+  assert.equal(g.canRepair, false)
+  assert.equal(g.canRefill, false)
+  const before = JSON.stringify(g)
+  assert.deepEqual(g.repair(), [])
+  assert.equal(g.refill(g.spares.map((n) => (n > 1 ? 2 : 0))), false)
+  assert.equal(JSON.stringify(g), before)
   g.tick(90)
   assert.equal(g.charge, 3)
   assert.ok(!g.complete)
@@ -150,7 +160,12 @@ test('partial repairs require matching parts and only the final piece fills the 
     undefined,
   )
   g.take(lost[1])
-  assert.deepEqual(g.repair(), [lost[1]])
+  assert.equal(g.canRepair, true)
+  assert.deepEqual(g.repair(), lost.sort())
+  assert.equal(g.canRepair, false)
+  assert.deepEqual(g.repair(), [])
+  assert.equal(g.spares[lost[0]], 0)
+  assert.equal(g.spares[lost[1]], 0)
   assert.equal(g.spares[wrong], 4)
   assert.equal(g.load, 9)
   assert.equal(g.repaired, 2)
@@ -160,4 +175,48 @@ test('partial repairs require matching parts and only the final piece fills the 
     [],
   )
   assert.equal(g.nextPoint, 15)
+})
+
+test('choose two or four spares independently of the deficit and preserve the running timer', () => {
+  const g = new Gear()
+  g.use(() => 0)
+  g.tick(13)
+  g.take(1)
+  assert.equal(g.canRefill, false)
+  g.take(4)
+  assert.equal(g.canRefill, true)
+  assert.equal(g.refillLimit, 2)
+  for (const i of [1, 2, 2]) g.take(i)
+  assert.equal(g.refillLimit, 4)
+  assert.ok(g.refill([0, 1, 0, 0, 1]))
+  assert.deepEqual(g.spares, [0, 1, 2, 0, 0])
+  assert.equal(g.charge, 6)
+  assert.equal(g.refillLimit, 2)
+  assert.equal(g.nextPoint, 2)
+  g.tick(2)
+  assert.equal(g.charge, 7)
+  g.take(0)
+  assert.ok(g.refill([1, 1, 2, 0, 0]))
+  assert.equal(g.charge, 9)
+  assert.equal(g.spareCount, 0)
+  assert.ok(!g.canRefill)
+})
+
+test('a stale selection cannot overfill charge, spend unused spares or consume the pending drop', () => {
+  const g = new Gear()
+  g.use(() => 0)
+  for (const i of [0, 0, 0, 0, 0, 3]) g.take(i)
+  assert.equal(g.refillLimit, 4)
+  g.tick(60)
+  assert.equal(g.charge, 9)
+  assert.equal(g.refillLimit, 2)
+  assert.ok(!g.refill([4, 0, 0, 0, 0]))
+  assert.equal(g.spares[0], 5)
+  assert.equal(g.pending, 3)
+  assert.ok(g.refill([2, 0, 0, 0, 0]))
+  assert.equal(g.charge, 10)
+  assert.equal(g.pending, undefined)
+  assert.equal(g.refillLimit, 0)
+  assert.ok(!g.refill([2, 0, 0, 0, 0]))
+  assert.deepEqual(g.spares, [3, 0, 0, 1, 0])
 })

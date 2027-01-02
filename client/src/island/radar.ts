@@ -622,10 +622,13 @@ export function radar(
         '探查完成 · ' +
         pulse.found +
         ' 颗\n' +
-        (pulse.lost.length ? '损坏 ' + pulse.lost.map((i) => parts[i].key).join('、') : '零件完好') +
-        '　寻珠仪耐久 ' +
-        run.gear.charge +
-        '/10'
+        (pulse.lost.length
+          ? '损坏 ' +
+            pulse.lost
+              .map((i) => parts[i].key)
+              .sort()
+              .join('、')
+          : '零件完好　寻珠仪耐久 ' + run.gear.charge + '/10')
       note.textContent = pulse.found ? '到半径 15 格的黄圈内用雷达定位' : '蓝色区域已排查'
       function wave(now: number) {
         if (!dialog.open || target || !pulse) return
