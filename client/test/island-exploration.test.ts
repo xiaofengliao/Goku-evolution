@@ -43,6 +43,7 @@ test('the camera discovers its ground footprint with soft inner edges and perman
 
 test('a preview is repeatable, hides targets and does not consume spirit or lift fog', () => {
   const run = new Expedition(nav, displayLayout)
+  run.spirit = cost
   run.balls[3].x = spawn.x + 60
   run.balls[3].z = spawn.z
   run.balls[4].x = spawn.x + 60.01
@@ -90,6 +91,7 @@ test('remote sightings keep the last observed position and ownership until scann
   Object.assign(b, { x: spawn.x + 31, z: spawn.z })
   run.advance(spawn, 1)
   assert.ok(!m.seen && !b.seen)
+  run.spirit = cost
   run.sense()
   const memory = structuredClone([m.seen, b.seen])
   m.x += 4
@@ -157,6 +159,7 @@ test('an atlas order uses the last known ownership until the theft is discovered
   const site = { ...spawn, x: spawn.x + 32 }
   const run = new Expedition(nav, { orbs: [site], wildlife: [] })
   const star = run.balls[0]
+  run.spirit = cost
   run.sense()
   star.state = 'carried'
   assert.ok(run.requestPickup(star))
@@ -193,6 +196,7 @@ test('discovery and pickup occur separately and each star counts exactly once', 
 test('time expires at eight minutes and closing the run freezes all results', () => {
   const run = new Expedition(nav, displayLayout)
   assert.equal(clock(run.remaining), '08:00')
+  run.spirit = cost
   run.advance(orbs[0], 0)
   assert.ok(run.requestPickup(run.balls[0]))
   run.advance(orbs[0], duration - 1)
@@ -281,6 +285,7 @@ test('divine sense stays centered on the player and does not wake distant monste
   const preview = run.preview()
   assert.deepEqual(run.clarity, original)
   assert.equal(rival.seen, undefined)
+  run.spirit = cost
   const pulse = run.sense()!
   assert.equal(pulse.land, preview.land)
   assert.equal(pulse.x, center.x)

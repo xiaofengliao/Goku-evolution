@@ -48,6 +48,7 @@ test('only toads can wake, sensing cannot wake them and leaving the alert alone 
     const m = run.monsters[i]
     const edge = (r: number) => ({ x: m.home.x + screen.x * r, z: m.home.z })
     run.advance(edge(1.5), 0.1)
+    run.spirit = cost
     run.sense()
     assert.equal(m.seen?.activity, 'sleep')
     assert.equal(m.seen?.live, false)
@@ -173,6 +174,7 @@ test('the three large species never award plants or energy', () => {
     const m = run.monsters[0]
     assert.equal(m.hp, hp)
     assert.equal(lootText(id), id === 0 ? '掉落龙珠' : '无掉落')
+    run.spirit = cost
     run.sense()
     run.ki = 30
     run.advance(spawn, 0)
@@ -206,6 +208,7 @@ test('resuming melee drops the star only once, and recovery still requires proxi
     m = run.monsters[0],
     b = run.balls[1]
   assert.ok(!run.engage())
+  run.spirit = cost
   assert.ok(run.sense())
   run.advance(m.home, 0)
   assert.equal(m.carrying, b)
@@ -256,6 +259,7 @@ test('rhinos do not block movement, interrupt collection and knock the player ou
   assert.equal(run.lost, undefined)
   assert.equal(run.collected, 0)
   assert.equal(run.deaths, 1)
+  run.spirit = cost
   assert.equal(run.sense(), undefined)
   assert.ok(!run.cast({ skill: 'flare' }))
   assert.ok(!run.engage(m))
@@ -309,6 +313,7 @@ test('knockout scatters the newest prize, clears stale intel and revives in plac
   assert.equal(run.hp, 600)
   assert.equal(b.seen, undefined)
   run.advance({ x: b.x - 31, z: b.z }, 0)
+  run.spirit = cost
   assert.ok(run.sense()!.found >= 1)
   assert.equal(distance(b.seen!, b), 0)
   assert.ok(run.requestPickup(b))
@@ -489,6 +494,7 @@ test('one boar counter delays melee by 0.35 seconds across frame rates unless bl
   for (const blind of [true, false])
     for (const n of [1, 120]) {
       const { run, m, p } = boarEncounter()
+      run.spirit = cost
       assert.ok(run.sense())
       if (blind) assert.ok(run.cast({ skill: 'flare' }))
       const duration = blind ? 1.5 : 1.85

@@ -2,7 +2,7 @@ import { divineView, islandRelief } from './vision'
 import { cloudRide } from './cloud-ride'
 import { focusHeight, initialZoom, minZoom, viewport } from './view'
 import { islandPlants } from './plants'
-import { fullMessage, supplyText } from './supplies'
+import { supplyText } from './supplies'
 import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
@@ -159,7 +159,6 @@ function start() {
     if (run && item) {
       if (run.pickupTarget === item) return
       if (!run.requestPickup(item)) {
-        if ('kind' in item && run.fullResource(item)) return notify(fullMessage(item.kind))
         return notify('kind' in item ? '植物已采集' : '龙珠已不在地面')
       }
       hint.style.opacity = '0'
@@ -655,12 +654,13 @@ function start() {
     // A mouse left-click only selects the object or inspects a plant.
     const order = e.button === 2 || e.pointerType === 'touch' || e.pointerType === 'pen'
     if (target?.kind === 'supply') {
-      const plant = run?.plants[target.index] ?? gallery.supplies[target.index]
+      const item = run?.plants[target.index]
+      const plant = item ?? gallery.supplies[target.index]
       if (!order) {
         if (run?.pickupTarget !== plant) select()
-        return notify(supplyText(plant.kind) + (run ? ' · 右键采集' : ''))
+        return notify(supplyText(plant.kind, item && run?.harvestGain(item)) + (run ? ' · 右键采集' : ''))
       }
-      return go(plant, run?.plants[target.index])
+      return go(plant, item)
     }
     const orb = target && prizes.destination(target.index, run)
     if (orb && order) return go(orb, run?.balls[target.index])

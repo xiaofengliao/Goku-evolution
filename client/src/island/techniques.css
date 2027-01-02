@@ -50,7 +50,8 @@
   clip-path: inset(calc(100% - var(--ki, 100%)) 0 0);
   transition: clip-path 0.18s linear;
 }
-#deck .kiCost {
+#deck .kiCost,
+#deck #spiritCost {
   position: absolute;
   right: -0.14em;
   top: -0.36em;
@@ -62,6 +63,11 @@
   font: 800 max(11px, 0.76em)/1.35 system-ui;
   font-variant-numeric: tabular-nums;
   padding: 0 0.19em;
+}
+#deck #spiritCost {
+  color: var(--sense-yellow);
+  border-color: #f6ce57;
+  background: #463219;
 }
 #techTabs .kiCost {
   margin-left: 0.32em;

@@ -2,7 +2,7 @@ import { viewport, minZoom } from '../src/island/view.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayLayout } from '../src/island/plan.ts'
-import { Expedition, cost, duration, fullHp } from '../src/island/exploration.ts'
+import { Expedition, cost, initialSpirit, duration, fullHp } from '../src/island/exploration.ts'
 import { distance, rhinoDamage } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
@@ -109,6 +109,7 @@ test('only stationary game time restores ki at 1/s, including partial seconds ac
 test('beam costs exactly 60 ki and a ranged kill does not refill ki', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters.find((m) => m.id === 8)!
+  run.spirit = cost
   assert.ok(run.sense())
   run.advance(m.home, 0)
   run.ki = 59
@@ -130,6 +131,7 @@ test('beam targets must be live and belong to this run, never a remote sensing r
   const m = run.monsters[0]
   const p = { x: m.x + 32, z: m.z }
   run.advance(p, 1)
+  run.spirit = cost
   run.sense()
   assert.equal(m.seen?.live, false)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
@@ -163,13 +165,14 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.ok(!run.channeling)
   assert.equal(m.hp, m.maxHp - beamDamage)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
-  assert.equal(run.spirit, cost)
+  assert.equal(run.spirit, initialSpirit)
   assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
 })
 test('one beam during windup drops the star without granting spirit', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
+  run.spirit = cost
   assert.ok(run.sense())
   run.advance(m.home, 0.1)
   assert.equal(b.state, 'carried')
@@ -213,7 +216,7 @@ test('solar flare interrupts the rhino windup and suppresses attacks for its ful
   run.advance(p, 1)
   assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(m.hp, m.maxHp)
-  assert.equal(run.spirit, cost)
+  assert.equal(run.spirit, initialSpirit)
 })
 test('solar flare arrests a fleeing carrier for its full duration without waking other sleepers', () => {
   const run = new Expedition(nav, displayLayout)
@@ -279,6 +282,7 @@ test('cloud ride charges on site, flies over fog and reveals only the landing', 
   assert.ok(run.cast({ skill: 'cloud', point: to }))
   assert.equal(run.ki, 0)
   assert.equal(run.uses.cloud, 1)
+  run.spirit = cost
   assert.equal(run.canSense, false)
   assert.ok(!run.cast({ skill: 'cloud', point: to }))
   run.advance(mid, 1.49)

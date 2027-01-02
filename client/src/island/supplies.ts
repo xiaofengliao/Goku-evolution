@@ -12,12 +12,7 @@ export const resourceNames = { spirit: '灵力', ki: '气', hp: '生命' }
 export type SupplyKind = keyof typeof supplies
 export type Plant = Point & { kind: SupplyKind }
 export const supplyKinds = Object.keys(supplies) as SupplyKind[]
-export function supplyText(kind: SupplyKind) {
-  const { name, resource, amount } = supplies[kind]
-  return name + ' · ' + resourceNames[resource] + ' +' + amount
-}
-
-export function fullMessage(kind: SupplyKind) {
-  const { resource } = supplies[kind]
-  return resource === 'spirit' ? '灵力已满，先释放神识再采花' : resourceNames[resource] + '已满，植物已保留'
+export function supplyText(kind: SupplyKind, gain: number = supplies[kind].amount) {
+  const { name, resource } = supplies[kind]
+  return name + ' · ' + resourceNames[resource] + (gain ? ' +' + gain : '已满')
 }

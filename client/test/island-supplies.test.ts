@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Expedition, cost, fullHp, duration } from '../src/island/exploration.ts'
+import { Expedition, cost, fullHp, duration, maxSpirit, initialSpirit } from '../src/island/exploration.ts'
 import { Pace } from '../src/island/pace.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { spawn, orbs } from '../src/island/plan.ts'
@@ -93,33 +93,53 @@ test('damage, cancellation and timeout discard unfinished harvests', () => {
   assert.equal(run.spirit, 0)
   assert.equal(b.state, 'ground')
 })
-test('full meters keep plants on the map, partial gains are capped, and spirit can pay for another scan', () => {
+test('full meters still consume each plant exactly once without overfill or phantom gains', () => {
+  for (const kind of ['marigold', 'largeMarigold', 'bluegrass', 'largeBluegrass', 'berry'] as const) {
+    const run = session(kind)
+    run.spirit = maxSpirit
+    run.ki = 100
+    const [plant] = run.plants
+    assert.equal(run.harvestGain(plant), 0)
+    assert.ok(run.requestPickup(plant))
+    run.advance(spawn, 2.99)
+    assert.equal(plant.state, 'ground')
+    run.advance(spawn, 0.01)
+    assert.equal(plant.state, 'collected')
+    assert.equal(run.requestPickup(plant), false)
+    assert.deepEqual(run.lastHarvest, { kind, amount: 0 })
+    assert.equal(run.earned, 0)
+    assert.equal(run.spirit, 40)
+    assert.equal(run.ki, 100)
+    assert.equal(run.hp, 600)
+    assert.equal(run.collected, 0)
+  }
+})
+
+test('passive regeneration during gathering can reduce the actual gain to zero', () => {
+  for (const ki of [90, 99]) {
+    const run = session('largeBluegrass')
+    const [plant] = run.plants
+    run.ki = ki
+    assert.ok(run.requestPickup(plant))
+    run.advance(spawn, 3)
+    assert.equal(run.ki, 100)
+    assert.equal(run.lastHarvest?.amount, ki === 99 ? 0 : 7)
+    assert.equal(plant.state, 'collected')
+  }
+})
+
+test('partial spirit gains cap at forty, leaving ten after using divine sight', () => {
   const run = session('largeMarigold')
+  run.spirit = 39
   const [flower] = run.plants
-  run.spirit = cost
-  assert.equal(run.requestPickup(flower), false)
-  run.spirit = 29
+  assert.equal(run.harvestGain(flower), 1)
   assert.ok(run.requestPickup(flower))
   run.advance(spawn, 3)
-  assert.equal(run.spirit, 30)
+  assert.equal(run.spirit, 40)
   assert.equal(run.earned, 1)
   assert.ok(run.sense())
-  assert.equal(run.spirit, 0)
+  assert.equal(run.spirit, 10)
   assert.equal(run.sense(), undefined)
-  const other = session('largeBluegrass')
-  const [herb] = other.plants
-  other.ki = 99
-  assert.ok(other.requestPickup(herb))
-  other.advance(spawn, 3)
-  assert.equal(other.ki, 100)
-  assert.equal(herb.state, 'ground')
-  assert.equal(other.requestPickup(herb), false)
-  other.ki = 90
-  assert.ok(other.requestPickup(herb))
-  other.advance(spawn, 3)
-  assert.equal(other.ki, 100)
-  assert.equal(other.lastHarvest?.amount, 7)
-  assert.equal(herb.state, 'collected')
 })
 
 test('leaving the pickup radius discards progress and a second attempt requires two full seconds', () => {
@@ -140,12 +160,10 @@ test('leaving the pickup radius discards progress and a second attempt requires 
   assert.equal(run.collected, 1)
 })
 
-test('healing fills at most 120 HP after three seconds and preserves a full-health plant', () => {
+test('healing fills at most 120 HP after three seconds and caps partial gains', () => {
   for (const hp of [100, fullHp - 12]) {
     const run = session('berry')
     const [b] = run.plants
-    assert.equal(run.requestPickup(b), false)
-    assert.equal(b.state, 'ground')
     run.hp = hp
     assert.ok(run.requestPickup(b))
     run.advance(spawn, 2.99)
@@ -161,7 +179,7 @@ test('healing fills at most 120 HP after three seconds and preserves a full-heal
     assert.equal(run.requestPickup(b), false)
   }
 })
-test('only thirty spirit points can be held and each survey spends the whole reserve', () => {
+test('divine sight unlocks at thirty, carries excess over and spends exactly thirty', () => {
   const run = session('marigold')
   assert.equal(cost, 30)
   run.spirit = 29
@@ -169,19 +187,24 @@ test('only thirty spirit points can be held and each survey spends the whole res
   assert.equal(run.sense(), undefined)
   assert.ok(run.requestPickup(run.plants[0]))
   run.advance(spawn, 3)
-  assert.equal(run.spirit, 30)
+  assert.equal(run.spirit, 32)
+  assert.ok(run.sense())
+  assert.equal(run.spirit, 2)
+  run.spirit = 30
+  assert.ok(run.canSense)
   assert.ok(run.sense())
   assert.equal(run.spirit, 0)
 })
 
-test('a full start preserves the nearby flower, then one order walks and harvests after a survey', () => {
+test('a hunt starts half charged and the first flower is reachable without divine sight', () => {
   const run = new Expedition(nav, scatter(nav, 148))
   const flower = run.plants.find((p) => p.kind === 'marigold' && p.seen?.live)!
   const pos = { ...run.position }
-  assert.equal(run.requestPickup(flower), false)
-  assert.equal(flower.state, 'ground')
-  assert.ok(run.sense())
-  assert.equal(run.spirit, 0)
+  assert.equal(run.spirit, 20)
+  assert.equal(initialSpirit, maxSpirit / 2)
+  assert.equal(run.canSense, false)
+  assert.equal(run.sense(), undefined)
+  assert.equal(run.pulses.length, 0)
   const path = nav.route(pos, flower, run.known)
   const pace = new Pace()
   assert.ok(run.requestPickup(flower))
@@ -192,7 +215,7 @@ test('a full start preserves the nearby flower, then one order walks and harvest
   }
   assert.ok(run.pickup)
   run.advance(pos, 3)
-  assert.equal(run.spirit, 3)
+  assert.equal(run.spirit, 23)
   assert.equal(flower.state, 'collected')
   assert.equal(run.earned, 3)
 })

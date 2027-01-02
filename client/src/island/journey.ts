@@ -2,7 +2,7 @@ import { plantIcon } from './plants'
 import { supplies, resourceNames } from './supplies'
 import * as T from 'three'
 import { orbImages } from '../relics'
-import { cost as senseCost, senseRange, type Expedition } from './exploration'
+import { cost as senseCost, initialSpirit, maxSpirit, senseRange, type Expedition } from './exploration'
 import {
   profiles,
   toadWindup,
@@ -111,7 +111,11 @@ export function journey(start: (code?: number) => void, home: () => void, report
         el('guideMonsters').append(item)
       }
       for (const [small, large, tip] of [
-        [supplies.marigold, supplies.largeMarigold, '开局灵力已满，可先释放神识。'],
+        [
+          supplies.marigold,
+          supplies.largeMarigold,
+          '开局 ' + initialSpirit + ' / ' + maxSpirit + '，攒到 ' + senseCost + ' 点就能释放神识。',
+        ],
         [supplies.bluegrass, supplies.largeBluegrass, '蓝色尖叶，采集后恢复气。'],
         [supplies.berry, undefined, '红色果实，采集后恢复生命。'],
       ] as const) {

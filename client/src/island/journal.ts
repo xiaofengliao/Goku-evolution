@@ -1,6 +1,6 @@
 import { orbImages } from '../relics'
 import { supplies, resourceNames } from './supplies'
-import { clock, maxSpirit, type Expedition } from './exploration'
+import { clock, maxSpirit, cost, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed } from './placements'
 import { orbs } from './plan'
@@ -75,6 +75,9 @@ export function journal(
   const news = el('news')
   const remaining = el('remaining')
   const sense = el('sense') as HTMLButtonElement
+  const price = el('spiritCost')
+  price.textContent = String(cost)
+  price.setAttribute('aria-label', '消耗灵力 ' + cost)
   let run: Expedition | undefined
   let until = 0
   let pending: 'hunt' | 'title' = 'title'
@@ -129,7 +132,7 @@ export function journal(
         const gauge = resourceNames[resource]
         news.textContent = gain.amount
           ? name + ' · ' + gauge + ' +' + gain.amount
-          : gauge + '已满 · 植物已保留'
+          : '已采集' + name + ' · ' + gauge + '已满'
       } else news.textContent = '击败怪物'
       until = run.elapsed + 2.6
       news.classList.add('show')

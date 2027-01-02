@@ -23,8 +23,9 @@ import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
 export { screen, inRange, senseRange, pickupRadius }
-export const maxSpirit = 30
-export const cost = maxSpirit
+export const maxSpirit = 40
+export const initialSpirit = maxSpirit / 2
+export const cost = 30
 export const duration = 8 * 60
 export const pickupSeconds = 2
 export const fullHp = 600
@@ -126,7 +127,7 @@ export class Expedition {
   private partialKi = 0
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast
-  spirit = maxSpirit
+  spirit = initialSpirit
   collected = 0
   outcome?: Outcome
 
@@ -492,18 +493,17 @@ export class Expedition {
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
-  fullResource(item: Supply) {
-    const resource = supplies[item.kind].resource
-    return this[resource] >= resourceCaps[resource]
+  // Calculate the usable gain at the moment of harvest, after any passive regen.
+  harvestGain(item: Supply) {
+    const { resource, amount } = supplies[item.kind]
+    return Math.min(amount, Math.max(0, resourceCaps[resource] - this[resource]))
   }
   requestPickup(item: Collectible) {
     if (
       this.outcome ||
       this.respawning ||
       this.channeling ||
-      ('kind' in item
-        ? !this.plants.includes(item) || this.fullResource(item)
-        : !this.balls.includes(item)) ||
+      ('kind' in item ? !this.plants.includes(item) : !this.balls.includes(item)) ||
       item.seen?.state !== 'ground'
     )
       return false
@@ -525,20 +525,14 @@ export class Expedition {
       if (this.pickup) this.cancelPickup()
       return
     }
-    // Passive recovery can fill the gauge during an approach or harvest.
-    if ('kind' in item && this.fullResource(item)) {
-      this.lastHarvest = { kind: item.kind, amount: 0 }
-      this.cancelPickup()
-      return
-    }
     this.pickup ??= { item, seconds: 0 }
     this.pickup.seconds += seconds
     if (this.pickup.seconds + 1e-9 < pickupDuration(item)) return
     this.observe(item)
     this.cancelPickup()
     if ('kind' in item) {
-      const { resource, amount } = supplies[item.kind]
-      const gain = Math.min(resourceCaps[resource] - this[resource], amount)
+      const { resource } = supplies[item.kind]
+      const gain = this.harvestGain(item)
       if (resource === 'ki') this.gainKi(gain)
       else this[resource] += gain
       this.lastHarvest = { kind: item.kind, amount: gain }

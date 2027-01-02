@@ -108,13 +108,14 @@
           </svg>
           <span>筋斗云</span><kbd>T</kbd>
         </button>
-        <button id="sense" aria-keyshortcuts="F" title="神识 (F) · 消耗 30 点灵力，俯瞰周围 2.5 屏">
+        <button id="sense" disabled aria-keyshortcuts="F" title="神识 (F) · 消耗 30 点灵力，俯瞰周围 2.5 屏">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="17" stroke-dasharray="4 5" stroke-width="1.4" />
             <path d="M5 20Q20 0 35 20Q20 40 5 20Z" />
             <circle cx="20" cy="20" r="5" fill="currentColor" />
           </svg>
-          <span>神识<small id="spirit">灵力 30/30</small></span
+          <b id="spiritCost"></b>
+          <span>神识<small id="spirit">灵力 20/40</small></span
           ><kbd>F</kbd>
         </button>
       </div>
@@ -323,7 +324,7 @@
           <div id="guideMonsters"></div>
           <h3>野外采集 · 3 秒</h3>
           <div id="guideSupplies"></div>
-          <p>右键点击或轻触植物，悟空会走近采集。移动或受击会中断，资源已满时保留植物。</p>
+          <p>右键或轻触植物采集，移动或受击会中断。资源已满仍可采集，超出上限的部分会损失。</p>
         </section>
         <section>
           <h3>悟空的招式</h3>

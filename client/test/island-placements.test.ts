@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { distance, driller } from '../src/island/encounters.ts'
-import { Expedition, pickupRadius } from '../src/island/exploration.ts'
+import { Expedition, cost, pickupRadius } from '../src/island/exploration.ts'
 import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
@@ -25,6 +25,7 @@ test('an eight-digit hunt code reproduces positions but not progress', () => {
   for (const s of [null, '', ' 7', '-1', '12a', '1e3', '123456789']) assert.equal(parseSeed(s), undefined)
   const a = scatter(nav, 0)
   const first = new Expedition(nav, a)
+  first.spirit = cost
   first.sense()
   const loose = first.balls.find((b) => b.state === 'ground')!
   first.advance(loose, 0)
@@ -101,6 +102,7 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
       assert.ok(balls.every((other) => distance(other, b) > 4))
     }
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
+    run.spirit = cost
     assert.ok(run.sense()!.found <= 1)
     assert.ok(monsters.every((m) => (m.activity === 'sleep') === (m.id === 0) && !m.alerts(spawn)))
     assert.ok(

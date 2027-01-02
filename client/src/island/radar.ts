@@ -764,7 +764,12 @@ export function radar(
         (!m?.seen || dist(plant.seen) < dist(m.seen)) &&
         (!b?.seen || dist(plant.seen) < dist(b.seen))
       ) {
-        return select(plant.seen, supplyText(plant.kind), '采集 ' + harvestSeconds + ' 秒', plant)
+        return select(
+          plant.seen,
+          supplyText(plant.kind, run.harvestGain(plant)),
+          '采集 ' + harvestSeconds + ' 秒',
+          plant,
+        )
       }
       if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
       if (m?.seen) {
