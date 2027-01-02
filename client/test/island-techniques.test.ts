@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayLayout } from '../src/island/plan.ts'
 import { Expedition, cost, initialSpirit, duration, fullHp } from '../src/island/exploration.ts'
-import { distance, rhinoDamage } from '../src/island/encounters.ts'
+import { distance, rhinoDamage, toadWindup } from '../src/island/encounters.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
 import {
@@ -194,7 +194,7 @@ test('a moving carrier drops its star at the point where a beam catches it', () 
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters[0],
     b = m.carrying!
-  run.advance(m.home, 2.1)
+  run.advance(m.home, toadWindup + 0.1)
   assert.equal(m.activity, 'flee')
   const from = { x: m.x, z: m.z }
   assert.ok(run.cast({ skill: 'beam', target: m }))
@@ -225,7 +225,7 @@ test('solar flare arrests a fleeing carrier for its full duration without waking
   const run = new Expedition(nav, displayLayout)
   const [m, sleeper] = run.monsters
   sleeper.hideWith(sleeper.carrying!, { x: m.x + 14, z: m.z })
-  run.advance(m.home, 2.4)
+  run.advance(m.home, toadWindup + 0.4)
   assert.equal(m.activity, 'flee')
   assert.ok(run.cast({ skill: 'flare' }))
   const paused = { x: m.x, z: m.z }

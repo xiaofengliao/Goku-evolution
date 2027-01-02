@@ -364,25 +364,6 @@ svg {
   letter-spacing: 0.17em;
   font-size: 14px;
 }
-#atlas header div:has(#senseKey:not([hidden])) > span {
-  display: none;
-}
-#senseKey {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #ffe463;
-  font-size: 12px;
-  white-space: nowrap;
-}
-#senseKey::before {
-  content: '';
-  width: 0.9em;
-  height: 0.9em;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  background: #ffda4824;
-}
 #atlas header button {
   display: grid;
   place-items: center;

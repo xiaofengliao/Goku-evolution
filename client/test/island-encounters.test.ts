@@ -116,7 +116,7 @@ test('each sleeping carrier flees on open terrain with its own prize and stays o
     assert.equal(m.hp, 60)
     assert.equal(distance(m, b), 0)
     const player = { x: m.x + 2, z: m.z }
-    m.advance(player, nav, 2.1)
+    m.advance(player, nav, toadWindup + 0.1)
     assert.equal(m.activity, 'flee')
     assert.ok(distance(m, player) > 2)
     assert.ok(Math.abs(m.walked - 0.63) < 1e-6)
@@ -139,11 +139,11 @@ test('carriers stop and sleep at the screen edge, keeping the prize, injury and 
   assert.equal(m.activity, 'sleep')
   assert.equal(run.checkEscapes(), false)
   m.damage(initial, 20)
-  assert.equal(toadWindup, 2)
+  assert.equal(toadWindup, 3)
   for (let i = 0; i < 3; i++) {
     const start = { ...m.home }
     visible = true
-    run.advance(start, 1.99)
+    run.advance(start, toadWindup - 0.01)
     assert.equal(m.activity, 'windup')
     assert.equal(distance(start, m), 0)
     assert.ok(Math.abs(m.windupLeft - 0.01) < 1e-6)
@@ -181,7 +181,7 @@ test('windup uses game time even during melee and slow frames, and only the rema
   const m = run.monsters[0]
   run.advance(m.home, 0)
   assert.ok(run.engage(m))
-  run.advance(m.home, 1.75)
+  run.advance(m.home, toadWindup - 0.25)
   assert.equal(m.activity, 'windup')
   assert.ok(Math.abs(m.windupLeft - 0.25) < 1e-6)
   run.advance({ ...m.home, x: m.x + 1 }, 0.5, 0.1)

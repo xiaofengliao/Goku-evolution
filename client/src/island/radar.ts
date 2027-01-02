@@ -277,8 +277,6 @@ export function radar(
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
-  const senseKey = element('senseKey')
-  senseKey.textContent = '神识 · ' + compassRange + ' 格'
   const preview = element('cloudPlan') as HTMLButtonElement,
     forecast = element('forecast'),
     inspect = element('inspect')
@@ -309,27 +307,6 @@ export function radar(
     }
   }
   const pin = (site: Point) => ({ x: px(site.x), y: py(site.z) - 69 })
-  // Draw below routes and sightings. Planning a scan never changes the fog.
-  function senseFootprint(origin: Point) {
-    const x = px(origin.x),
-      y = py(origin.z),
-      r = compassRange * scale
-    c.save()
-    c.beginPath()
-    c.arc(x, y, r, 0, Math.PI * 2)
-    const wash = c.createRadialGradient(x, y, r * 0.65, x, y, r)
-    wash.addColorStop(0, '#ffd34809')
-    wash.addColorStop(1, '#ffda4845')
-    c.fillStyle = wash
-    c.fill()
-    c.lineWidth = 12
-    c.strokeStyle = '#392208b3'
-    c.stroke()
-    c.lineWidth = 7
-    c.strokeStyle = '#ffe463'
-    c.stroke()
-    c.restore()
-  }
   // Roads, bridges, mountain passes and buildings remain legible in the mist.
   // Only intelligence() draws encounters, using the last observed coordinates.
   function paper(ctx: CanvasRenderingContext2D, path: Point[]) {
@@ -353,7 +330,6 @@ export function radar(
             ctx.fillRect(x - 6, y - 1, 12, 2)
             ctx.fillRect(x - 1, y - 6, 2, 12)
           }
-        senseFootprint(run.position)
       }
     } else ctx.drawImage(base, 0, 0)
     itinerary(ctx, pos, path)
@@ -823,7 +799,6 @@ export function radar(
   }
   function setRun(session?: Expedition) {
     run = session
-    senseKey.hidden = !run
     layers.hidden = !!run
     showSamples = false
     layers.textContent = '查看布点'

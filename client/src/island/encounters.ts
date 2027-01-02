@@ -38,7 +38,7 @@ const patrolPause = 4.5
 export const driller = 4
 export const drillRange = 3.75
 export const drillAlertRange = 9.375
-export const toadWindup = 2
+export const toadWindup = 3
 export const drillDamage = rhinoDamage * 3
 export const profiles: Record<
   number,

@@ -8,6 +8,7 @@ import { Pace, defaultSpeed } from '../src/island/pace.ts'
 import { bridges, screen, tunnels, midX, midZ, limits, type Point } from '../src/island/plan.ts'
 import {
   scatter,
+  roamLayout,
   parseSeed,
   formatSeed,
   inRange,
@@ -70,6 +71,8 @@ function maxScan(points: Point[], radius: number) {
 }
 
 test('scattered hunts balance coverage, reachable clustered finds, carriers and supplies', () => {
+  // The renderer builds the plant meshes once from free roam and reuses them by index in every hunt.
+  const meshKinds = roamLayout(nav).supplies.map((p) => p.kind)
   const starts = new Set<number>()
   const zones = new Set<number>()
   const scans = new Set<number>()
@@ -87,17 +90,23 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
       monsters.map((m) => m.id),
       [0, 0, 0, ...Array(14).fill(2), ...Array(14).fill(driller)],
     )
-    assert.equal(run.plants.length, 110)
+    assert.equal(run.plants.length, 165)
+    assert.deepEqual(
+      run.plants.map((b) => b.kind),
+      meshKinds,
+    )
     for (const [kind, count] of Object.entries({
-      marigold: 30,
-      largeMarigold: 20,
-      bluegrass: 25,
-      largeBluegrass: 20,
-      berry: 15,
+      marigold: 45,
+      largeMarigold: 30,
+      bluegrass: 38,
+      largeBluegrass: 30,
+      berry: 22,
     }))
       assert.equal(run.plants.filter((b) => b.kind === kind).length, count)
     for (const [index, b] of run.plants.entries()) {
       assert.ok(nav.reachable(b.x, b.z))
+      assert.ok(distance(spawn, b) > 4)
+      assert.ok(monsters.every((m) => distance(m.home, b) > 5))
       assert.ok(run.plants.slice(0, index).every((other) => distance(other, b) >= 11))
       assert.ok(balls.every((other) => distance(other, b) > 4))
     }
