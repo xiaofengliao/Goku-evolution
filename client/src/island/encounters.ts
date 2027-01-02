@@ -24,8 +24,9 @@ export function alertOpacity(time?: number) {
   return time === undefined ? 0.65 : 0.55 + 0.36 * Math.cos(time * Math.PI)
 }
 
-export const guardRange = 10
+export const guardRange = 12
 export const chaseRadius = 20
+export const rhinoRange = 10
 export const rhinoWindup = 0.45
 export const rhinoDamage = 30
 export const strikePeriod = 1
@@ -37,7 +38,7 @@ const rhinoSpeed = 2.1
 const patrolPause = 4.5
 export const driller = 4
 export const earthshaker = 9
-export const slam = { range: guardRange, damage: 80, name: '震地', windup: 1.5, period: 2, stun: 1 }
+export const slam = { range: 10, damage: 80, name: '震地', windup: 1.5, period: 2, stun: 1 }
 export const drillRange = 4
 export const drillDamage = 150
 export const profiles: Record<
@@ -63,7 +64,7 @@ export const profiles: Record<
     speed: rhinoSpeed,
     hp: guardHp,
     attack: {
-      range: guardRange,
+      range: rhinoRange,
       damage: rhinoDamage,
       name: '拳风',
       windup: rhinoWindup,

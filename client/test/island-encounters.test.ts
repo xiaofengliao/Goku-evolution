@@ -70,8 +70,8 @@ test('patrolling rhinos rest for 4.5 seconds at both ends of a longer route but 
 const east = (x: number) => ({ ...spawn, x: spawn.x + x })
 const guardRun = (id: number) => new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id }] })
 
-test('the three red warning circles use one pulsing ten-tile trigger and twenty-tile chase limit', () => {
-  assert.equal(guardRange, 10)
+test('the three red warning circles use one pulsing twelve-tile trigger and twenty-tile chase limit', () => {
+  assert.equal(guardRange, 12)
   assert.equal(chaseRadius, 20)
   assert.ok(alertOpacity(0) > alertOpacity(1))
   assert.equal(alertOpacity(0), alertOpacity(2))
@@ -79,11 +79,15 @@ test('the three red warning circles use one pulsing ten-tile trigger and twenty-
     const run = guardRun(id)
     const m = run.monsters[0]
     assert.equal(m.maxHp, 100)
-    assert.equal(m.profile.alert, 10)
-    assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(10.01) }).targets, [])
-    assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(10) }).targets, [m])
-    run.advance(east(10), 0)
-    assert.equal(m.activity, id === driller ? 'chase' : 'attack')
+    assert.equal(m.profile.alert, 12)
+    assert.equal(m.profile.attack!.range, id === driller ? 4 : 10)
+    assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(12.01) }).targets, [])
+    assert.deepEqual(run.previewSkill({ skill: 'warp', point: east(12) }).targets, [m])
+    run.advance(east(12.01), 0)
+    assert.equal(m.activity, id === 2 ? 'patrol' : 'guard')
+    run.advance(east(12), 0)
+    assert.equal(m.activity, 'chase')
+    assert.equal(m.attackLeft, 0)
     run.advance(east(12), 0.5)
     assert.equal(m.activity, 'chase')
     assert.ok(distance(m, m.home) > 0)
@@ -118,7 +122,7 @@ test('sentries stand still until alerted. The driller closes at 6.3 tiles/s then
   assert.equal(m.profile.speed, 6.3)
   assert.equal(drillRange, 4)
   assert.equal(drillDamage, 150)
-  run.advance(east(10.01), 12)
+  run.advance(east(12.01), 12)
   assert.equal(m.walked, 0)
   run.advance(east(10), 0.9)
   assert.ok(Math.abs(m.walked - 6.3 * 0.9) < 1e-6)
@@ -238,7 +242,7 @@ test('boars face a charging beam and cannot counter a remote hit', () => {
 test('earthshaker winds up for 1.5 seconds then stuns for one second, with two seconds between slams', () => {
   const run = guardRun(earthshaker)
   const m = run.monsters[0]
-  run.advance(east(10.01), 5)
+  run.advance(east(12.01), 5)
   assert.equal(m.walked, 0)
   run.advance(east(10), 1.49)
   assert.equal(run.hp, 600)

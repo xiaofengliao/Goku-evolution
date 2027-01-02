@@ -27,7 +27,7 @@ export function flightPhase(age: number) {
 export const techniques = {
   cloud: { name: '筋斗云', cooldown: 90, range: Infinity },
   warp: { name: '瞬间移动', cooldown: 12, range: 30 },
-  beam: { name: '龟派气功', cooldown: charge, range: 10 },
+  beam: { name: '龟派气功', cooldown: charge, range: 12 },
   flare: { name: '太阳拳', cooldown: 30, range: 20 },
 }
 export type Skill = keyof typeof techniques

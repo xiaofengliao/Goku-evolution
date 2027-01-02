@@ -8,6 +8,7 @@ import {
   retaliationDamage,
   earthshaker,
   slam,
+  rhinoRange,
   rhinoDamage,
   driller,
   drillDamage,
@@ -27,8 +28,8 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const guardTips: [number, string][] = [
-  [2, `巡逻时向 10 格内的目标发射拳风，每秒 ${rhinoDamage} 点。`],
-  [earthshaker, `蓄力 ${slam.windup} 秒后震地，伤害 ${slam.damage} 点，眩晕 1 秒。`],
+  [2, `警戒 ${guardRange} 格，向 ${rhinoRange} 格内的目标发射拳风，每秒 ${rhinoDamage} 点。`],
+  [earthshaker, `警戒 ${guardRange} 格，进入 ${slam.range} 格后蓄力 ${slam.windup} 秒震地，伤害 ${slam.damage} 点，眩晕 1 秒。`],
   [driller, `进入 ${guardRange} 格红圈会被追击，靠近到 ${drillRange} 格才会钻击，一击 ${drillDamage} 点。`],
 ]
 const skills = [

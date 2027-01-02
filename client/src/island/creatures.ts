@@ -2,6 +2,7 @@ import * as T from 'three'
 import {
   guardRange,
   chaseRadius,
+  rhinoRange,
   rhinoDamage,
   strikePeriod,
   earthshaker,
@@ -29,7 +30,7 @@ export const species = [
     name: '铁拳犀',
     role: '远程拳风',
     height: 2.5,
-    text: `在原点周围 20 格内巡逻。进入 ${guardRange} 格红圈后，每 ${strikePeriod} 秒打出一道拳风，造成 ${rhinoDamage} 点伤害。离开射程后会继续追击，最远 ${chaseRadius} 格。`,
+    text: `在原点周围 20 格内巡逻。进入 ${guardRange} 格红圈会被发现。距离缩短到 ${rhinoRange} 格后，每 ${strikePeriod} 秒打出一道拳风，造成 ${rhinoDamage} 点伤害。离开射程后会继续追击，最远 ${chaseRadius} 格。`,
   },
   {
     name: '巡光蝠',
@@ -66,7 +67,7 @@ export const species = [
     name: '震地甲兽',
     role: '震地',
     height: 2.22,
-    text: `原地驻守，最远追击 ${chaseRadius} 格。蓄力 ${slam.windup} 秒后踩地，${slam.range} 格内造成 ${slam.damage} 点伤害并眩晕 ${slam.stun} 秒，每 ${slam.period} 秒一次。趁它抬爪时撤出红圈，或用太阳拳打断。`,
+    text: `原地驻守。进入 ${guardRange} 格红圈后，最远追击 ${chaseRadius} 格。蓄力 ${slam.windup} 秒后踩地，${slam.range} 格内造成 ${slam.damage} 点伤害并眩晕 ${slam.stun} 秒，每 ${slam.period} 秒一次。趁它抬爪时离开震地范围，或用太阳拳打断。`,
   },
 ] as const
 

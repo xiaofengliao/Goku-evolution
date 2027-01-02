@@ -65,10 +65,10 @@ test('a beam needs a live target, locks movement and repairs a matching componen
   assert.ok(run.dig())
   assert.equal(run.cooldown('beam'), 0)
 })
-test('beam range includes ten tiles and rejects a visible target just beyond it without starting cooldown', () => {
+test('beam range includes twelve tiles and rejects a visible target just beyond it without starting cooldown', () => {
   const run = new Expedition(nav, {
     orbs: [],
-    wildlife: [10, 10.01].map((d) => ({ ...spawn, x: spawn.x + d, id: 5 })),
+    wildlife: [12, 12.01].map((d) => ({ ...spawn, x: spawn.x + d, id: 5 })),
   })
   const [edge, beyond] = run.monsters
   assert.ok(edge.seen?.live && beyond.seen?.live)
