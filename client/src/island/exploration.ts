@@ -1,4 +1,4 @@
-import { harvestSeconds, supplies, type Bottle, type SupplyKind } from './supplies.ts'
+import { harvestSeconds, supplies, type Plant, type SupplyKind } from './supplies.ts'
 import { viewport, inFrame, focusHeight, type Viewport } from './view.ts'
 import { floor, crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
@@ -23,12 +23,12 @@ import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
 export { screen, inRange, senseRange, pickupRadius }
-export const maxWater = 30
-export const cost = maxWater
+export const maxSpirit = 30
+export const cost = maxSpirit
 export const duration = 8 * 60
 export const pickupSeconds = 2
 export const fullHp = 600
-const resourceCaps = { water: maxWater, ki: maxKi, hp: fullHp }
+const resourceCaps = { spirit: maxSpirit, ki: maxKi, hp: fullHp }
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -78,7 +78,7 @@ export type Orb = Point & {
   taken?: number
   source?: 'camera' | 'sense'
 }
-export type Supply = Bottle & { state: 'ground' | 'collected'; seen?: Observation; taken?: number }
+export type Supply = Plant & { state: 'ground' | 'collected'; seen?: Observation; taken?: number }
 export type Collectible = Orb | Supply
 export const pickupDuration = (item: Collectible) => ('kind' in item ? harvestSeconds : pickupSeconds)
 export type Pulse = Point & { time: number; land: number; found: number }
@@ -91,7 +91,7 @@ export class Expedition {
   readonly position: Point
   readonly seed?: number
   readonly balls: Orb[]
-  readonly bottles: Supply[]
+  readonly plants: Supply[]
   readonly monsters: Monster[]
   private readonly nav: Navigation
   private readonly inView: (p: Point) => boolean
@@ -126,7 +126,7 @@ export class Expedition {
   private partialKi = 0
   readonly uses: Record<Skill, number> = { warp: 0, beam: 0, flare: 0, cloud: 0 }
   lastCast?: Cast
-  water = maxWater
+  spirit = maxSpirit
   collected = 0
   outcome?: Outcome
 
@@ -141,7 +141,7 @@ export class Expedition {
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
     this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
-    this.bottles = (layout.supplies ?? []).map(({ x, z, kind }) => ({ x, z, kind, state: 'ground' }))
+    this.plants = (layout.supplies ?? []).map(({ x, z, kind }) => ({ x, z, kind, state: 'ground' }))
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
     for (const m of this.monsters) {
@@ -378,12 +378,12 @@ export class Expedition {
     return escaped
   }
   get canSense() {
-    return !this.outcome && !this.respawning && !this.channeling && this.water >= cost
+    return !this.outcome && !this.respawning && !this.channeling && this.spirit >= cost
   }
   sense() {
     const center = this.position
     if (!this.canSense || !Number.isFinite(center.x + center.z) || index(center.x, center.z) < 0) return
-    this.water -= cost
+    this.spirit -= cost
     const area = this.survey(center, senseRange, true)
     const found = this.scan(center)
     const pulse = { x: center.x, z: center.z, time: this.elapsed, land: area.land, found }
@@ -424,7 +424,7 @@ export class Expedition {
     this.eye = focusHeight(this.position)
     if (!pulse) this.surveyView()
     let found = 0
-    for (const b of this.bottles) if (b.state === 'ground') this.observe(b, pulse)
+    for (const b of this.plants) if (b.state === 'ground') this.observe(b, pulse)
     for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
     if (!this.selected) this.locked = undefined
     for (const ball of this.balls) {
@@ -481,7 +481,7 @@ export class Expedition {
     }
     if (this.lost !== undefined) {
       const { found, source } = this.balls[this.lost]
-      const occupied = [...this.balls, ...this.bottles].filter((b) => b.state !== 'collected')
+      const occupied = [...this.balls, ...this.plants].filter((b) => b.state !== 'collected')
       this.balls[this.lost] = {
         ...dropSite(this.nav, this.position, occupied, this.dropRandom),
         state: 'ground',
@@ -502,7 +502,7 @@ export class Expedition {
       this.respawning ||
       this.channeling ||
       ('kind' in item
-        ? !this.bottles.includes(item) || this.fullResource(item)
+        ? !this.plants.includes(item) || this.fullResource(item)
         : !this.balls.includes(item)) ||
       item.seen?.state !== 'ground'
     )
@@ -542,7 +542,7 @@ export class Expedition {
       if (resource === 'ki') this.gainKi(gain)
       else this[resource] += gain
       this.lastHarvest = { kind: item.kind, amount: gain }
-      if (resource === 'water') this.earned += gain
+      if (resource === 'spirit') this.earned += gain
     } else if (item.found === undefined) {
       item.found = this.elapsed
       item.source = 'camera'

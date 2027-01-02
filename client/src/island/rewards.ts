@@ -14,7 +14,7 @@ const endings: Reward[] = [
     from: '本次没有奖励',
     message: '这回没凑够三颗，先歇口气吧！',
     expression: 'oops',
-    reply: '下回记得采神水，再用神识找找！',
+    reply: '下回记得采金盏花，再用神识找找！',
     cheer: '呼…',
   },
   {

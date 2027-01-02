@@ -41,7 +41,7 @@ test('the camera discovers its ground footprint with soft inner edges and perman
   assert.equal(run.known(2000, -700), false)
 })
 
-test('a preview is repeatable, hides targets and does not consume water or lift fog', () => {
+test('a preview is repeatable, hides targets and does not consume spirit or lift fog', () => {
   const run = new Expedition(nav, displayLayout)
   run.balls[3].x = spawn.x + 60
   run.balls[3].z = spawn.z
@@ -60,22 +60,22 @@ test('a preview is repeatable, hides targets and does not consume water or lift 
     area.known,
     before.reduce((a, b) => a + b, 0),
   )
-  assert.equal(run.water, cost)
+  assert.equal(run.spirit, cost)
   assert.equal(run.pulses.length, 0)
   assert.equal(run.sense()?.found, 1)
   assert.equal(run.balls[3].source, 'sense')
   assert.equal(run.balls[4].found, undefined)
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
   assert.equal(run.revealed - seen, area.land)
   assert.equal(run.sense(), undefined)
   assert.equal(run.pulses.length, 1)
   assert.equal(run.preview().land, 0)
-  assert.equal(run.water, 0)
-  run.water = cost - 1
+  assert.equal(run.spirit, 0)
+  run.spirit = cost - 1
   assert.equal(run.canSense, false)
   assert.equal(run.sense(), undefined)
-  assert.equal(run.water, cost - 1)
-  run.water = cost
+  assert.equal(run.spirit, cost - 1)
+  run.spirit = cost
   assert.equal(run.canSense, true)
   assert.equal(run.sense()?.found, 0)
   assert.equal(run.canSense, false)
@@ -228,7 +228,7 @@ test('planning cannot expose an uncharted route or cut across an unknown strip',
   assert.ok(nav.route(a, c, seen).every((p) => p.x < b.x - 1))
 })
 
-test('every star is collectable on foot in one run without teleportation or divine water', () => {
+test('every star is collectable on foot in one run without teleportation or divine sight', () => {
   const run = new Expedition(nav, displayLayout)
   const pos = { ...spawn },
     pace = new Pace()
@@ -295,7 +295,7 @@ test('divine sense stays centered on the player and does not wake distant monste
   assert.ok(!run.select(rival))
   assert.ok(run.known(center.x, center.z))
   assert.ok(!run.known(center.x + 47, center.z - 47))
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
   assert.equal(run.sense(), undefined)
   assert.equal(run.preview().land, 0)
 })

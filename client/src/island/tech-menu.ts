@@ -128,7 +128,7 @@ export function techniqueMenu(
           '瞬移 ' +
           distance(run.position, landing).toFixed(1) +
           ' 格' +
-          (pickup >= 0 ? ' · 落地后点龙珠拾取' : '')
+          (pickup >= 0 ? ' · 落地后右键或轻触龙珠拾取' : '')
         const threat = targets.find((m) => m.profile.attack && distance(landing, m) <= m.profile.attack.range)
         const chase = targets.find((m) => m.profile.attack)
         hint = threat

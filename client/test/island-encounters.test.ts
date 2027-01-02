@@ -163,7 +163,7 @@ test('windup uses game time even during melee and slow frames, and only the rema
   assert.ok(Math.abs(m.walked - 0.05 * m.profile.speed) < 1e-6)
 })
 
-test('the three large species never award bottles or energy', () => {
+test('the three large species never award plants or energy', () => {
   for (const [id, hp] of [
     [0, 60],
     [2, 320],
@@ -181,7 +181,7 @@ test('the three large species never award bottles or energy', () => {
     run.advance(spawn, 0.2)
     assert.equal(run.defeated, 1)
     assert.equal(run.earned, 0)
-    assert.equal(run.water, 0)
+    assert.equal(run.spirit, 0)
     assert.equal(run.ki, 30)
     assert.equal(run.balls[0].state, 'ground')
   }
@@ -219,7 +219,7 @@ test('resuming melee drops the star only once, and recovery still requires proxi
   assert.equal(run.earned, 0)
   assert.ok(run.engage())
   run.advance(run.position, 5)
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
   assert.equal(m.seen, undefined)
   assert.equal(b.state, 'ground')
   assert.equal(run.collected, 0)
@@ -232,7 +232,7 @@ test('resuming melee drops the star only once, and recovery still requires proxi
   assert.equal(run.defeated, 1)
   assert.equal(run.earned, 0)
   assert.equal(run.sense(), undefined)
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
 })
 test('rhinos do not block movement, interrupt collection and knock the player out after eighteen hits', () => {
   const run = new Expedition(nav, { orbs: [spawn, orbs[1]], wildlife: [{ ...spawn, id: 2 }] })

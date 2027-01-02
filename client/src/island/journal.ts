@@ -1,6 +1,6 @@
 import { orbImages } from '../relics'
 import { supplies, resourceNames } from './supplies'
-import { clock, maxWater, type Expedition } from './exploration'
+import { clock, maxSpirit, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed } from './placements'
 import { orbs } from './plan'
@@ -18,7 +18,7 @@ function report(run: Expedition) {
     metric('陆地探索', pct(run.coverage)),
     metric('移动距离', Math.round(run.distance) + ' 格'),
     metric('重复路程', pct(run.retrace)),
-    metric('击败 / 神水收入', run.defeated + ' 只 / ' + run.earned + ' 瓶'),
+    metric('击败 / 获得灵力', run.defeated + ' 只 / ' + run.earned + ' 点'),
   ].join('')
   el('timeline').innerHTML =
     '<table><thead><tr><th>龙珠</th><th>首次发现</th><th>来源</th><th>收集</th></tr></thead><tbody>' +
@@ -46,7 +46,7 @@ function report(run: Expedition) {
     '　倒地 ' +
     run.deaths +
     ' 次　采集 ' +
-    run.bottles.filter((b) => b.state === 'collected').length +
+    run.plants.filter((b) => b.state === 'collected').length +
     ' 次</div><b>招式使用</b><div>瞬移 ' +
     warp +
     ' 次　气功 ' +
@@ -80,7 +80,7 @@ export function journal(
   let pending: 'hunt' | 'title' = 'title'
   let pendingSeed: number | undefined
   let lastSecond = -1,
-    water = -1
+    spirit = -1
   let defeated = 0
   let lastHarvest: Expedition['lastHarvest']
   let fleeing = false,
@@ -105,9 +105,9 @@ export function journal(
     }
     const disabled = !run.canSense
     if (sense.disabled !== disabled) sense.disabled = disabled
-    if (water !== run.water) {
-      water = run.water
-      el('water').textContent = '神水 ' + water + '/' + maxWater
+    if (spirit !== run.spirit) {
+      spirit = run.spirit
+      el('spirit').textContent = '灵力 ' + spirit + '/' + maxSpirit
     }
     if (run.lastCast && run.lastCast !== lastCast) {
       lastCast = run.lastCast
@@ -129,7 +129,7 @@ export function journal(
         const gauge = resourceNames[resource]
         news.textContent = gain.amount
           ? name + ' · ' + gauge + ' +' + gain.amount
-          : gauge + '已满 · 补给已保留'
+          : gauge + '已满 · 植物已保留'
       } else news.textContent = '击败怪物'
       until = run.elapsed + 2.6
       news.classList.add('show')
@@ -158,7 +158,7 @@ export function journal(
             : state === 'carried'
               ? orbs[i].name + '在宝袋蟾手中 · 击败可夺回'
               : dropped
-                ? orbs[i].name + '已掉落 · 点击龙珠拾取'
+                ? orbs[i].name + '已掉落 · 右键或轻触拾取'
                 : '发现新信号 · 点击小地图查看'
         until = run.elapsed + 3.5
         news.classList.add('show')
@@ -181,7 +181,7 @@ export function journal(
     overlay.classList.toggle('hunt', !!run)
     el('menu').querySelector('span')!.textContent = run ? '记录' : '菜单'
     if (mode === 'title') launch.showModal()
-    lastSecond = water = -1
+    lastSecond = spirit = -1
     until = 0
     defeated = 0
     lastHarvest = undefined

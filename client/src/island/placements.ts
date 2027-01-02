@@ -14,7 +14,7 @@ import {
 } from './plan.ts'
 import { passage } from './ridges.ts'
 import { distance, driller, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
-import { supplies, supplyKinds, type Bottle } from './supplies.ts'
+import { supplies, supplyKinds, type Plant } from './supplies.ts'
 import type { Navigation } from './navigation.ts'
 
 export type Layout = {
@@ -22,7 +22,7 @@ export type Layout = {
   start?: Point
   orbs: Point[]
   wildlife: Spawn[]
-  supplies?: Bottle[]
+  supplies?: Plant[]
 }
 
 export const formatSeed = (seed: number) => String(seed).padStart(8, '0')
@@ -135,27 +135,68 @@ function fillIsland(nav: Navigation, base: Layout) {
     homes.push({ ...site, id })
   }
 
-  const bottles: Bottle[] = []
-  const sites = openSites(nav)
-  for (const kind of supplyKinds) {
-    const spec = supplies[kind]
-    for (let i = 0; i < spec.count; i++) {
-      const valid = (p: Point) =>
-        distance(p, spawn) > 4 &&
-        balls.every((b) => distance(b, p) > 4) &&
-        homes.every((m) => distance(m, p) > 5) &&
-        bottles.every((b) => distance(p, b) >= 11)
-      const nearby = (kind === 'dew' || kind === 'tonic') && i === 0
-      const startWater = spec.resource === 'water' && i === 0
-      const point =
-        (nearby && pick(sites, (p) => distance(p, spawn) < 12 && nav.clear(spawn, p) && valid(p))) ||
-        (startWater && pick(sites, (p) => inRange(spawn, p, senseRange) && valid(p))) ||
-        pick(sites, valid)
-      if (!point) throw new Error('No accessible supply site')
-      bottles.push({ ...point, kind })
+  const sites = openSites(nav).filter(
+    (p) =>
+      distance(p, spawn) > 4 &&
+      balls.every((b) => distance(p, b) > 4) &&
+      homes.every((m) => distance(p, m) > 5),
+  )
+  const plants = spreadPlants(sites, spawn, nav, random)
+  return { ...base, wildlife: homes, supplies: plants }
+}
+
+// Interleave the yields so rare plants also spread across the whole island.
+// The same order is used for the render pool in free roam and in every hunt.
+const plantingOrder = supplyKinds
+  .flatMap((kind) =>
+    Array.from({ length: supplies[kind].count }, (_, i) => ({ kind, turn: i / supplies[kind].count })),
+  )
+  .sort((a, b) => a.turn - b.turn)
+function spreadPlants(sites: Point[], spawn: Point, nav: Navigation, random: () => number) {
+  const plants: Plant[] = []
+  const empty = () => new Float64Array(sites.length).fill(Infinity)
+  const nearest = empty()
+  const same = { spirit: empty(), ki: empty(), hp: empty() }
+  const share = { spirit: 0, ki: 0, hp: 0 }
+  for (const { kind } of plantingOrder) share[supplies[kind].resource] += 1 / plantingOrder.length
+  for (const { kind, turn } of plantingOrder) {
+    const resource = supplies[kind].resource
+    const similar = same[resource]
+    const nearby = turn === 0 && (kind === 'marigold' || kind === 'bluegrass')
+    const starter = turn === 0 && resource === 'spirit'
+    let best = -1,
+      score = -1,
+      priority = -1
+    for (let i = 0; i < sites.length; i++) {
+      if (nearest[i] < 11 ** 2) continue
+      // More space for sparse species. Random weighting avoids a fixed lattice.
+      const spacing = Math.min(nearest[i], similar[i] * share[resource], senseRadius ** 2)
+      // Reserve two flowers within the first survey. Prefer a nearby flower
+      // and a clump of grass within a short, unobstructed walk at spawn.
+      const p = sites[i]
+      const rank =
+        nearby && distance(p, spawn) < 12 && nav.clear(spawn, p)
+          ? 2
+          : starter && inRange(spawn, p, senseRange)
+            ? 1
+            : 0
+      const value = spacing * (0.7 + 0.3 * random())
+      if (rank > priority || (rank === priority && value > score)) {
+        score = value
+        best = i
+        priority = rank
+      }
+    }
+    if (best < 0) throw new Error('No accessible plant site')
+    const point = sites[best]
+    plants.push({ ...point, kind })
+    for (let i = 0; i < sites.length; i++) {
+      const d2 = (point.x - sites[i].x) ** 2 + (point.z - sites[i].z) ** 2
+      nearest[i] = Math.min(nearest[i], d2)
+      similar[i] = Math.min(similar[i], d2)
     }
   }
-  return { ...base, wildlife: homes, supplies: bottles }
+  return plants
 }
 
 export function roamLayout(nav: Navigation) {

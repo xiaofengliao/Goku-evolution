@@ -22,7 +22,7 @@ export class ScenePick {
   consider(target: SceneTarget, object: T.Object3D, center: T.Vector3, radius: number, speed = 0) {
     const { ray } = this.raycaster
     const composite = target.kind !== 'orb'
-    // Only test the orb itself, not its glow. Monster limbs and bottle caps all count.
+    // Only test the orb itself, not its glow. Monster limbs and plant leaves all count.
     const hit = this.raycaster.intersectObject(object, composite)[0]
     if (hit && hit.distance < this.ground && hit.distance < this.exact) {
       this.exact = hit.distance

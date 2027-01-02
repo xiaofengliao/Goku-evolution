@@ -1,4 +1,4 @@
-import { drawBottle } from './bottles'
+import { drawPlant } from './plants'
 import * as T from 'three'
 import { floor, midX, midZ, trees } from './map'
 import { senseRadius as radius, inRange, senseRange } from './placements'
@@ -163,10 +163,10 @@ export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof i
       ctx.save()
       ctx.translate((point.x * w) / 2, (h * (1 - point.y)) / 2 - cy)
     }
-    for (const b of run.bottles) {
+    for (const b of run.plants) {
       if (b.state !== 'ground' || !inRange(center, b, senseRange * wave)) continue
       project(b.x, b.z)
-      drawBottle(ctx, b.kind, 0, 0, 4.6)
+      drawPlant(ctx, b.kind, 0, 0, 4.6)
       ctx.restore()
     }
     for (const m of run.monsters) {

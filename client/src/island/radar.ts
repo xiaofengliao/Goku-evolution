@@ -1,6 +1,6 @@
 import { senseRadius as compassRange } from './placements'
-import { supplyText, harvestSeconds, type Bottle } from './supplies'
-import { drawBottle } from './bottles'
+import { supplyText, harvestSeconds, type Plant } from './supplies'
+import { drawPlant } from './plants'
 import { techniques, cloudCharge } from './techniques'
 import { grid, screen, clock, type Expedition, type Collectible } from './exploration'
 import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles } from './encounters'
@@ -250,7 +250,7 @@ export function radar(
   canvas: HTMLCanvasElement,
   pos: Point,
   nav: Navigation,
-  gallery: { wildlife: (Point & { id: number })[]; supplies: Bottle[] },
+  gallery: { wildlife: (Point & { id: number })[]; supplies: Plant[] },
   go: (p: Point, item?: Collectible) => void,
   jump: (p: Point) => void,
   lock: (i: number) => void,
@@ -291,7 +291,7 @@ export function radar(
   let current: Point[] = []
   function drawSamples() {
     c.font = 'bold 29px system-ui,sans-serif'
-    for (const b of gallery.supplies) drawBottle(c, b.kind, px(b.x), py(b.z), 18)
+    for (const b of gallery.supplies) drawPlant(c, b.kind, px(b.x), py(b.z), 18)
     for (const m of gallery.wildlife) {
       const x = px(m.x),
         y = py(m.z)
@@ -412,10 +412,10 @@ export function radar(
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    for (const b of run.bottles) {
+    for (const b of run.plants) {
       if (!b.seen || b.state !== 'ground') continue
       if (compass && Math.hypot(b.x - pos.x, b.z - pos.z) > compassRange + 6) continue
-      drawBottle(ctx, b.kind, px(b.x), py(b.z), compass ? 14 : mini ? 7 : 21)
+      drawPlant(ctx, b.kind, px(b.x), py(b.z), compass ? 14 : mini ? 7 : 21)
     }
     for (const m of run.monsters) {
       if (!m.seen) continue
@@ -601,9 +601,9 @@ export function radar(
     trip.textContent =
       message ??
       (run
-        ? '黄瓶补神水 · 蓝瓶回气 · 红瓶回血'
+        ? '金盏花补灵力 · 蓝晶草回气 · 朱果回血'
         : showSamples
-          ? '示例布点 · 点选龙珠或补给看景'
+          ? '示例布点 · 点选龙珠或植物看景'
           : '点击地名或空地规划路线')
     travel.hidden = true
     paint(current)
@@ -715,7 +715,12 @@ export function radar(
     if (target && !run) jump(viewpoint(target))
     dialog.close()
   }
-  atlas.onclick = (e) => {
+  atlas.onclick = (e) => pointOnMap(e, false)
+  atlas.oncontextmenu = (e) => {
+    e.preventDefault()
+    if (run && !forecasting) pointOnMap(e, true)
+  }
+  function pointOnMap(e: MouseEvent, order: boolean) {
     const rect = atlas.getBoundingClientRect()
     const u = ((e.clientX - rect.left) / rect.width) * w,
       v = ((e.clientY - rect.top) / rect.height) * h
@@ -745,13 +750,21 @@ export function radar(
         items.filter((item) => item.seen && near(item.seen)).sort((a, b) => dist(a.seen!) - dist(b.seen!))[0]
       const b = nearest(run.balls.filter((b) => b.taken === undefined))
       const m = nearest(run.monsters)
-      const bottle = nearest(run.bottles.filter((b) => b.state === 'ground'))
+      const plant = nearest(run.plants.filter((b) => b.state === 'ground'))
+      if (order) {
+        const item = plant?.seen && (!b?.seen || dist(plant.seen) < dist(b.seen)) ? plant : b
+        if (item?.seen?.state === 'ground') {
+          go(item.seen, item)
+          dialog.close()
+        }
+        return
+      }
       if (
-        bottle?.seen &&
-        (!m?.seen || dist(bottle.seen) < dist(m.seen)) &&
-        (!b?.seen || dist(bottle.seen) < dist(b.seen))
+        plant?.seen &&
+        (!m?.seen || dist(plant.seen) < dist(m.seen)) &&
+        (!b?.seen || dist(plant.seen) < dist(b.seen))
       ) {
-        return select(bottle.seen, supplyText(bottle.kind), '采集 ' + harvestSeconds + ' 秒', bottle)
+        return select(plant.seen, supplyText(plant.kind), '采集 ' + harvestSeconds + ' 秒', plant)
       }
       if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
       if (m?.seen) {
@@ -772,12 +785,12 @@ export function radar(
     }
     if (showSamples) {
       const prize = orbs.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 45)
-      const vial = gallery.supplies.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 30)
+      const plant = gallery.supplies.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 30)
       if (
-        vial &&
-        (!prize || Math.hypot(vial.x - p.x, vial.z - p.z) < Math.hypot(prize.x - p.x, prize.z - p.z))
+        plant &&
+        (!prize || Math.hypot(plant.x - p.x, plant.z - p.z) < Math.hypot(prize.x - p.x, prize.z - p.z))
       )
-        return select(vial, supplyText(vial.kind))
+        return select(plant, supplyText(plant.kind))
       return select(prize ?? p, prize ? '龙珠' : undefined)
     }
     const site = destinations.find((p) => {

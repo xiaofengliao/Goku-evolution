@@ -1,8 +1,8 @@
 import { divineView, islandRelief } from './vision'
 import { cloudRide } from './cloud-ride'
 import { focusHeight, initialZoom, minZoom, viewport } from './view'
-import { islandBottles } from './bottles'
-import { supplies, resourceNames } from './supplies'
+import { islandPlants } from './plants'
+import { fullMessage, supplyText } from './supplies'
 import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
@@ -77,7 +77,7 @@ function start() {
   const nav = new Navigation()
   const gallery = roamLayout(nav)
   const samples = gallery.wildlife
-  const bottles = islandBottles(scene, gallery.supplies)
+  const plants = islandPlants(scene, gallery.supplies)
   const encounters = encounterDisplay(scene, targetMonster, samples)
 
   const pos = { ...spawn }
@@ -159,9 +159,8 @@ function start() {
     if (run && item) {
       if (run.pickupTarget === item) return
       if (!run.requestPickup(item)) {
-        if ('kind' in item && run.fullResource(item))
-          return notify(resourceNames[supplies[item.kind].resource] + '已满')
-        return notify('kind' in item ? '补给已采集' : '龙珠已不在地面')
+        if ('kind' in item && run.fullResource(item)) return notify(fullMessage(item.kind))
+        return notify('kind' in item ? '植物已采集' : '龙珠已不在地面')
       }
       hint.style.opacity = '0'
       prizes.select('kind' in item ? undefined : run.balls.indexOf(item))
@@ -454,10 +453,10 @@ function start() {
     notify(
       touch
         ? run
-          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠或瓶子收集'
+          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠或植物采集'
           : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键移动 · 左键选怪、拾取或采集 · Y 详情 · F 神识'
+          ? '右键移动、拾取或采集 · 左键选目标 · F 神识'
           : '右键移动 · 左键选目标 · Y 详情',
     )
     updateActions()
@@ -589,7 +588,7 @@ function start() {
     const pick = new ScenePick(ray, hit?.distance ?? Infinity, pixels, e.pointerType !== 'mouse')
     if (!aiming) {
       prizes.pick(pick)
-      bottles.pick(pick)
+      plants.pick(pick)
     }
     if (e.button === 0) book.pick(pick, run)
     return pick.target
@@ -608,7 +607,7 @@ function start() {
     pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
     dragged = pointers.size > 1
     pressed = undefined
-    if (!dragged && aiming !== 'warp' && e.button === 0) {
+    if (!dragged && aiming !== 'warp' && (!aiming || e.button === 0)) {
       pointAt(e)
       pressed = targetAt(e, groundHit())
     }
@@ -652,19 +651,25 @@ function start() {
     const target = start ?? targetAt(e, hit)
     if (target?.kind === 'monster') return targetMonster(target.index)
     if (aiming) return notify('请点选怪物')
+    // Right-click (or a direct touch) orders movement and collection together.
+    // A mouse left-click only selects the object or inspects a plant.
+    const order = e.button === 2 || e.pointerType === 'touch' || e.pointerType === 'pen'
     if (target?.kind === 'supply') {
-      const bottle = run?.bottles[target.index]
-      return go(bottle ?? gallery.supplies[target.index], e.button === 0 ? bottle : undefined)
+      const plant = run?.plants[target.index] ?? gallery.supplies[target.index]
+      if (!order) {
+        if (run?.pickupTarget !== plant) select()
+        return notify(supplyText(plant.kind) + (run ? ' · 右键采集' : ''))
+      }
+      return go(plant, run?.plants[target.index])
     }
     const orb = target && prizes.destination(target.index, run)
-    if (e.button === 0) {
-      if (orb && run) return go(orb, run.balls[target.index])
+    if (orb && order) return go(orb, run?.balls[target.index])
+    if (!order) {
+      if (orb && run?.pickupTarget === orb) return
       select()
       if (orb) prizes.select(target.index)
-      // Only an explicit pickup can start a left-click route in a hunt.
-      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return
+      return
     }
-    if (orb) return go(orb)
     if (hit) go({ x: hit.point.x, z: hit.point.z })
   }
   window.addEventListener('blur', releaseInputs)
@@ -870,7 +875,7 @@ function start() {
     menu.update()
     flutter(time)
     prizes.update(time, run, hero.palms)
-    bottles.update(time, run, hero.palms)
+    plants.update(time, run, hero.palms)
     mist(run)
     log.update()
     quest.update()

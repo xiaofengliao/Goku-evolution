@@ -95,7 +95,7 @@
 #pickup[data-resource='hp'] i {
   background: linear-gradient(90deg, #a62241, #eb4d5c);
 }
-#pickup[data-resource='water'] i {
+#pickup[data-resource='spirit'] i {
   background: linear-gradient(90deg, #925514, #daa422);
 }
 #pickup[data-resource='ki'] i {

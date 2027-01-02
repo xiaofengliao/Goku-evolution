@@ -1,4 +1,5 @@
-import { supplies } from './supplies'
+import { plantIcon } from './plants'
+import { supplies, resourceNames } from './supplies'
 import * as T from 'three'
 import { orbImages } from '../relics'
 import { cost as senseCost, senseRange, type Expedition } from './exploration'
@@ -25,7 +26,7 @@ const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
-  [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后点击龙珠拾取。`],
+  [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后右键或轻触拾取。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
   [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
 ]
@@ -109,17 +110,19 @@ export function journey(start: (code?: number) => void, home: () => void, report
           '</p></div>'
         el('guideMonsters').append(item)
       }
-      for (const [small, large, label, tip] of [
-        [supplies.dew, supplies.spring, '神水', '攒满 ' + senseCost + ' 瓶可释放神识。'],
-        [supplies.tonic, supplies.elixir, '回气药水', '采集后自动饮用，恢复气。'],
-        [supplies.remedy, undefined, '回血药水', '红瓶可恢复生命，满血时保留。'],
+      for (const [small, large, tip] of [
+        [supplies.marigold, supplies.largeMarigold, '开局灵力已满，可先释放神识。'],
+        [supplies.bluegrass, supplies.largeBluegrass, '蓝色尖叶，采集后恢复气。'],
+        [supplies.berry, undefined, '红色果实，采集后恢复生命。'],
       ] as const) {
         const row = document.createElement('div')
         row.className = small.resource + 'Guide'
-        const gain = large ? '小瓶 +' + small.amount + '　大瓶 +' + large.amount : '生命 +' + small.amount
+        const gain =
+          resourceNames[small.resource] + ' +' + small.amount + (large ? ' / +' + large.amount : '')
         row.innerHTML =
-          '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffd099" d="M11 1h10v6H11z"/><path d="M11 7h10v5a10 10 0 1 1-10 0z" fill="currentColor" stroke="white"/><path d="M10 19q1-3 4-3" fill="none" stroke="white" stroke-linecap="round"/></svg><div><b>' +
-          label +
+          plantIcon(small.resource) +
+          '<div><b>' +
+          small.name +
           '</b><em>' +
           gain +
           '</em><p>' +
@@ -131,7 +134,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
         const button = document.querySelector('#deck ' + selector)!
         const item = document.createElement('div')
         if (selector === '#sense') item.className = 'senseGuide'
-        const price = selector === '#sense' ? cost + ' 神水' : cost + ' 气'
+        const price = selector === '#sense' ? cost + ' 灵力' : cost + ' 气'
         item.innerHTML =
           button.querySelector('svg')!.outerHTML +
           '<div><b>' +

@@ -5,7 +5,7 @@ import { Expedition, pickupRadius } from '../src/island/exploration.ts'
 import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
-import { bridges, screen, tunnels, type Point } from '../src/island/plan.ts'
+import { bridges, screen, tunnels, midX, midZ, limits, type Point } from '../src/island/plan.ts'
 import {
   scatter,
   parseSeed,
@@ -86,18 +86,26 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
       monsters.map((m) => m.id),
       [0, 0, 0, ...Array(10).fill(2), ...Array(10).fill(driller)],
     )
-    assert.equal(run.bottles.length, 110)
-    for (const [kind, count] of Object.entries({ dew: 30, spring: 20, tonic: 25, elixir: 20, remedy: 15 }))
-      assert.equal(run.bottles.filter((b) => b.kind === kind).length, count)
-    for (const [index, b] of run.bottles.entries()) {
+    assert.equal(run.plants.length, 110)
+    for (const [kind, count] of Object.entries({
+      marigold: 30,
+      largeMarigold: 20,
+      bluegrass: 25,
+      largeBluegrass: 20,
+      berry: 15,
+    }))
+      assert.equal(run.plants.filter((b) => b.kind === kind).length, count)
+    for (const [index, b] of run.plants.entries()) {
       assert.ok(nav.reachable(b.x, b.z))
-      assert.ok(run.bottles.slice(0, index).every((other) => distance(other, b) >= 11))
+      assert.ok(run.plants.slice(0, index).every((other) => distance(other, b) >= 11))
       assert.ok(balls.every((other) => distance(other, b) > 4))
     }
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
     assert.ok(run.sense()!.found <= 1)
     assert.ok(monsters.every((m) => (m.activity === 'sleep') === (m.id === 0) && !m.alerts(spawn)))
-    assert.ok(run.bottles.filter((b) => (b.kind === 'dew' || b.kind === 'spring') && b.seen).length >= 2)
+    assert.ok(
+      run.plants.filter((b) => (b.kind === 'marigold' || b.kind === 'largeMarigold') && b.seen).length >= 2,
+    )
     const regions = new Set(balls.map((p) => zone(p.x, p.z)))
     assert.ok(regions.size >= 4)
     for (const axis of ['x', 'z'] as const) {
@@ -207,5 +215,20 @@ test('known routes allow a full hunt on foot, stunning dangerous patrols instead
       assert.equal(ball.state, 'collected', 'seed ' + seed)
     }
     assert.equal(run.outcome, 'complete')
+  }
+})
+
+test('plant coverage leaves few walkable places more than one screen from a harvest', () => {
+  const samples: Point[] = []
+  for (let x = midX - limits.x + 1; x < midX + limits.x; x += 8)
+    for (let z = midZ - limits.z + 1; z < midZ + limits.z; z += 8)
+      if (nav.reachable(x, z)) samples.push({ x, z })
+  for (let i = 0; i < 20; i++) {
+    const plants = scatter(nav, i * 499979).supplies!
+    const nearest = samples.map((p) =>
+      plants.reduce((d, b) => Math.min(d, (p.x - b.x) ** 2 + (p.z - b.z) ** 2), Infinity),
+    )
+    assert.ok(nearest.every((d) => d <= (1.5 * screen.x) ** 2))
+    assert.ok(nearest.filter((d) => d > screen.x ** 2).length < samples.length * 0.02)
   }
 })

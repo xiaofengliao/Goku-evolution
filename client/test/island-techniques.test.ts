@@ -119,10 +119,10 @@ test('beam costs exactly 60 ki and a ranged kill does not refill ki', () => {
   assert.equal(run.ki, 0)
   run.advance(m.home, charge)
   assert.equal(run.ki, 0)
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
   run.advance(m.home, 1)
   assert.equal(run.ki, 1)
-  assert.equal(run.water, 0)
+  assert.equal(run.spirit, 0)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
   const run = new Expedition(nav, displayLayout),
@@ -163,10 +163,10 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.ok(!run.channeling)
   assert.equal(m.hp, m.maxHp - beamDamage)
   assert.ok(!run.cast({ skill: 'beam', target: m }))
-  assert.equal(run.water, cost)
+  assert.equal(run.spirit, cost)
   assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
 })
-test('one beam during windup drops the star without rewarding any water', () => {
+test('one beam during windup drops the star without granting spirit', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
@@ -213,7 +213,7 @@ test('solar flare interrupts the rhino windup and suppresses attacks for its ful
   run.advance(p, 1)
   assert.equal(run.hp, fullHp - rhinoDamage)
   assert.equal(m.hp, m.maxHp)
-  assert.equal(run.water, cost)
+  assert.equal(run.spirit, cost)
 })
 test('solar flare arrests a fleeing carrier for its full duration without waking other sleepers', () => {
   const run = new Expedition(nav, displayLayout)
