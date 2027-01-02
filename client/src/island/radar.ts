@@ -813,7 +813,7 @@ export function radar(
             ' · ' +
             meleeSeconds(m.id, hp, blind) +
             ' 秒 / ' +
-            lootText(m.profile) +
+            lootText(m.id) +
             (live ? '' : ' · ' + clock(at) + ' 记录'),
         )
       }

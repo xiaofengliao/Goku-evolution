@@ -351,7 +351,10 @@
       <div class="constellation"></div>
       <canvas id="film"></canvas>
       <button id="skipFilm">跳过动画 ››</button>
-      <b id="caption"></b>
+      <div id="speech" aria-live="polite" aria-atomic="true">
+        <span id="filmSpeaker"></span>
+        <b id="caption"></b>
+      </div>
     </dialog>
     <dialog id="comic" class="story" aria-labelledby="endTitle">
       <header>

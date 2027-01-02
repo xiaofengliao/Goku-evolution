@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {
   rhinoRange,
+  toadWindup,
   rhinoDamage,
   strikePeriod,
   rhinoWindup,
@@ -16,7 +17,7 @@ export const species = [
     name: '宝袋蟾',
     role: '带珠逃跑',
     height: 1.88,
-    text: '抱着一颗龙珠熟睡。进入金圈就会惊醒逃跑，一旦跑出屏幕，便带着龙珠飞到全岛其他地方。用太阳拳定住它，追上后连拳击败，点击掉落的龙珠拾取。',
+    text: `抱着龙珠熟睡。每次进入金圈，都会惊醒它。它会蓄力 ${toadWindup} 秒再逃跑，离开画面就停在原地睡觉。趁蓄力时用气功击败它，点击掉落的龙珠拾取。`,
   },
   {
     name: '疾风狸',
@@ -744,6 +745,12 @@ export function creature(index: number) {
     }
     if (wings[0] && !sleep) rig.position.y = rest + 0.63 + 0.12 * breath
     rig.scale.y = form!.scale.y * ((sleep ? 0.72 : 1) + 0.017 * breath - 0.065 * kick)
+    if (m?.activity === 'windup') {
+      const crouch = 1 - m.windupLeft / toadWindup
+      rig.scale.y *= 1 - 0.22 * crouch
+      rig.rotation.x += crouch * 0.18
+      head.rotation.x -= crouch * 0.25
+    }
     if (index === 0 && motion) {
       rig.rotation.x += (0.5 - lift) * 0.18
       rig.scale.y *= 0.9 + lift * 0.16

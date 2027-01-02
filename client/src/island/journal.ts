@@ -124,13 +124,15 @@ export function journal(
         ? run.offer
           ? '获得龙珠线索'
           : '未获得新线索'
-        : profiles[gain.id].ki
-          ? '自动饮用药水 · ' + (gain.ki ? '气 +' + gain.ki : '气已满')
-          : gain.water
-            ? '神水 +' + gain.water
-            : '神水已满'
+        : !profiles[gain.id].water && !profiles[gain.id].ki
+          ? ''
+          : profiles[gain.id].ki
+            ? '自动饮用药水 · ' + (gain.ki ? '气 +' + gain.ki : '气已满')
+            : gain.water
+              ? '神水 +' + gain.water
+              : '神水已满'
     if (gain) {
-      news.textContent = '击败怪物 · ' + reward
+      news.textContent = reward ? '击败怪物 · ' + reward : '击败怪物'
       until = run.elapsed + 2.6
       news.classList.add('show')
       lastReward = gain
@@ -147,11 +149,6 @@ export function journal(
               : 'unknown'
       if (previous[i] === state) continue
       const dropped = previous[i] === 'carried' || previous[i] === 'taken'
-      if (state === 'unknown' && previous[i] === 'carried') {
-        news.textContent = '宝袋蟾带着' + orbs[i].name + '飞走了 · 需要重新搜索'
-        until = run.elapsed + 3.5
-        news.classList.add('show')
-      }
       previous[i] = state
       slots[i].hidden = state !== 'taken'
       el('count').textContent = run.collected + ' / 7'
@@ -164,14 +161,14 @@ export function journal(
               : dropped
                 ? orbs[i].name + '已掉落 · 点击龙珠拾取'
                 : '发现新信号 · 点击小地图查看'
-        if (gain) news.textContent += ' · ' + reward
+        if (reward) news.textContent += ' · ' + reward
         until = run.elapsed + 3.5
         news.classList.add('show')
       }
     }
     const race = run.monsters.some((m) => m.seen?.live && m.seen.activity === 'flee' && m.moving)
     if (race && !fleeing) {
-      news.textContent = '宝袋蟾正在逃跑 · 别让它跑出屏幕'
+      news.textContent = '宝袋蟾正在逃跑 · 跑出画面后会原地睡着'
       until = run.elapsed + 2.3
       news.classList.add('show')
     }

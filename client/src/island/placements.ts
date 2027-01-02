@@ -97,15 +97,9 @@ function openSites(nav: Navigation) {
 
 // Sample the whole connected island, including the original starting area.
 // Leave separate pickup circles for the lost star and any other loose stars.
-export function dropSite(
-  nav: Navigation,
-  death: Point,
-  occupied: Point[],
-  random: () => number,
-  accept: (site: Point) => boolean = () => true,
-) {
+export function dropSite(nav: Navigation, death: Point, occupied: Point[], random: () => number) {
   const options = openSites(nav).filter(
-    (p) => distance(p, death) > 3 && accept(p) && occupied.every((q) => distance(p, q) > 3),
+    (p) => distance(p, death) > 3 && occupied.every((q) => distance(p, q) > 3),
   )
   return options[Math.floor(random() * options.length)]
 }

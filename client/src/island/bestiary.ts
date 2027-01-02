@@ -53,7 +53,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           ' · 体力 ' +
           profile.hp +
           ' · ' +
-          lootText(profile)
+          lootText(slot)
         : '')
     canvas.setAttribute('aria-label', info.name + '三维模型，拖动旋转')
     model.animate(0)
@@ -81,7 +81,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           ' / ' +
           m.maxHp +
           ' · ' +
-          lootText(m.profile) +
+          lootText(m.id) +
           '。' +
           species[id].text +
           (m.profile.alert ? ' 警戒 ' + m.profile.alert + ' 屏。' : '')
@@ -162,7 +162,7 @@ export function inhabitants(scene: T.Scene, samples: Spawn[], onOpen: () => void
           changed = true
         }
         const fighting = !!m && m === run?.fighting
-        if (m?.moving || m?.activity === 'attack' || fighting) changed = true
+        if (m?.moving || m?.activity === 'windup' || m?.activity === 'attack' || fighting) changed = true
         const offset = actor.animate(fighting ? t : t + i * 1.7, m, fighting, fighting ? distance(p, m) : 0)
         actor.root.rotation.y = m?.yaw ?? idleYaw(i)
         const position = actor.root.position.set(x, 0, z)

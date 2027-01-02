@@ -258,58 +258,137 @@
   overflow: hidden;
   border: none;
   isolation: isolate;
-  background: radial-gradient(ellipse at 49% 43%, #287499, #152857 56%, #0a0e29);
+  background:
+    radial-gradient(ellipse at 50% 39%, #63cec980, transparent 48%),
+    linear-gradient(180deg, #070e2e 0%, #142e63 31%, #3984a6 63%, #edb799 79%, #182751 87%);
 }
 .constellation {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    radial-gradient(circle at 50% 46%, #fffddcd6 0%, #ffe58622 32%, transparent 56%),
-    radial-gradient(circle at 2px 3px, #fdffdc 0 1px, transparent 1.3px) 0 20px/117px 83px,
-    radial-gradient(circle at 23px 14px, #fff2bc 0 1.3px, transparent 1.7px) 0 0/147px 211px,
-    radial-gradient(circle at 4px 38px, #a1cffadb 0 0.8px, transparent 1px) 0 0/44px 89px;
+}
+.constellation svg {
+  width: 100%;
+  height: 100%;
+  stroke: none;
 }
 .constellation::before,
 .constellation::after {
   content: '';
   position: absolute;
-  width: min(79vw, 78vh);
+  width: min(79vw, 75dvh);
   aspect-ratio: 1;
-  border: 2px solid #fff6ae8c;
+  border: 1px solid #fff6ae85;
   border-radius: 50%;
   left: 50%;
-  top: 46%;
+  top: 42%;
   transform: translate(-50%, -50%);
   box-shadow:
-    0 0 44px #ffef8336,
-    inset 0 0 41px #fff9932e;
+    0 0 44px #ffef8328,
+    inset 0 0 41px #fff99330;
+}
+.constellation::before {
+  background: radial-gradient(circle, #fff6bf94, #ffcf7e1c 59%, transparent 68%);
 }
 .constellation::after {
-  width: min(77vw, 75vh);
-  border: 1px dashed #fff9b08c;
+  width: min(76vw, 72dvh);
+  border: 1px dashed #fff9b079;
 }
 #film {
-  width: min(112vw, 145dvh);
+  width: 100%;
+  height: 100%;
   position: absolute;
-  left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 4px 5px #12243b77);
+  inset: 0;
 }
 #skipFilm {
+  z-index: 2;
   position: absolute;
   right: max(3vw, env(safe-area-inset-right));
   top: max(4dvh, env(safe-area-inset-top));
   font-size: clamp(12px, 1.25vw, 18px);
 }
-#caption {
+#speech {
   position: absolute;
-  bottom: 7%;
-  font-size: clamp(16px, min(3.5vw, 3.72vh), 42px);
-  color: #fff9cf;
-  text-shadow: 0 2px 6px #110d2d;
-  letter-spacing: 0.1em;
+  bottom: 0;
+  width: 100%;
+  padding: 12dvh 4vw max(5dvh, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 1.1dvh;
+  text-align: center;
+  background: linear-gradient(transparent, #05142acd 60%, #040a1df5);
+  color: #ffdb85;
+  font:
+    bold clamp(17px, min(3.13vw, 3.9dvh), 40px)/1.55 'Noto Serif CJK SC',
+    'Songti SC',
+    serif;
+  text-shadow: 0 2px 6px #03192f;
+  pointer-events: none;
+}
+#filmSpeaker {
+  display: flex;
+  gap: 0.96em;
+  align-items: center;
+  font-size: 0.8em;
+  letter-spacing: 0.19em;
+}
+#filmSpeaker::before,
+#filmSpeaker::after {
+  content: '';
+  width: 5.4em;
+  height: 0.55em;
+  background: linear-gradient(90deg, transparent, currentColor);
+  clip-path: polygon(0 42%, 83% 42%, 90% 0, 100% 50%, 90% 100%, 83% 58%, 0 58%);
+}
+#filmSpeaker::after {
+  transform: rotate(180deg);
+}
+#caption {
+  color: #fff8de;
+  text-wrap: balance;
+  letter-spacing: 0.035em;
+}
+#opening[data-stage='reply'] #speech {
+  color: #91f5ed;
+}
+#opening[data-stage='silent'] #speech,
+#opening[data-stage='question'] :is(#film, #filmSpeaker) {
+  display: none;
+}
+#opening[data-stage='question'] #speech {
+  inset: 0;
+  align-content: center;
+  padding: 0;
+  background: radial-gradient(ellipse at 50% 42%, #102140c9, #0c103440 66%);
+}
+#opening[data-stage='question'] #caption {
+  font-size: clamp(23px, min(7.5vw, 7dvh), 84px);
+  color: #ffedb9;
+  letter-spacing: 0.11em;
+  text-shadow:
+    0 3px 0 #764620,
+    0 0 24px #ffca6780;
+  margin-bottom: 9dvh;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #opening[data-stage='question'] #caption {
+    animation: question-in 0.8s ease-out both;
+  }
+  @keyframes question-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.3em) scale(0.96);
+    }
+  }
+}
+@media (orientation: portrait) {
+  #opening[data-stage='reply'] #caption {
+    white-space: pre-line;
+  }
+  #speech {
+    padding: 13dvh 6vw 10dvh;
+    font-size: clamp(16px, 4.9vw, 26px);
+  }
 }
 #comic {
   width: min(95vw, 910px);

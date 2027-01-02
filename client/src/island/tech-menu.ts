@@ -145,9 +145,8 @@ export function techniqueMenu(
       title = name(m) + ' · ' + (m.blind ? '致盲' : activities[m.activity]) + ' · 体力 ' + shownHp(m.hp)
       hint =
         m.hp <= beamDamage
-          ? '可击败 · ' + lootText(m.profile)
+          ? '可击败 · ' + lootText(m.id)
           : '命中后约剩 ' + shownHp(m.hp - beamDamage) + ' 点体力'
-      if (m.carrying && m.hp <= beamDamage) hint += ' · 龙珠掉落'
     } else if (aim.skill === 'flare' && targets.length) {
       points.push(...targets)
       title = '致盲 ' + targets.length + ' 只 · ' + targets.map(name).join('、')

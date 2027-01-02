@@ -84,3 +84,24 @@ export function giftArt(score: number) {
             : dinner()
   return `<svg viewBox="0 0 450 286" role="img" stroke-linecap="round" stroke-linejoin="round" stroke="#281832" stroke-width="5" fill="none">${graphic}</svg>`
 }
+
+// Mountains seen through evening mist. The two shores frame the foreground ledge.
+export function nightSky() {
+  const hills = (y: number, offset: number, ink: string, light: string) =>
+    repeat(15, (i) => {
+      const x = i * 111 - 50 + offset,
+        peak = (0.75 + 0.31 * Math.sin(i * 4.7 + offset)) * (0.32 + Math.abs(x - 800) / 520)
+      return `<g transform="translate(${x} ${y}) scale(1 ${peak})">
+      <path fill="${ink}" d="M-140 35Q-85-4-55-92L-41-110Q-28-188-15-175L-2-190L17-184Q27-187 37-145L54-132Q68-42 140 35V640H-140Z"/>
+      <path fill="${light}" d="M-74-43L-40-108Q-25-174-14-167L-2-190L17-184L1-176L-5-154L-19-147L-29-118L-30-77L-39-90Z"/>
+    </g>`
+    })
+  return `<svg aria-hidden="true" viewBox="0 0 1600 900" preserveAspectRatio="none">
+    ${repeat(240, (i) => `<circle cx="${(i * 787 + i * i * 137) % 1600}" cy="${(i * 129 + i * i * 13) % 648}" r="${0.62 + (i % 4) * 0.29}" fill="#f9f7ce" opacity="${0.35 + (i % 6) * 0.12}"/>`)}
+    ${repeat(21, (i) => `<path transform="translate(${(i * 587 + 175) % 1600} ${(i * 193 + 42) % 582}) scale(${0.46 + (i % 3) * 0.23})" fill="#ffedb8" d="M0-11L1-1 8 0 1 1 0 11 -1 1 -8 0 -1-1Z"/>`)}
+    ${hills(703, 0, '#376393', '#6c9ebc')}
+    ${hills(771, -35, '#253969', '#407399')}
+    ${repeat(18, (i) => `<path transform="translate(${(i * 423) % 1600} ${595 + i * 12})" d="M-305 5Q-216 0-144-3Q-102-17-63-9Q-38-30 20-13Q87-7 86-3L262 7L43 5L-36 12Z" fill="#a5e5e5" opacity=".14"/>`)}
+    ${hills(910, 24, '#121f47', '#203760')}
+  </svg>`
+}

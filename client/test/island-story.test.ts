@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cleanName, Records } from '../src/island/records.ts'
+import { filmLength, openingCue, questionAt, scatterAt, scenes } from '../src/island/prologue.ts'
 import { ending } from '../src/island/rewards.ts'
 
 function browser() {
@@ -64,4 +65,28 @@ test('each count from zero through seven unlocks its own reward tier', () => {
   }
   assert.match(ending(7).title, /召唤神龙/)
   assert.equal(ending(7).message, '明天可以不上班吗？')
+})
+
+test('the previous wish is granted before scattering, followed by the next challenger’s question', () => {
+  const lines = scenes.filter((cue) => cue.speaker)
+  assert.deepEqual(
+    lines.map(({ speaker }) => speaker),
+    ['神龙', '神龙', '有缘人', '神龙', '神龙'],
+  )
+  assert.match(lines[0].line, /8分钟之内集齐所有龙珠/)
+  assert.match(lines[1].line, /请说出你的愿望/)
+  assert.match(lines[2].line, /七星入海，月影归舟/)
+  assert.match(openingCue(scatterAt - 0.01).line, /已经实现/)
+  assert.equal(openingCue(scatterAt).line, '')
+  assert.equal(openingCue(questionAt - 0.01).line, '')
+  assert.equal(openingCue(questionAt).line, '下一个有缘人是谁呢？')
+  assert.ok(filmLength - questionAt >= 2)
+})
+
+test('each reduced-motion still belongs to its own dialogue or effect', () => {
+  for (const [index, cue] of scenes.entries()) {
+    assert.equal(openingCue(cue.at), cue)
+    assert.equal(openingCue(cue.still), cue)
+    assert.ok(cue.still < (scenes[index + 1]?.at ?? filmLength))
+  }
 })

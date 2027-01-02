@@ -78,7 +78,7 @@ test('warping close wakes a carrier but cannot take the prize from its bag', () 
   const aim = { skill: 'warp', point: { ...spawn, x: spawn.x + 2 } } as const
   assert.ok(run.previewSkill(aim).targets.includes(m))
   assert.ok(run.cast(aim))
-  assert.equal(m.activity, 'flee')
+  assert.equal(m.activity, 'windup')
   assert.ok(!run.requestPickup(run.balls[0]))
   assert.equal(run.pickup, undefined)
 })
@@ -140,18 +140,18 @@ test('charging wakes the target, commits movement and releases damage exactly on
   run.advance(p, 0.1)
   assert.equal(m.activity, 'sleep')
   assert.ok(run.cast({ skill: 'beam', target: m }))
-  assert.equal(m.activity, 'flee')
-  assert.equal(m.maxHp, 5 * beamDamage)
+  assert.equal(m.activity, 'windup')
+  assert.equal(m.maxHp, beamDamage)
   assert.ok(run.channeling)
   assert.ok(!run.cast({ skill: 'flare' }))
   assert.ok(!run.engage())
   run.advance(spawn, charge - 0.01)
   assert.equal(m.hp, m.maxHp)
   assert.deepEqual(run.position, p)
-  assert.ok(m.walked > 0)
+  assert.equal(m.walked, 0)
   run.advance(p, 0.02)
   assert.equal(m.hp, m.maxHp - beamDamage)
-  assert.equal(run.defeated, 0)
+  assert.equal(run.defeated, 1)
   assert.equal(run.earned, 0)
   assert.ok(run.channeling)
   run.advance(p, beamDuration + 1)
@@ -161,13 +161,12 @@ test('charging wakes the target, commits movement and releases damage exactly on
   assert.equal(run.water, cost)
   assert.equal(run.ki, maxKi - techniques.beam.cost + 3)
 })
-test('a remote finishing blow drops a stolen orb, pickup and water are not duplicated', () => {
+test('one beam during windup drops the star without rewarding any water', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
   assert.ok(run.sense())
   run.advance(m.home, 0.1)
-  m.damage(run.position, m.hp - beamDamage)
   assert.equal(b.state, 'carried')
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 3)
@@ -180,23 +179,20 @@ test('a remote finishing blow drops a stolen orb, pickup and water are not dupli
   assert.equal(run.collected, 1)
   assert.equal(run.earned, m.profile.water)
 })
-test('a full-health carrier survives a beam and still holds its orb until defeated', () => {
-  const run = new Expedition(nav, displayLayout),
-    m = run.monsters[0],
-    b = run.balls[1]
-  assert.ok(run.sense())
-  run.advance(m.home, 0.1)
+test('a moving carrier drops its star at the point where a beam catches it', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0],
+    b = m.carrying!
+  run.advance(m.home, 2.1)
   assert.equal(m.activity, 'flee')
+  const from = { x: m.x, z: m.z }
   assert.ok(run.cast({ skill: 'beam', target: m }))
   run.advance(m.home, 2)
-  assert.equal(m.hp, m.maxHp - beamDamage)
-  assert.equal(b.state, 'carried')
-  assert.equal(run.earned, 0)
-  run.advance({ x: b.x + 0.2, z: b.z }, 0.01)
-  assert.ok(run.engage())
-  run.advance(run.position, 24)
+  assert.equal(m.hp, 0)
+  assert.ok(distance(m, from) > 0.1)
+  assert.equal(distance(b, m), 0)
   assert.equal(b.state, 'ground')
-  assert.equal(run.earned, m.profile.water)
+  assert.equal(run.earned, 0)
 })
 test('solar flare interrupts the rhino windup and suppresses attacks for its full duration', () => {
   const run = new Expedition(nav, displayLayout),
@@ -218,7 +214,7 @@ test('solar flare arrests a fleeing carrier for its full duration without waking
   const run = new Expedition(nav, displayLayout)
   const [m, sleeper] = run.monsters
   sleeper.hideWith(sleeper.carrying!, { x: m.x + 14, z: m.z })
-  run.advance(m.home, 0.4)
+  run.advance(m.home, 2.4)
   assert.equal(m.activity, 'flee')
   assert.ok(run.cast({ skill: 'flare' }))
   const paused = { x: m.x, z: m.z }

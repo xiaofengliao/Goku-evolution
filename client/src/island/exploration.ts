@@ -101,7 +101,6 @@ export class Expedition {
   pickupTarget?: Orb
   pickup?: { ball: Orb; seconds: number }
   private readonly random: () => number
-  private readonly escapeRandom: () => number
   private readonly dropRandom: () => number
   readonly clues: Clue[] = []
   private pendingStar?: number
@@ -138,7 +137,6 @@ export class Expedition {
     this.inView = inView
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
-    this.escapeRandom = randomSource((this.seed ?? 42) ^ 0x4bd92e11)
     this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
     this.random = randomSource((this.seed ?? 42) ^ 0x38b675f1)
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
@@ -307,22 +305,15 @@ export class Expedition {
     let escaped = false
     for (const m of this.monsters) {
       const ball = m.carrying
-      if (!ball || m.activity !== 'flee' || this.inView(m)) continue
-      const occupied = this.balls.filter((b) => b.state !== 'collected')
-      const site = dropSite(
-        this.nav,
-        m,
-        occupied,
-        this.escapeRandom,
-        (p) => !inRange(this.position, p) && !inRange(m, p) && !this.inView(p),
-      )
-      if (!site) continue
+      if (!ball || m.activity === 'sleep' || this.inView(m)) continue
       if (this.pursuing === m) this.pursuing = undefined
       if (this.fighting === m) this.fighting = undefined
       if (this.locked === m) this.locked = undefined
       if (this.lastCast?.target === m) this.lastCast.target = undefined
-      this.forgetClues(this.balls.indexOf(ball))
-      m.hideWith(ball, site)
+      // Keep the carried orb, remaining health, sightings and clues.
+      m.hideWith(ball, m)
+      this.observe(m)
+      this.observe(ball)
       escaped = true
     }
     return escaped
@@ -557,7 +548,7 @@ export class Expedition {
   private advanceMonsters(seconds: number, movementSeconds: number) {
     for (const m of this.monsters) {
       // A zoomed-in or portrait camera may show less than the alarm ellipse.
-      // Avoid waking and immediately relocating a sleeper the player never saw.
+      // Offscreen sleepers stay put until their alarm and the view both overlap.
       if (m.activity === 'sleep' && (!m.alerts(this.position) || !this.inView(m))) continue
       if (m !== this.fighting) {
         const threatened = m === this.pursuing || m === this.lastCast?.target

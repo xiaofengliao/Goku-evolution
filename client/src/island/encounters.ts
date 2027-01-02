@@ -34,8 +34,9 @@ export const strikePeriod = 0.8
 const retaliationPeriod = 1.6
 const rhinoSpeed = 2.1
 export const driller = 4
-export const drillRange = rhinoRange / 3
-export const drillAlertRange = 7.5
+export const drillRange = 3.75
+export const drillAlertRange = 9.375
+export const toadWindup = 2
 export const drillDamage = rhinoDamage * 3
 export const informant = 9
 export const profiles: Record<
@@ -50,13 +51,13 @@ export const profiles: Record<
     attack?: { alertRange: number; range: number; damage: number; name: string }
   }
 > = {
-  0: { alert: 0.54, radius: 0, speed: 4.2, hp: 300, water: 6, ki: 0 },
+  0: { alert: 0.54, radius: 0, speed: 4.2, hp: 60, water: 0, ki: 0 },
   2: {
     alert: 0,
     radius: 5,
     speed: rhinoSpeed,
-    hp: 80,
-    water: 8,
+    hp: 320,
+    water: 0,
     ki: 0,
     attack: { alertRange: rhinoRange, range: rhinoRange, damage: rhinoDamage, name: '重拳' },
   },
@@ -65,7 +66,7 @@ export const profiles: Record<
     radius: 5,
     speed: rhinoSpeed * 2,
     hp: 80,
-    water: 8,
+    water: 0,
     ki: 0,
     attack: { alertRange: drillAlertRange, range: drillRange, damage: drillDamage, name: '钻击' },
   },
@@ -77,15 +78,18 @@ export const profiles: Record<
 }
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
-export function lootText({ water, ki }: { water: number; ki: number }) {
+export function lootText(id: number) {
+  const { water, ki } = profiles[id]
   if (water) return '神水 +' + water
   if (ki) return '药水 · 回气 ' + ki
-  return '线索概率 1/3'
+  if (id === informant) return '线索概率 1/3'
+  return id === 0 ? '掉落龙珠' : '无掉落'
 }
-type Activity = 'counter' | 'sleep' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'
+type Activity = 'counter' | 'sleep' | 'windup' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'
 export const activities: Record<Activity, string> = {
   counter: '迎战',
   sleep: '熟睡',
+  windup: '蓄力',
   flee: '逃跑',
   patrol: '巡逻',
   chase: '追击',
@@ -217,18 +221,31 @@ export class Monster implements Point {
       if (this.route.length === 6) break
     }
   }
+  windupLeft = 0
   hideWith(ball: Orb, site: Point) {
     this.carrying = ball
     ball.state = 'carried'
     this.home.x = this.x = ball.x = site.x
     this.home.z = this.z = ball.z = site.z
-    this.seen = ball.seen = this.escapeGoal = undefined
+    this.escapeGoal = undefined
+    this.windupLeft = 0
     this.activity = 'sleep'
     this.moving = false
     this.blind = this.attackLeft = 0
   }
   wake() {
-    if (this.activity === 'sleep' && this.carrying) this.activity = 'flee'
+    if (this.activity !== 'sleep' || !this.carrying) return
+    this.windupLeft = toadWindup
+    this.activity = 'windup'
+  }
+  private chargeEscape(elapsed: number) {
+    const delay = Math.min(elapsed, this.windupLeft)
+    this.windupLeft -= delay
+    if (this.windupLeft < 1e-9) {
+      this.activity = 'flee'
+      this.windupLeft = 0
+    }
+    return delay
   }
   private flee(player: Point, nav: Navigation, seconds: number) {
     if (!this.carrying || !Number.isFinite(player.x + player.z)) return
@@ -271,14 +288,14 @@ export class Monster implements Point {
       if (!this.alerts(p)) return
       this.wake()
     }
-    if (this.blind > 0) {
-      // Movement time is capped on slow frames. Blindness follows the game clock.
-      const delay = Math.min(this.blind, elapsed)
-      this.blind -= delay
-      if (this.blind > 1e-9) return
-      this.blind = 0
-      seconds *= elapsed ? 1 - delay / elapsed : 0
-    }
+    // Windup and blindness run concurrently on the game clock. Only the
+    // unblocked part of a slow frame contributes to the movement budget.
+    const windup = this.activity === 'windup' ? this.chargeEscape(elapsed) : 0
+    const delay = Math.max(windup, Math.min(this.blind, elapsed))
+    this.blind = Math.max(0, this.blind - elapsed)
+    if (this.blind < 1e-9) this.blind = 0
+    if (this.blind || this.windupLeft) return
+    if (delay && elapsed) seconds *= 1 - delay / elapsed
     if (this.id === 6 && threatened && nav.clear(this, p)) {
       this.activity = 'counter'
       this.yaw = Math.atan2(p.x - this.x, p.z - this.z)
@@ -338,6 +355,7 @@ export class Monster implements Point {
     }
   }
   hit(player: Point, seconds: number) {
+    if (this.activity === 'windup') this.chargeEscape(seconds)
     const blinded = Math.min(this.blind, seconds)
     this.blind -= blinded
     if (this.blind < 1e-9) this.blind = 0
@@ -355,6 +373,7 @@ export class Monster implements Point {
     this.hp = Math.max(0, this.hp - amount)
     if (this.hp > 1e-6) return
     this.blind = 0
+    this.windupLeft = 0
     this.activity = 'defeated'
     this.attackLeft = 0
     this.tuskTime = 0

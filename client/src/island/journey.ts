@@ -3,6 +3,7 @@ import { orbImages } from '../relics'
 import { cost as senseCost, senseRange, type Expedition } from './exploration'
 import {
   profiles,
+  toadWindup,
   reach,
   informant,
   rhinoDamage,
@@ -16,14 +17,15 @@ import { techniques, beamDamage, charge, blindDuration } from './techniques'
 import { cleanName, Records, type PlayerRecord } from './records'
 import { ending } from './rewards'
 import { studio } from './studio'
-import { dragonFilm, filmLength } from './dragon'
-import { scenery, giftArt } from './story-art'
+import { dragonFilm } from './dragon'
+import { filmLength, openingCue, questionAt } from './prologue'
+import { scenery, giftArt, nightSky } from './story-art'
 
 const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id) as HTMLDialogElement
 const picture = (id: string, url: string) => ((el(id) as HTMLImageElement).src = url)
 const enemies: [number, string][] = [
-  [0, '抱着龙珠熟睡。靠近就逃，跑出屏幕会带珠飞走。击败后点击龙珠拾取。'],
+  [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后点击龙珠拾取。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
   [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
   [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
@@ -80,6 +82,7 @@ export function journey(start: (code?: number) => void, home: () => void, report
   const finished = new WeakSet<Expedition>()
   const busy = () => same.open || guide.open || opening.open || comic.open
   el('horizon').innerHTML = scenery()
+  opening.querySelector('.constellation')!.innerHTML = nightSky()
   picture('coverHero', art.art('cheer'))
   picture('kidIcon', art.portrait())
   document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href = art.portrait()
@@ -100,7 +103,13 @@ export function journey(start: (code?: number) => void, home: () => void, report
       for (const [id, tip] of enemies) {
         const profile = profiles[id]
         const drop =
-          id === informant ? '线索' : profile.water ? '神水 +' + profile.water : '回气 +' + profile.ki
+          id === informant
+            ? '线索'
+            : profile.water
+              ? '神水 +' + profile.water
+              : profile.ki
+                ? '回气 +' + profile.ki
+                : '体力 ' + profile.hp
         const item = document.createElement('div')
         if (profile.water || profile.ki) item.className = profile.water ? 'waterGuide' : 'potionGuide'
         item.innerHTML =
@@ -201,14 +210,32 @@ export function journey(start: (code?: number) => void, home: () => void, report
     let time = 0,
       previous = performance.now()
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const caption = el('caption'),
+      speaker = el('filmSpeaker')
+    let lastFrame = -1
     function draw(now: number) {
       if (!opening.open) return
       if (!document.hidden) time += Math.max(0, Math.min(0.16, (now - previous) / 1000))
       previous = now
-      if (time >= (reduced ? 1.8 : filmLength)) return begin()
-      const caption = time < (reduced ? 0.85 : 2.6) ? '愿望已成，神龙即将离去……' : '七颗龙珠，散落龟仙岛！'
-      if (el('caption').textContent !== caption) el('caption').textContent = caption
-      if (!document.hidden) film!.frame(reduced ? (time < 0.85 ? 1.6 : 4) : time)
+      if (time >= filmLength) return begin()
+      const cue = openingCue(time)
+      if (caption.textContent !== cue.line || time === 0) {
+        caption.textContent = cue.line
+        speaker.textContent = cue.speaker
+        opening.dataset.stage =
+          time >= questionAt
+            ? 'question'
+            : cue.speaker === '有缘人'
+              ? 'reply'
+              : cue.speaker
+                ? 'dragon'
+                : 'silent'
+      }
+      const frame = reduced ? cue.still : time
+      if (!document.hidden && frame !== lastFrame && time < questionAt) {
+        film!.frame(frame)
+        lastFrame = frame
+      }
       request = requestAnimationFrame(draw)
     }
     draw(previous)

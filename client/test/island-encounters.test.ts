@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { Expedition, cost, screen, duration, fullHp } from '../src/island/exploration.ts'
 import {
   distance,
+  lootText,
+  toadWindup,
   rhinoDamage,
   driller,
   drillDamage,
@@ -84,10 +86,10 @@ test('each sleeping carrier flees on open terrain with its own prize and stays o
   for (const m of run.monsters.filter((m) => m.id === 0)) {
     const b = m.carrying!
     assert.equal(b.state, 'carried')
-    assert.equal(m.hp, 300)
+    assert.equal(m.hp, 60)
     assert.equal(distance(m, b), 0)
     const player = { x: m.x + 2, z: m.z }
-    m.advance(player, nav, 0.1)
+    m.advance(player, nav, 2.1)
     assert.equal(m.activity, 'flee')
     assert.ok(distance(m, player) > 2)
     assert.ok(Math.abs(m.walked - 0.42) < 1e-6)
@@ -100,50 +102,95 @@ test('each sleeping carrier flees on open terrain with its own prize and stays o
     assert.ok(m.walked > 70)
   }
 })
-test('leaving the viewport moves the same carrier and star to a hidden reachable site and clears stale intel', () => {
+test('carriers stop and sleep at the screen edge, keeping the prize, injury and sightings through repeated pursuits', () => {
   let visible = false
   const run = new Expedition(nav, displayLayout, () => visible)
   const m = run.monsters[0],
     b = m.carrying!
-  const old = { ...m.home }
-  run.advance(old, 0.1)
+  const initial = { ...m.home }
+  run.advance(initial, 0.1)
   assert.equal(m.activity, 'sleep')
   assert.equal(run.checkEscapes(), false)
-  visible = true
-  run.advance(old, 0.1)
-  assert.ok(run.select(m))
-  run.pursuing = m
-  run.clues.push({ star: run.balls.indexOf(b), kind: 'terrain', text: '旧地形', anchor: old })
-  m.damage(old, 20)
-  assert.equal(run.checkEscapes(), false)
-  assert.equal(m.activity, 'flee')
-  assert.ok(b.seen?.live)
-  assert.ok(!run.requestPickup(b))
-  visible = false
-  assert.ok(run.checkEscapes())
-  assert.equal(run.selected, undefined)
-  assert.equal(run.pursuing, undefined)
-  assert.equal(run.clues.length, 0)
-  assert.equal(m.activity, 'sleep')
-  assert.equal(m.hp, 280)
-  assert.equal(m.carrying, b)
-  assert.equal(distance(m, b), 0)
-  assert.equal(distance(m, m.home), 0)
-  assert.ok(nav.reachable(m.x, m.z))
-  assert.ok(distance(m, old) > screen.x)
-  assert.ok(run.known(old.x, old.z))
-  run.advance(old, 0.2)
-  assert.equal(b.seen, undefined)
-  assert.equal(m.seen, undefined)
-  assert.equal(run.checkEscapes(), false)
-  run.sense(m)
-  assert.equal(b.seen?.state, 'carried')
-  assert.equal(b.seen?.live, false)
-  visible = true
-  run.advance(m.home, 0.2)
-  assert.equal(m.activity, 'flee')
+  run.clues.push({ star: run.balls.indexOf(b), kind: 'terrain', text: '地形', anchor: initial })
+  m.damage(initial, 20)
+  assert.equal(toadWindup, 2)
+  for (let i = 0; i < 3; i++) {
+    const start = { ...m.home }
+    visible = true
+    run.advance(start, 1.99)
+    assert.equal(m.activity, 'windup')
+    assert.equal(distance(start, m), 0)
+    assert.ok(Math.abs(m.windupLeft - 0.01) < 1e-6)
+    run.advance(start, 0.11)
+    assert.equal(m.activity, 'flee')
+    assert.ok(Math.abs(distance(start, m) - 0.42) < 1e-6)
+    assert.equal(run.checkEscapes(), false)
+    assert.ok(run.select(m))
+    run.pursuing = m
+    assert.ok(!run.requestPickup(b))
+    const stop = { x: m.x, z: m.z }
+    visible = false
+    assert.ok(run.checkEscapes())
+    assert.equal(run.pursuing, undefined)
+    assert.equal(run.selected, undefined)
+    assert.equal(run.clues.length, 1)
+    assert.equal(m.hp, 40)
+    assert.equal(m.carrying, b)
+    assert.equal(b.seen?.state, 'carried')
+    assert.equal(m.seen?.activity, 'sleep')
+    assert.equal(distance(m.home, stop), 0)
+    run.advance(start, 4)
+    assert.equal(m.activity, 'sleep')
+    assert.equal(distance(m, stop), 0)
+    assert.equal(distance(b, stop), 0)
+    assert.equal(run.checkEscapes(), false)
+    run.advance(spawn, 0.1)
+    assert.equal(b.seen?.live, false)
+    assert.equal(distance(b.seen!, stop), 0)
+    assert.equal(distance(m.seen!, stop), 0)
+  }
 })
-test('a beam cannot follow a carrier across the island after it escapes', () => {
+
+test('windup uses game time even during melee and slow frames, and only the remaining time moves the toad', () => {
+  const run = new Expedition(nav, displayLayout)
+  const m = run.monsters[0]
+  run.advance(m.home, 0)
+  assert.ok(run.engage(m))
+  run.advance(m.home, 1.75)
+  assert.equal(m.activity, 'windup')
+  assert.ok(Math.abs(m.windupLeft - 0.25) < 1e-6)
+  run.advance({ ...m.home, x: m.x + 1 }, 0.5, 0.1)
+  assert.equal(m.activity, 'flee')
+  assert.ok(Math.abs(m.walked - 0.05 * m.profile.speed) < 1e-6)
+})
+
+test('the three large species never award bottles, energy or informant clues', () => {
+  for (const [id, hp] of [
+    [0, 60],
+    [2, 320],
+    [driller, 80],
+  ]) {
+    const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id }] })
+    const m = run.monsters[0]
+    assert.equal(m.hp, hp)
+    assert.equal(m.profile.water, 0)
+    assert.equal(m.profile.ki, 0)
+    assert.equal(lootText(id), id === 0 ? '掉落龙珠' : '无掉落')
+    run.sense()
+    run.ki = 30
+    run.advance(spawn, 0)
+    m.damage(spawn, hp - 1)
+    assert.ok(run.engage(m))
+    run.advance(spawn, 0.2)
+    assert.equal(run.defeated, 1)
+    assert.equal(run.earned, 0)
+    assert.equal(run.water, 0)
+    assert.equal(run.ki, 30)
+    assert.equal(run.offer, false)
+    assert.equal(run.balls[0].state, 'ground')
+  }
+})
+test('leaving view mid-windup puts the carrier to sleep and releases the targeting lock', () => {
   let visible = true
   const run = new Expedition(nav, displayLayout, () => visible)
   const m = run.monsters[0]
@@ -158,7 +205,7 @@ test('a beam cannot follow a carrier across the island after it escapes', () => 
   assert.equal(run.lastCast?.target, undefined)
   assert.equal(run.channeling, false)
 })
-test('interrupting and resuming an encounter only awards water once, and recovery still requires proximity', () => {
+test('resuming melee drops the star only once, and recovery still requires proximity', () => {
   const run = new Expedition(nav, displayLayout),
     m = run.monsters[0],
     b = run.balls[1]
@@ -175,7 +222,7 @@ test('interrupting and resuming an encounter only awards water once, and recover
   assert.equal(run.fighting, undefined)
   assert.equal(run.earned, 0)
   assert.ok(run.engage())
-  run.advance(run.position, 29)
+  run.advance(run.position, 5)
   assert.equal(run.water, m.profile.water)
   assert.equal(m.seen, undefined)
   assert.equal(b.state, 'ground')
@@ -278,8 +325,7 @@ test('knockout scatters the newest prize, clears stale intel and revives in plac
 test('drillers detect and chase in the outer circle, but must close before winding up', () => {
   const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
   const m = run.monsters[0]
-  assert.equal(drillAlertRange, 7.5)
-  assert.equal(drillAlertRange, 3 * drillRange)
+  assert.equal(drillAlertRange, 9.375)
   const edge = { x: spawn.x + drillAlertRange, z: spawn.z }
   const outside = { ...edge, x: edge.x + 0.01 }
   run.advance(spawn, 0)
@@ -290,7 +336,7 @@ test('drillers detect and chase in the outer circle, but must close before windi
   assert.ok(Math.abs(distance(m, spawn) - m.profile.speed) < 1e-6)
   assert.equal(m.attackLeft, 0)
   assert.equal(run.hp, fullHp)
-  run.advance(edge, 0.3)
+  run.advance(edge, 0.45)
   assert.ok(distance(m, edge) <= drillRange)
   assert.equal(m.activity, 'attack')
   assert.equal(run.hp, fullHp)
@@ -306,7 +352,7 @@ test('a blocked path and blindness prevent a driller from pursuing or hitting th
   const m = run.monsters[0]
   const blocked = Object.create(nav)
   blocked.clear = () => false
-  const player = { ...spawn, x: spawn.x + 4 }
+  const player = { ...spawn, x: spawn.x + 5 }
   assert.equal(m.strike(player, blocked, 1, false), 0)
   assert.equal(m.activity, 'patrol')
   run.advance(player, 0.1)
@@ -322,7 +368,7 @@ test('a blocked path and blindness prevent a driller from pursuing or hitting th
 test('drillers patrol at double speed and strike for triple damage only inside the smaller ring', () => {
   assert.equal(profiles[driller].speed, 2 * profiles[2].speed)
   assert.equal(drillDamage, 3 * rhinoDamage)
-  assert.equal(drillRange, rhinoRange / 3)
+  assert.equal(drillRange, 3.75)
   const run = new Expedition(nav, { orbs, wildlife: [{ ...spawn, id: driller }] })
   const m = run.monsters[0]
   const edge = { x: spawn.x + drillRange, z: spawn.z }

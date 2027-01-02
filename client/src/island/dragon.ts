@@ -3,6 +3,8 @@ import { Batch, tau, type XYZ } from './batch'
 import { canvasMap } from '../shapes'
 import { starCounts } from '../relics'
 import { makeOrb } from '../treasure'
+import { wishScene } from './wish'
+import { openingCue, scatterAt } from './prologue'
 
 const sea = '#149dab',
   deep = '#163b68',
@@ -36,7 +38,7 @@ function mane(b: Batch, points: XYZ[], r: number, tip: number, color: string) {
   tube.computeVertexNormals()
   b.add(tube, color, 0, 0, 0)
 }
-function crown() {
+function crown(jaw: Batch) {
   const b = new Batch()
   for (const k of [-1, 1]) {
     for (let j = 0; j < 6; j++) {
@@ -112,9 +114,9 @@ function crown() {
   }
   b.oval(0, 0.05, 0, 0.92, 0.8, 0.719, sea)
   b.oval(-0.13, 0.26, 0, 0.77, 0.61, 0.65, teal)
-  b.oval(-0.85, -0.51, 0, 0.99, 0.21, 0.51, ivory)
-  b.oval(-0.79, -0.36, 0, 1.04, 0.19, 0.532, '#572135')
-  b.oval(-0.96, -0.399, 0, 0.76, 0.1, 0.554, '#d55259')
+  jaw.oval(-0.85, -0.51, 0, 0.99, 0.21, 0.51, ivory)
+  jaw.oval(-0.79, -0.36, 0, 1.04, 0.19, 0.532, '#572135')
+  jaw.oval(-0.96, -0.399, 0, 0.76, 0.1, 0.554, '#d55259')
   b.oval(-0.92, -0.066, 0, 0.993, 0.31, 0.498, ivory)
   b.oval(-0.85, 0.106, 0, 0.813, 0.294, 0.436, teal)
   b.oval(-1.589, 0.098, 0, 0.44, 0.306, 0.544, ivory)
@@ -123,7 +125,7 @@ function crown() {
     b.oval(-1.85, 0.24, 0.34 * k, 0.124, 0.076, 0.09, '#14233d')
     // Carved lower jaw, cheek fins and swept white eyebrows.
     mane(
-      b,
+      jaw,
       [
         [-1.66, -0.53, k * 0.34],
         [-0.8, -0.61, k * 0.44],
@@ -210,7 +212,7 @@ function crown() {
       gold,
     )
     mane(
-      b,
+      jaw,
       [
         [-1.21, -0.629, 0.214 * k],
         [-0.79, -1.07, 0.31 * k],
@@ -258,7 +260,6 @@ const path = new T.CatmullRomCurve3(
     ] as XYZ[]
   ).map(vec),
 )
-export const filmLength = 5.8
 export function dragonFilm(renderer: T.WebGLRenderer) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-5, 5, 3.25, -3.25, 0.1, 50)
@@ -267,7 +268,10 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
   sun.position.set(-4, 6, 3)
   scene.add(sun, new T.HemisphereLight(0xffffff, 0xa4a2dd, 1.87))
   const hide = new T.MeshLambertMaterial({ vertexColors: true })
-  const head = new T.Mesh(crown(), hide)
+  const lower = new Batch()
+  const head = new T.Mesh(crown(lower), hide)
+  const jaw = new T.Mesh(lower.finish(), hide)
+  head.add(jaw)
   const segment = plate()
   const chain = Array.from({ length: 73 }, (_, i) => {
     const node = i === 0 ? head : new T.Mesh(segment, hide)
@@ -320,14 +324,37 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
   )
   sparks.frustumCulled = false
   scene.add(sparks)
+  const wish = wishScene(scene, hide, radiance)
   let still = ''
-  function frame(t: number) {
+  function frame(t: number, poster = false) {
+    const cue = openingCue(t)
+    const speaking = !poster && cue.speaker === '神龙'
+    const nod = ease(t, 12.7, 13.7) - ease(t, 14, 14.8)
+    const reply = ease(t, 8.95, 9.95) - ease(t, 12.1, 12.95)
     const appear = ease(t, 0, 1.22)
-    const fly = ease(t, 4.1, 5.63)
-    const converge = ease(t, 2, 3.84)
-    const zoom = 1.21 - 0.22 * appear + 0.07 * converge
-    camera.zoom = zoom
+    const split = t - scatterAt + 2
+    const fly = ease(split, 4.1, 5.63)
+    const converge = ease(split, 2, 3.84)
+    const canvas = renderer.domElement
+    const ratio = poster ? 1280 / 832 : canvas.clientWidth / Math.max(1, canvas.clientHeight)
+    const width = poster
+      ? 1280
+      : Math.min(1600, Math.ceil(1080 * ratio), Math.ceil(canvas.clientWidth * devicePixelRatio))
+    const height = Math.round(width / ratio)
+    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
+    const span = poster ? 6.5 : Math.max(7.6, 9.55 / ratio)
+    camera.top = span / 2
+    camera.bottom = -span / 2
+    camera.right = (span * ratio) / 2
+    camera.left = -camera.right
+    const push = ease(t, 1.5, 8.94) - ease(t, 9, 10.1)
+    camera.zoom = poster ? 0.99 : 1.07 - 0.075 * appear + 0.19 * push + 0.42 * reply + 0.07 * converge
+    camera.position.x = poster ? 0 : -0.63 * push - 1.94 * reply
+    camera.position.y = poster ? 0 : -span * 0.079 + 0.6 * push - 0.52 * reply + span * 0.079 * converge
     camera.updateProjectionMatrix()
+    // The jaw pivots around the cheek. Soften each new phrase and pause for the answer.
+    const syllable = 0.5 + 0.31 * Math.sin(t * 22) + 0.19 * Math.cos(t * 11)
+    jaw.rotation.z = speaking ? ease(t, cue.at, cue.at + 0.16) * (0.04 + 0.19 * syllable) : 0
     for (const [i, { node, at, along }] of chain.entries()) {
       const u = i / (chain.length - 1)
       const phase = t * 2.9 - u * 9
@@ -345,19 +372,25 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
         node.rotation.set(
           0.058 * Math.cos(phase),
           0.41 + 0.19 * Math.sin(t * 1.9),
-          0.07 * Math.cos(phase) - 0.105,
+          0.07 * Math.cos(phase) -
+            0.035 +
+            0.18 * nod +
+            0.12 * reply +
+            (speaking ? 0.023 * Math.sin(6 * t) : 0),
         )
-      const shrink = ease(t, 2.06 + (1 - u) * 0.89, 2.58 + (1 - u) * 0.93)
+      const shrink = ease(split, 2.06 + (1 - u) * 0.89, 2.58 + (1 - u) * 0.93)
       node.visible = shrink < 1
       // Keep the plates overlapping along the spine, even at the tapered tip.
       const radius = 1 - 0.84 * ease(u, 0.73, 1)
       node.scale.set(Math.max(0.58, radius), radius, radius).multiplyScalar(1 - shrink)
     }
+    wish(t, head, poster)
     for (const [i, { orb, angle, trail }] of balls.entries()) {
-      const phase = angle + 0.32 * (t - 4.25)
-      const r = 1.57 + 0.36 * Math.sin(converge * Math.PI) + fly * 6.7
+      const phase = angle + 0.32 * (split - 4.25)
+      const r =
+        1.57 + 0.36 * Math.sin(converge * Math.PI) + fly * (Math.hypot(camera.top, camera.right) + 1.4)
       const a = phase + 0.22 * fly
-      const visible = ease(t, 2.37 + i * 0.107, 3.13 + i * 0.115)
+      const visible = ease(split, 2.37 + i * 0.107, 3.13 + i * 0.115)
       orb.visible = !!visible
       orb.scale.setScalar(visible * (0.68 + 0.06 * Math.sin(4 * t + i) - 0.45 * fly))
       orb.position.set(r * Math.cos(a), r * Math.sin(a), 3.75 + 0.38 * Math.sin(a + t))
@@ -370,14 +403,14 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
       trail.scale.set(1 - fly, length, 1 - fly)
       trail.rotation.z = a + Math.PI / 2
     }
-    sparks.visible = t > 2
+    sparks.visible = split > 2 && fly < 1
     if (sparks.visible) {
       for (let i = 0; i < count; i++) {
         const j = i % chain.length
         const seed = i * 2.39996
         const from = chain[j].node.position,
           to = balls[i % 7].orb.position
-        const f = ease(t, 2.07 + (1 - j / 72) * 0.93 + (0.38 * (i % 17)) / 17, 3.8 + (i % 19) * 0.027)
+        const f = ease(split, 2.07 + (1 - j / 72) * 0.93 + (0.38 * (i % 17)) / 17, 3.8 + (i % 19) * 0.027)
         const spread = (0.38 + Math.sin(f * Math.PI) * 1.32) * (1 - fly)
         dots.setXYZ(
           i,
@@ -387,16 +420,15 @@ export function dragonFilm(renderer: T.WebGLRenderer) {
         )
       }
       dots.needsUpdate = true
-      sparks.material.opacity = ease(t, 2, 2.72) * (1 - 0.65 * ease(t, 3.24, 3.94))
+      sparks.material.opacity = ease(split, 2, 2.72) * (1 - 0.65 * ease(split, 3.24, 3.94))
     }
-    if (renderer.domElement.width !== 1280) renderer.setSize(1280, 832, false)
     renderer.render(scene, camera)
   }
   return {
     frame,
     still() {
       if (!still) {
-        frame(1.76)
+        frame(1.76, true)
         still = renderer.domElement.toDataURL()
       }
       return still

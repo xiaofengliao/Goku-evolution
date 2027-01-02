@@ -18,6 +18,7 @@ import { floor, type Point } from './map'
 function statusText(m?: Monster) {
   if (!m) return ''
   if (m.blind) return '盲 ' + Math.ceil(m.blind)
+  if (m.activity === 'windup') return '蓄力 ' + (Math.ceil(m.windupLeft * 10) / 10).toFixed(1) + 's'
   if (m.activity === 'counter') {
     if (m.recoil !== undefined) return '顶撞'
     return m.counter > -0.55 ? '蓄力' : '迎战'
@@ -110,7 +111,8 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       drops.innerHTML =
         '<svg viewBox="0 0 18 20"><path d="M5 1h8v3h-1v4c8 4 5 11-3 11S-2 12 6 8V4H5z"/></svg>'
       drops.append(String(ki))
-    } else drops.append(String(water))
+    } else if (water) drops.append(String(water))
+    else drops.remove()
     const signal = id === 0 ? document.createElement('span') : undefined
     if (signal) {
       signal.className = 'toadSignal'
@@ -266,12 +268,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
         tag.className = css
         hp.data = String(life)
         tag.title =
-          info.name +
-          (m ? ' · ' + activities[m.activity] : '') +
-          ' · 体力 ' +
-          life +
-          ' · ' +
-          lootText(profiles[id])
+          info.name + (m ? ' · ' + activities[m.activity] : '') + ' · 体力 ' + life + ' · ' + lootText(id)
         tag.style.setProperty('--hp', (100 * life) / (m?.maxHp ?? profiles[id].hp) + '%')
       }
     }

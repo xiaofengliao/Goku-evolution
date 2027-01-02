@@ -155,49 +155,52 @@ test('lost stars scatter across all regions on open land away from the fall and 
   assert.equal(zones.size, 10)
 })
 
-test('known routes allow a full hunt on foot, prioritizing attackers before holders', () => {
+test('known routes allow a full hunt on foot, stunning dangerous patrols instead of fighting them', () => {
   for (const seed of [0, 42, 12345678, 52576917, 99999999]) {
-    const run = new Expedition(nav, scatter(nav, seed))
-    const pos = { ...run.position },
-      pace = new Pace()
+    const layout = scatter(nav, seed)
+    const pos = { ...layout.start! }
+    // Approximate the default landscape camera, including the body at either edge.
+    const run = new Expedition(nav, layout, (p) => Math.abs(p.x - pos.x) < 15.5 && Math.abs(p.z - pos.z) < 17)
+    const pace = new Pace()
     for (const ball of run.balls) {
       if (ball.state === 'collected') continue
-      // Recover enough for a defensive flash before the next crossing.
-      if (run.ki < 60 && !run.monsters.some((m) => m.detects(pos, nav))) run.advance(pos, 60 - run.ki)
       let path = nav.route(pos, { x: ball.x, z: ball.z })
-      let target: (typeof run.monsters)[number] | undefined
       while (ball.state !== 'collected' && !run.outcome) {
-        const danger = run.monsters.find((m) => m.activity === 'attack' && m.attackLeft < 0.4)
-        // Save 60 ki for dangerous fights. Don't let an attacker strike
-        // uninterrupted through a 30-second combo on a fortified toad.
-        if (!target && danger && (run.fighting?.carrying || distance(danger, ball) < 10)) {
-          run.cast({ skill: 'flare' })
-          run.fighting = undefined
-          target = danger
-          path = run.pursuitRoute(target)
-        } else if (danger && run.hp < 260) run.cast({ skill: 'flare' })
-        assert.equal(run.deaths, 0, 'seed ' + seed)
-        if (target && !target.hp) {
-          target = undefined
-          path = nav.route(pos, ball)
-        }
+        // Rest well outside patrol routes. A blinded rhino can still wake up during a long rest.
         if (
-          !target &&
+          run.ki < 60 &&
+          !run.pickupTarget &&
+          !run.fighting &&
+          distance(pos, ball) > 24 &&
+          run.monsters.every(
+            (m) =>
+              !m.profile.attack ||
+              (distance(m, pos) > m.profile.attack.alertRange + 10 &&
+                distance(m.home, pos) > m.profile.attack.alertRange + 10),
+          )
+        ) {
+          run.advance(pos, 60 - run.ki)
+        }
+        const danger = run.monsters.find((m) => m.activity === 'attack' && m.attackLeft < 0.4)
+        if (danger && (danger.id === driller || run.hp < 260 || distance(danger, ball) < 10))
+          run.cast({ skill: 'flare' })
+        assert.equal(run.deaths, 0, 'seed ' + seed)
+        if (
           !run.fighting &&
           ball.state === 'carried' &&
           ball.seen?.live &&
           (!path.length || distance(path.at(-1)!, ball) > 1)
         )
           path = nav.route(pos, { x: ball.x, z: ball.z })
-        if (!target && !run.fighting && !run.pickupTarget && ball.state === 'ground' && ball.seen?.live)
+        if (!run.fighting && !run.pickupTarget && ball.state === 'ground' && ball.seen?.live)
           assert.ok(run.requestPickup(ball))
-        if (!run.fighting && (!run.pickup || target)) {
+        if (!run.fighting && !run.pickup) {
           pace.advance(pos, 0, 0, path, nav, 1 / 30)
         }
         run.advance(pos, 1 / 30)
-        if (!run.fighting && target) run.engage(target)
+        run.checkEscapes()
         const carrier = run.monsters.find((m) => m.carrying === ball)
-        if (!target && !run.fighting && carrier) run.engage(carrier)
+        if (!run.fighting && carrier) run.engage(carrier)
       }
       assert.equal(ball.state, 'collected', 'seed ' + seed)
     }
