@@ -45,28 +45,22 @@ export const species = [
   },
   {
     name: '豆芽怪',
-    role: '神水小怪',
+    role: '图鉴收藏',
     height: 1.25,
     text: '头顶的双叶会随呼吸轻轻摇摆。常在草甸和林边成对出没。',
   },
   {
     name: '野猪怪',
-    role: '神水小怪',
+    role: '图鉴收藏',
     height: 1.56,
     text: '迎战时会停下巡逻，低头蓄力后用獠牙顶撞，短暂打断连拳。致盲期间无法还击。',
   },
-  { name: '飞翼蜥', role: '药水小怪', height: 1.34, text: '展开蓝紫色的翼膜，在树梢和山路上空盘旋。' },
+  { name: '飞翼蜥', role: '图鉴收藏', height: 1.34, text: '展开蓝紫色的翼膜，在树梢和山路上空盘旋。' },
   {
     name: '岩甲兽',
-    role: '药水小怪',
+    role: '图鉴收藏',
     height: 1.79,
     text: '背上长满叠起的晶岩甲片，金色背棘在阳光下格外醒目。',
-  },
-  {
-    name: '信息怪',
-    role: '情报',
-    height: 1.44,
-    text: '背着卷轴的猫头鹰。击败它有三分之一的概率获得一条未发现龙珠的线索，可选地形或最近的建筑。',
   },
 ] as const
 
@@ -612,53 +606,7 @@ function armadillo(root: T.Group) {
   b.part(root, 'Head', [0, 0.56, 0.46])
 }
 
-// A courier owl with round brass spectacles, a map case and a sealed letter.
-function courier(root: T.Group) {
-  const b = new Clay(),
-    plumage = '#4354a0',
-    light = '#8e93ec',
-    paper = '#fff1c4'
-  b.ball(plumage, 0, 0.54, 0, 0.53, 0.53, 0.45)
-  b.ball(paper, 0, 0.52, 0.19, 0.44, 0.47, 0.32)
-  for (const s of sides) {
-    b.ball(gold, s * 0.2, 0.08, 0.1, 0.15, 0.09, 0.17)
-    b.ball('#168983', s * 0.39, 0.69, 0.24, 0.16, 0.28, 0.14)
-  }
-  b.rod([-0.7, 0.81, -0.4], [0.7, 0.81, -0.4], 0.15, 0.15, paper, 20)
-  for (const s of sides) {
-    b.rod([s * 0.54, 0.81, -0.4], [s * 0.62, 0.81, -0.4], 0.17, 0.17, brass, 20)
-    b.rod([s * 0.7, 0.81, -0.4], [s * 0.77, 0.81, -0.4], 0.09, 0.09, gold, 16)
-  }
-  b.box(0, 0.43, 0.52, 0.65, 0.36, 0.07, paper)
-  b.line('#c77745', 0.021, [-0.31, 0.58, 0.56], [0, 0.4, 0.56], [0.31, 0.58, 0.56])
-  b.ball(red, 0, 0.41, 0.58, 0.083, 0.083, 0.044)
-  b.part(root, 'Body')
-  for (const s of sides) {
-    for (let j = 0; j < 4; j++)
-      b.ball(
-        j % 2 ? light : plumage,
-        s * (0.65 + j * 0.096),
-        0.59 + 0.062 * j,
-        -0.15 + j * 0.11,
-        0.38,
-        0.11,
-        0.128,
-        s * 0.38,
-      )
-    b.part(root, 'Wing' + s, [s * 0.42, 0.64, 0])
-  }
-  b.ball(plumage, 0, 1.13, 0, 0.69, 0.54, 0.52)
-  for (const s of sides) {
-    b.horn(plumage, [s * 0.39, 1.47, 0, 0.21], [s * 0.66, 1.79, -0.09, 0.018])
-    b.ball(paper, s * 0.267, 1.14, 0.31, 0.353, 0.36, 0.24)
-    b.eye(s * 0.264, 1.13, 0.534, 0.185, '#0a948c')
-    b.ring(gold, s * 0.264, 1.13, 0.58, 0.229, 0.033)
-    b.ball(light, s * 0.262, 1.434, 0.38, 0.235, 0.061, 0.084, s * 0.25)
-  }
-  b.horn(gold, [0, 1.04, 0.55, 0.117], [0, 0.91, 0.7, 0.018])
-  b.part(root, 'Head', [0, 1, 0])
-}
-const builders = [collector, thief, guard, scout, digger, sprout, boar, glider, armadillo, courier]
+const builders = [collector, thief, guard, scout, digger, sprout, boar, glider, armadillo]
 const forms = new Map<number, T.Group>()
 export function creature(index: number) {
   let form = forms.get(index)

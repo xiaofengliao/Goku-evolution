@@ -78,10 +78,6 @@
 #fallen span {
   font-size: clamp(12px, 2vw, 16px);
 }
-#signs .tag.informant {
-  background: #382158ee;
-  border-color: #dfbcff;
-}
 #signs .tag.chase {
   background: #8d3d12ed;
   color: #ffe196;
@@ -90,125 +86,17 @@
   background: #811a1ae8;
   border-color: #ff7963;
 }
-#atlas #notes {
-  width: auto;
-  padding: 0 12px;
-  border-radius: 16px;
-  color: #f3dbff;
-  background: #6f4a87;
-}
-#intel {
-  background: linear-gradient(145deg, #203e43, #0c242b 76%);
-  color: #fff7e0;
-  border: 2px solid #e8c17e;
-  border-radius: 22px;
-  width: min(440px, 94vw);
-  max-height: 95dvh;
-  box-shadow: 0 14px 50px #12202966;
-  text-align: center;
-  padding: clamp(14px, 3.5vh, 28px);
-  font-size: clamp(13px, 2vh, 16px);
-  touch-action: pan-y;
-}
-#intel::backdrop {
-  background: #051925a1;
-  backdrop-filter: blur(3px);
-}
-#intel small {
-  color: #fadc9a;
-  letter-spacing: 0.15em;
-  font-weight: 700;
-}
-#intel h2 {
-  margin: 0.2em 0 0.7em;
-  font-size: 1.55em;
-}
-#intel p {
-  margin: 1.1em 0 0.3em;
-  color: #bae0df;
-  font-size: 0.9em;
-}
-#intel button {
-  background: #25494d;
-  border: 1px solid #a0c3b899;
-  border-radius: 14px;
-  font: inherit;
-  font-weight: 750;
-  padding: 0.7em 0.9em;
-}
-#intel button:hover:enabled {
-  background: #375e5b;
-  border-color: #ffd37a;
-}
-#clueChoice {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-#clueChoice button {
-  display: grid;
-  justify-items: center;
-  gap: 5px;
-}
-#clueChoice svg {
-  width: 3.1em;
-  fill: none;
-  stroke: #ffd481;
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-#clueChoice span {
-  font-size: 0.8em;
-  font-weight: 500;
-  color: #c2e6d9;
-}
-#clueList {
-  overflow-y: auto;
-  max-height: 42dvh;
-  touch-action: pan-y;
-}
-#clueList > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  gap: 8px;
-  padding: 0.7em;
-  border-bottom: 1px solid #bbeecc32;
-}
-#clueList b {
-  display: block;
-  font-size: 0.85em;
-  color: #ffd27e;
-  margin-bottom: 0.3em;
-}
-#clueList button {
-  flex-shrink: 0;
-  font-size: 0.9em;
-  color: #9bfff5;
-}
-#clueList button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-#intel #dismissClues {
-  margin-top: 0.7em;
-  color: #502709;
-  background: #ffcb72;
-  padding: 0.5em 2em;
-  border-radius: 24px;
-}
-
 #overlay.hidden :is(#pickup, #damage) {
   display: none;
 }
 #overlay.hunt:has(#pickup:not([hidden]), #damage:not([hidden])) #hint.feedback {
   display: none;
 }
-@media (orientation: landscape) and (max-width: 920px) {
-  #overlay.hunt #pickup {
-    left: clamp(90px, calc(100vw - 448px), 50%);
-  }
+#pickup[data-resource='water'] i {
+  background: linear-gradient(90deg, #925514, #daa422);
+}
+#pickup[data-resource='ki'] i {
+  background: linear-gradient(90deg, #125c97, #1286bf);
 }
 @media (max-height: 520px) and (orientation: landscape) {
   #damage {
@@ -225,12 +113,13 @@
 #overlay.hunt:has(#pickup.summoning:not([hidden])) #news {
   opacity: 0;
 }
-@media (orientation: landscape) and (max-height: 530px) {
+@media (max-height: 560px), (max-width: 680px) and (orientation: portrait) {
   #overlay.hunt #pickup {
-    bottom: calc(var(--pad) + 124px + env(safe-area-inset-bottom, 0px));
+    top: 34%;
+    bottom: auto;
     left: 50%;
   }
-  #overlay.hunt #pickup.summoning {
-    bottom: auto;
+  #overlay.hunt:has(#pickup:not([hidden])) #news {
+    opacity: 0;
   }
 }

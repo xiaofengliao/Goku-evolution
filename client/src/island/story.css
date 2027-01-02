@@ -223,6 +223,13 @@
   padding: 0.5em;
   stroke-width: 2;
 }
+.pages #guideMonsters {
+  margin-bottom: 1em;
+}
+.pages #guideSupplies {
+  margin-bottom: 0.6em;
+}
+.pages .waterGuide svg,
 .pages .senseGuide svg {
   color: var(--sense-yellow);
   border-color: #d5af46;

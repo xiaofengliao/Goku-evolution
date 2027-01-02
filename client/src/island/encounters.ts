@@ -38,7 +38,6 @@ export const drillRange = 3.75
 export const drillAlertRange = 9.375
 export const toadWindup = 2
 export const drillDamage = rhinoDamage * 3
-export const informant = 9
 export const profiles: Record<
   number,
   {
@@ -46,19 +45,15 @@ export const profiles: Record<
     radius: number
     speed: number
     hp: number
-    water: number
-    ki: number
     attack?: { alertRange: number; range: number; damage: number; name: string }
   }
 > = {
-  0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60, water: 0, ki: 0 },
+  0: { alert: 0.36, radius: 0, speed: 6.3, hp: 60 },
   2: {
     alert: 0,
     radius: 5,
     speed: rhinoSpeed,
     hp: 320,
-    water: 0,
-    ki: 0,
     attack: { alertRange: rhinoRange, range: rhinoRange, damage: rhinoDamage, name: '重拳' },
   },
   [driller]: {
@@ -66,23 +61,16 @@ export const profiles: Record<
     radius: 5,
     speed: rhinoSpeed * 2,
     hp: 80,
-    water: 0,
-    ki: 0,
     attack: { alertRange: drillAlertRange, range: drillRange, damage: drillDamage, name: '钻击' },
   },
-  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5, water: 3, ki: 0 },
-  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15, water: 6, ki: 0 },
-  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5, water: 0, ki: 10 },
-  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25, water: 0, ki: 20 },
-  [informant]: { alert: 0, radius: 3.8, speed: 1.8, hp: 18, water: 0, ki: 0 },
+  5: { alert: 0, radius: 2.4, speed: 1.45, hp: 7.5 },
+  6: { alert: 0, radius: 4.8, speed: 2.7, hp: 15 },
+  7: { alert: 0, radius: 7, speed: 3.6, hp: 12.5 },
+  8: { alert: 0, radius: 3.4, speed: 1.2, hp: 25 },
 }
 // Show half-point health exactly without displaying floating-point noise during a combo.
 export const shownHp = (hp: number) => Math.ceil(hp * 10 - 1e-8) / 10
 export function lootText(id: number) {
-  const { water, ki } = profiles[id]
-  if (water) return '神水 +' + water
-  if (ki) return '药水 · 回气 ' + ki
-  if (id === informant) return '线索概率 1/3'
   return id === 0 ? '掉落龙珠' : '无掉落'
 }
 type Activity = 'counter' | 'sleep' | 'windup' | 'flee' | 'patrol' | 'chase' | 'attack' | 'defeated'

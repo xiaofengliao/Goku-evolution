@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance, informant, driller } from '../src/island/encounters.ts'
+import { distance, driller } from '../src/island/encounters.ts'
 import { Expedition, pickupRadius } from '../src/island/exploration.ts'
 import { zone, seed as randomSource } from '../src/island/map.ts'
 import { Navigation } from '../src/island/navigation.ts'
 import { Pace } from '../src/island/pace.ts'
-import { bridges, screen, tunnels, wildlife, type Point } from '../src/island/plan.ts'
+import { bridges, screen, tunnels, type Point } from '../src/island/plan.ts'
 import {
   scatter,
   parseSeed,
@@ -28,6 +28,8 @@ test('an eight-digit hunt code reproduces positions but not progress', () => {
   first.sense()
   const loose = first.balls.find((b) => b.state === 'ground')!
   first.advance(loose, 0)
+  // The first loose star in this seed is guarded by a rhino.
+  assert.ok(first.cast({ skill: 'flare' }))
   assert.ok(first.requestPickup(loose))
   first.advance(loose, 2)
   assert.equal(first.collected, 1)
@@ -82,16 +84,20 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
     assert.equal(balls.length, 7)
     assert.deepEqual(
       monsters.map((m) => m.id),
-      Array.from({ length: 5 }, (_, group) =>
-        wildlife.filter((m) => group === 0 || m.id !== 0).map((m) => m.id),
-      )
-        .flat()
-        .concat(Array(15).fill(informant), Array(10).fill(driller)),
+      [0, 0, 0, ...Array(10).fill(2), ...Array(10).fill(driller)],
     )
+    assert.equal(run.bottles.length, 95)
+    for (const [kind, count] of Object.entries({ dew: 30, spring: 20, tonic: 25, elixir: 20 }))
+      assert.equal(run.bottles.filter((b) => b.kind === kind).length, count)
+    for (const [index, b] of run.bottles.entries()) {
+      assert.ok(nav.reachable(b.x, b.z))
+      assert.ok(run.bottles.slice(0, index).every((other) => distance(other, b) >= 11))
+      assert.ok(balls.every((other) => distance(other, b) > 4))
+    }
     assert.ok([...balls, ...monsters].every((p) => nav.reachable(p.x, p.z) && !p.seen))
     assert.ok(run.sense()!.found <= 1)
     assert.ok(monsters.every((m) => (m.activity === 'sleep') === (m.id === 0) && !m.alerts(spawn)))
-    assert.ok(monsters.filter((m) => m.id >= 5 && m.profile.water && m.seen).length >= 2)
+    assert.ok(run.bottles.filter((b) => (b.kind === 'dew' || b.kind === 'spring') && b.seen).length >= 2)
     const regions = new Set(balls.map((p) => zone(p.x, p.z)))
     assert.ok(regions.size >= 4)
     for (const axis of ['x', 'z'] as const) {
@@ -119,14 +125,10 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
         assert.equal(distance(m, m.carrying), 0)
         assert.ok(!prizes.has(m.carrying))
         prizes.add(m.carrying)
-      } else if (m.id >= 5) {
-        m.advance(m.home, nav, 2)
-        assert.ok(m.walked > 0)
       }
     }
     assert.equal(prizes.size, 3)
     assert.equal(balls.filter((p) => p.state === 'carried').length, prizes.size)
-    assert.ok(monsters.some((m) => m.id === informant && m.seen))
     assert.equal(monsters.filter((m) => m.id === 2).length, 10)
     assert.equal(monsters.filter((m) => m.id === driller).length, 10)
     for (const m of monsters.filter((m) => m.profile.attack)) {

@@ -1,7 +1,8 @@
-import type { Clue } from './clues'
+import { supplyText, harvestSeconds, type Bottle } from './supplies'
+import { drawBottle } from './bottles'
 import { techniques, cloudCharge } from './techniques'
-import { grid, screen, clock, type Expedition } from './exploration'
-import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles, informant } from './encounters'
+import { grid, screen, clock, type Expedition, type Collectible } from './exploration'
+import { activities, lootText, meleeSeconds, alertOpacity, driller, profiles } from './encounters'
 import { mist, fogOpacity } from './fog'
 import { orbImages, orbReticle } from '../relics'
 import { species } from './creatures'
@@ -246,8 +247,8 @@ export function radar(
   canvas: HTMLCanvasElement,
   pos: Point,
   nav: Navigation,
-  wildlife: (Point & { id: number })[],
-  go: (p: Point, star?: number) => void,
+  gallery: { wildlife: (Point & { id: number })[]; supplies: Bottle[] },
+  go: (p: Point, item?: Collectible) => void,
   jump: (p: Point) => void,
   lock: (i: number) => void,
   onFly: () => void,
@@ -267,16 +268,11 @@ export function radar(
     travel = document.getElementById('travel')!
   let heading = 0
   let target: Point | undefined
-  let pickupStar: number | undefined
+  let pickupItem: Collectible | undefined
   const symbols: Record<number, string> = {
     0: '蟾',
     2: '犀',
     [driller]: '钻',
-    5: '豆',
-    6: '猪',
-    7: '蜥',
-    8: '甲',
-    [informant]: '讯',
   }
   const layers = document.getElementById('samples')!
   const element = (id: string) => document.getElementById(id)!
@@ -289,13 +285,13 @@ export function radar(
   let forecasting = false,
     quick = false
   let center: Point | undefined
-  let clue: Clue | undefined
 
   let showSamples = false
   let current: Point[] = []
   function drawSamples() {
     c.font = 'bold 29px system-ui,sans-serif'
-    for (const m of wildlife) {
+    for (const b of gallery.supplies) drawBottle(c, b.kind, px(b.x), py(b.z), 18)
+    for (const m of gallery.wildlife) {
       const x = px(m.x),
         y = py(m.z)
       c.fillStyle = m.id === 0 ? '#175851' : profiles[m.id].attack ? '#9c3430' : '#493858'
@@ -415,6 +411,11 @@ export function radar(
     ctx.save()
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
+    for (const b of run.bottles) {
+      if (!b.seen || b.state !== 'ground') continue
+      if (compass && Math.hypot(b.x - pos.x, b.z - pos.z) > compassRange + 6) continue
+      drawBottle(ctx, b.kind, px(b.x), py(b.z), compass ? 14 : mini ? 7 : 21)
+    }
     for (const m of run.monsters) {
       if (!m.seen) continue
       const { x, z, live, activity, blind } = m.seen
@@ -457,15 +458,7 @@ export function radar(
       const r = compass ? 20 : mini ? 11 : m.id === 0 || m.profile.attack ? 30 : 23
       ctx.beginPath()
       ctx.arc(px(x), py(z), r, 0, Math.PI * 2)
-      ctx.fillStyle = !live
-        ? '#514664'
-        : asleep
-          ? '#346880'
-          : blind
-            ? '#946114'
-            : m.id === informant
-              ? '#7251b4'
-              : '#ad3651'
+      ctx.fillStyle = !live ? '#514664' : asleep ? '#346880' : blind ? '#946114' : '#ad3651'
       ctx.fill()
       ctx.lineWidth = view === 'local' ? 2 : 3
       ctx.strokeStyle = live ? '#ffdfbf' : '#dbcce9'
@@ -524,30 +517,6 @@ export function radar(
     c.textAlign = 'center'
     if (run) {
       intelligence(c, 'atlas')
-      if (clue) {
-        const x = px(clue.anchor.x),
-          y = py(clue.anchor.z)
-        const text = '龙珠线索 · ' + clue.text
-        c.save()
-        c.font = 'bold 37px system-ui,sans-serif'
-        const wide = c.measureText(text).width + 52
-        const cx = Math.max(wide / 2 + 10, Math.min(w - wide / 2 - 10, x))
-        const cy = y < 220 ? y + 80 : y - 80
-        c.beginPath()
-        c.moveTo(x, y)
-        c.lineTo(cx, cy)
-        c.strokeStyle = '#e1beff'
-        c.lineWidth = 5
-        c.stroke()
-        c.fillStyle = '#472f62ef'
-        c.beginPath()
-        c.roundRect(cx - wide / 2, cy - 36, wide, 72, 30)
-        c.fill()
-        c.stroke()
-        c.fillStyle = '#ffedc2'
-        c.fillText(text, cx, cy + 12)
-        c.restore()
-      }
       c.fillStyle = '#ecf6de'
       c.font = 'bold 35px system-ui,sans-serif'
       c.textAlign = 'left'
@@ -618,14 +587,14 @@ export function radar(
   }
   function resetSelection(message?: string) {
     target = undefined
-    pickupStar = undefined
+    pickupItem = undefined
     highlight()
     trip.textContent =
       message ??
       (run
-        ? '犀、钻会主动攻击 · 讯为信息怪 · 暗色为上次记录'
+        ? '黄瓶补神水 · 蓝瓶回气 · 点选瓶子可前往采集'
         : showSamples
-          ? '示例布点 · 点选龙珠看景'
+          ? '示例布点 · 点选龙珠或补给看景'
           : '点击地名或空地规划路线')
     travel.hidden = true
     paint(current)
@@ -646,7 +615,6 @@ export function radar(
     trip.hidden = active
     preview.hidden = !run || active
     preview.disabled = !run || run.channeling || run.ki < techniques.cloud.cost
-    element('notes').hidden = active || !run?.clues.length
     element('mapTitle').textContent = active ? '筋斗云 · 选落点' : '全岛地图'
     if (!run || !active) return
     const error = center ? run.previewSkill({ skill: 'cloud', point: center }).error : '点击地图选择落点'
@@ -694,13 +662,13 @@ export function radar(
   dialog.addEventListener('close', () => {
     if (!dialog.open) setForecast(false)
   })
-  function select(p: Point, name?: string, details?: string, star?: number) {
+  function select(p: Point, name?: string, details?: string, item?: Collectible) {
     const path = nav.route(pos, p, run?.known),
       end = path[path.length - 1]
     const clipped = Math.hypot(p.x - end.x, p.z - end.z) > 0.75
     target = run ? end : name ? p : end
-    pickupStar = clipped ? undefined : star
-    element('depart').textContent = pickupStar === undefined ? '跑步前往' : '前往拾取'
+    pickupItem = clipped ? undefined : item
+    element('depart').textContent = !pickupItem ? '跑步前往' : 'kind' in pickupItem ? '前往采集' : '前往拾取'
     highlight(p)
     const title = run && clipped ? '探明边界' : (name ?? region(end.x, end.z))
     trip.textContent =
@@ -716,11 +684,10 @@ export function radar(
       seen,
       '龙珠',
       (seen.state === 'carried' ? '宝袋蟾持有 · ' : '') + (seen.live ? '实时' : '记录于 ' + clock(seen.at)),
-      seen.state === 'ground' ? i : undefined,
+      seen.state === 'ground' ? run?.balls[i] : undefined,
     )
   }
-  function open(path: Point[], fly = false, hint?: Clue) {
-    clue = hint
+  function open(path: Point[], fly = false) {
     center = undefined
     current = path
     quick = !!run && fly
@@ -732,7 +699,7 @@ export function radar(
   }
   element('closeMap').onclick = () => dialog.close()
   element('depart').onclick = () => {
-    if (target && !forecasting) go(target, pickupStar)
+    if (target && !forecasting) go(target, pickupItem)
     dialog.close()
   }
   inspect.onclick = () => {
@@ -769,6 +736,14 @@ export function radar(
         items.filter((item) => item.seen && near(item.seen)).sort((a, b) => dist(a.seen!) - dist(b.seen!))[0]
       const b = nearest(run.balls.filter((b) => b.taken === undefined))
       const m = nearest(run.monsters)
+      const bottle = nearest(run.bottles.filter((b) => b.state === 'ground'))
+      if (
+        bottle?.seen &&
+        (!m?.seen || dist(bottle.seen) < dist(m.seen)) &&
+        (!b?.seen || dist(bottle.seen) < dist(b.seen))
+      ) {
+        return select(bottle.seen, supplyText(bottle.kind), '采集 ' + harvestSeconds + ' 秒', bottle)
+      }
       if (b?.seen && (!m?.seen || dist(b.seen) <= dist(m.seen))) return selectOrb(run.balls.indexOf(b))
       if (m?.seen) {
         const { activity, hp, blind, live, at } = m.seen
@@ -788,6 +763,12 @@ export function radar(
     }
     if (showSamples) {
       const prize = orbs.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 45)
+      const vial = gallery.supplies.find((q) => Math.hypot(px(q.x) - u, py(q.z) - v) < 30)
+      if (
+        vial &&
+        (!prize || Math.hypot(vial.x - p.x, vial.z - p.z) < Math.hypot(prize.x - p.x, prize.z - p.z))
+      )
+        return select(vial, supplyText(vial.kind))
       return select(prize ?? p, prize ? '龙珠' : undefined)
     }
     const site = destinations.find((p) => {

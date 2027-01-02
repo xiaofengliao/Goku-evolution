@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export type SceneTarget = { kind: 'monster' | 'orb'; index: number }
+export type SceneTarget = { kind: 'monster' | 'orb' | 'supply'; index: number }
 
 // Orthographic projection gives the same pixel scale at every depth. Rank hits
 // in the same pass so an expanded target never steals a direct hit on another.
@@ -21,9 +21,9 @@ export class ScenePick {
 
   consider(target: SceneTarget, object: T.Object3D, center: T.Vector3, radius: number, speed = 0) {
     const { ray } = this.raycaster
-    const monster = target.kind === 'monster'
-    // Only test the orb itself, not its glow. Monster limbs all count.
-    const hit = this.raycaster.intersectObject(object, monster)[0]
+    const composite = target.kind !== 'orb'
+    // Only test the orb itself, not its glow. Monster limbs and bottle caps all count.
+    const hit = this.raycaster.intersectObject(object, composite)[0]
     if (hit && hit.distance < this.ground && hit.distance < this.exact) {
       this.exact = hit.distance
       this.target = target

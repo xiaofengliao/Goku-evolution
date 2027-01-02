@@ -4,7 +4,6 @@ import {
   distance,
   activities,
   alertOpacity,
-  informant,
   profiles,
   shownHp,
   lootText,
@@ -25,7 +24,6 @@ function statusText(m?: Monster) {
   }
   if (m.activity === 'chase') return activities.chase
   if (m.activity === 'attack') return m.profile.attack!.name + ' ' + m.attackLeft.toFixed(1) + 's'
-  if (m.id === informant) return '线索'
   if (m.carrying && m.activity === 'flee') return m.moving ? '逃跑' : '持珠'
   return m.activity === 'sleep' ? 'Zz' : ''
 }
@@ -100,19 +98,9 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
     }
     tag.onclick = () => select(i)
     tag.innerHTML =
-      '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b><b class="drops"><svg viewBox="0 0 16 20"><path d="M8 0C7 4 1 9 1 13a7 7 0 1 0 14 0C15 9 9 4 8 0"/></svg></b>'
+      '<small></small><b><svg viewBox="0 0 20 18"><path d="M10 17 2 9C-3 3 5-4 10 3 15-4 23 3 18 9Z"/></svg></b>'
     const hp = document.createTextNode('')
     tag.querySelector('b')!.append(hp)
-    const drops = tag.querySelector('.drops')!
-    const { water, ki } = profiles[id]
-    if (id === informant) drops.textContent = '1/3'
-    else if (ki) {
-      drops.className = 'potion'
-      drops.innerHTML =
-        '<svg viewBox="0 0 18 20"><path d="M5 1h8v3h-1v4c8 4 5 11-3 11S-2 12 6 8V4H5z"/></svg>'
-      drops.append(String(ki))
-    } else if (water) drops.append(String(water))
-    else drops.remove()
     const signal = id === 0 ? document.createElement('span') : undefined
     if (signal) {
       signal.className = 'toadSignal'
@@ -243,7 +231,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       const { id } = m ?? wildlife[i]
       const info = species[id]
       project.copy(anchor)
-      project.y += info.height * (sleep ? 0.8 : 1.04) + ((id === 7 || id === informant) && !sleep ? 0.7 : 0)
+      project.y += info.height * (sleep ? 0.8 : 1.04) + (id === 7 && !sleep ? 0.7 : 0)
       project.project(camera)
       if (Math.abs(project.x) > 1 || Math.abs(project.y) > 1) {
         if (!tag.hidden) tag.hidden = true
@@ -255,13 +243,7 @@ export function encounterDisplay(scene: T.Scene, select: (i: number) => void, wi
       const life = shownHp(m?.hp ?? profiles[id].hp)
       const action = statusText(m)
       if (status.textContent !== action) status.textContent = action
-      const state = m?.blind
-        ? 'blind'
-        : id === informant
-          ? 'informant'
-          : m?.carrying && !sleep
-            ? 'carried'
-            : (m?.activity ?? '')
+      const state = m?.blind ? 'blind' : m?.carrying && !sleep ? 'carried' : (m?.activity ?? '')
       const badge = m?.carrying ? ' hasPrize' : ''
       const css = 'tag ' + state + badge + (selected === i ? ' locked' : '')
       if (tag.className !== css || hp.data !== String(life)) {

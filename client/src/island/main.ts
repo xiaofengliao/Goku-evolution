@@ -1,6 +1,7 @@
 import { divineView } from './vision'
 import { focusHeight, initialZoom, minZoom, viewport } from './view'
-import type { Clue } from './clues'
+import { islandBottles } from './bottles'
+import { supplies } from './supplies'
 import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
@@ -9,7 +10,7 @@ import { distance, shownHp } from './encounters'
 import { species } from './creatures'
 import { techniques, type Aim, type Skill } from './techniques'
 import { roamLayout, scatter, parseSeed, randomSeed } from './placements'
-import { Expedition } from './exploration'
+import { Expedition, type Collectible } from './exploration'
 import { journal } from './journal'
 import { journey } from './journey'
 import { veil } from './fog'
@@ -56,7 +57,7 @@ function start() {
   let run: Expedition | undefined
   let roamSelection: number | undefined
   let repath = 0
-  type Action = Exclude<Skill, 'cloud'> | 'melee'
+  type Action = Exclude<Skill, 'cloud' | 'flare'> | 'melee'
   let aiming: Action | undefined
   const effects = techniqueEffects(scene)
   scene.add(hero.root)
@@ -72,7 +73,9 @@ function start() {
   const camera = new T.OrthographicCamera(-12, 12, 6.75, -6.75, 0.1, 350)
   const angle = pitchControl()
   const nav = new Navigation()
-  const samples = roamLayout(nav).wildlife
+  const gallery = roamLayout(nav)
+  const samples = gallery.wildlife
+  const bottles = islandBottles(scene, gallery.supplies)
   const encounters = encounterDisplay(scene, targetMonster, samples)
 
   const pos = { ...spawn }
@@ -112,13 +115,12 @@ function start() {
     melee,
     warp: document.querySelector('#deck [data-skill="warp"]')!,
     beam: document.querySelector('#deck [data-skill="beam"]')!,
-    flare: document.querySelector('#deck [data-skill="flare"]')!,
   }
   const locked = byId('locked')
   const touch = matchMedia('(any-pointer: coarse)').matches
   if (touch) {
-    byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪或拾取龙珠。'
-    byId('skillHelp').textContent = '先点招式，再点目标。再点招式取消。'
+    byId('controlsHelp').textContent = '左下拖动快跑，轻触选怪、拾取龙珠或采集。'
+    byId('skillHelp').textContent = '太阳拳直接释放。连拳、气功和瞬移需点选目标。'
   }
   let expires = 8
   if (touch) hint.textContent = '左下拖动快跑　·　轻触寻路　·　双指缩放'
@@ -149,14 +151,18 @@ function start() {
   )
   marker.renderOrder = 5
   scene.add(marker)
-  function go(target: Point, star?: number) {
+  function go(target: Point, item?: Collectible) {
     if (stick.active) return
     if (run?.channeling) return notify('正在施放招式')
-    if (run && star !== undefined) {
-      const ball = run.balls[star]
-      if (run.pickupTarget === ball) return
-      if (!run.requestPickup(ball)) return notify(run.channeling ? '正在释放龟派气功' : '龙珠已不在地面')
-      prizes.select(star)
+    if (run && item) {
+      if (run.pickupTarget === item) return
+      if (!run.requestPickup(item)) {
+        if ('kind' in item && run.fullResource(item))
+          return notify(supplies[item.kind].resource === 'water' ? '神水已满' : '气已满')
+        return notify('kind' in item ? '补给已采集' : '龙珠已不在地面')
+      }
+      hint.style.opacity = '0'
+      prizes.select('kind' in item ? undefined : run.balls.indexOf(item))
     } else {
       run?.cancelPickup()
       cancelAttack()
@@ -180,7 +186,7 @@ function start() {
     byId('map') as HTMLCanvasElement,
     pos,
     nav,
-    samples,
+    gallery,
     go,
     (destination) => {
       route = []
@@ -199,6 +205,7 @@ function start() {
   function activateSense() {
     if (!run?.canSense || vision.active) return
     pauseInput()
+    hint.style.opacity = '0'
     vision.start(run, camera.zoom)
     overlay.hidden = true
     mist(run)
@@ -234,6 +241,11 @@ function start() {
     if (message) return notify(message)
     if (run.cast(aim)) onCast(aim.skill)
   }
+  function solarFlare() {
+    setAim()
+    cast({ skill: 'flare' })
+  }
+  document.querySelector<HTMLButtonElement>('#deck [data-skill="flare"]')!.onclick = solarFlare
   function setAim(action?: Action) {
     if (action) {
       if (!run || run.respawning || run.channeling) return
@@ -253,7 +265,7 @@ function start() {
     }
     actions[action].classList.add('primed')
     const name = action === 'melee' ? '连拳' : techniques[action].name
-    const target = action === 'warp' ? '落点' : action === 'flare' ? '清醒的怪物' : '怪物'
+    const target = action === 'warp' ? '落点' : '怪物'
     notify(name + (touch ? ' · 点选' : ' · 左键点选') + target + (touch ? '，再点招式取消' : '，右键取消'))
   }
   function cancelAttack() {
@@ -288,11 +300,8 @@ function start() {
     const m = run.monsters[i]
     if (!m?.seen?.live || !m.hp) return notify('请重新选择目标')
     if (aiming === 'warp') return
-    if (aiming === 'flare' && !run.previewSkill({ skill: 'flare' }).targets.includes(m))
-      return notify('请选择范围内清醒、未被致盲的怪物')
     select(i)
     if (aiming === 'beam') return cast({ skill: 'beam', target: m })
-    if (aiming === 'flare') return cast({ skill: 'flare' })
     setAim()
     cancelAttack()
     releaseInputs()
@@ -366,13 +375,13 @@ function start() {
     if (!run) return
     if (melee.disabled !== run.channeling) melee.disabled = run.channeling
   }
-  function openMap(fly = false, clue?: Clue) {
+  function openMap(fly = false) {
     if (run?.channeling || vision.active) return
     if (fly && (!run || run.ki < techniques.cloud.cost)) return notify('筋斗云需要 80 气')
     setAim()
     angle.close()
     releaseInputs()
-    map.open(route, fly, clue)
+    map.open(route, fly)
   }
   document.querySelector<HTMLButtonElement>('#deck [data-skill="cloud"]')!.onclick = () => openMap(true)
   byId('chart').onclick = () => openMap()
@@ -410,11 +419,7 @@ function start() {
     () => reset('title'),
     log.open,
   )
-  const quest = questUi(
-    () => run,
-    pauseInput,
-    (clue) => openMap(false, clue),
-  )
+  const quest = questUi(() => run)
   function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
     return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)
   }
@@ -426,15 +431,17 @@ function start() {
         : undefined
     home(run?.position)
     map.setRun(run)
+    const name = byId('hunterName')
+    name.title = name.textContent = run ? story.playerName : '自由漫游'
     log.setMode(mode, run)
     if (mode === 'title') story.title(code)
     notify(
       touch
         ? run
-          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠拾取'
+          ? '左下拖动快跑 · 点地寻路 · 轻触龙珠或瓶子收集'
           : '左下拖动快跑 · 轻触选怪 · 点地寻路'
         : run
-          ? '右键移动 · 左键选怪或拾取龙珠 · Y 详情 · F 神识'
+          ? '右键移动 · 左键选怪、拾取或采集 · Y 详情 · F 神识'
           : '右键移动 · 左键选目标 · Y 详情',
     )
     updateActions()
@@ -465,7 +472,6 @@ function start() {
       log.launch.open ||
       story.busy() ||
       menu.dialog.open ||
-      quest.dialog.open ||
       run?.respawning
     )
       return
@@ -497,6 +503,7 @@ function start() {
     const skill = shortcut(e.code)
     if (run && skill && !e.repeat) {
       if (e.shiftKey) menu.open(skill)
+      else if (skill === 'flare') solarFlare()
       else setAim(skill)
       return
     }
@@ -512,7 +519,7 @@ function start() {
         case 'KeyE':
           return setAim('beam')
         case 'KeyR':
-          return setAim('flare')
+          return solarFlare()
         case 'KeyF':
           return activateSense()
         case 'KeyS':
@@ -565,7 +572,10 @@ function start() {
   function targetAt(e: PointerEvent, hit?: T.Intersection) {
     const pixels = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
     const pick = new ScenePick(ray, hit?.distance ?? Infinity, pixels, e.pointerType !== 'mouse')
-    if (!aiming) prizes.pick(pick)
+    if (!aiming) {
+      prizes.pick(pick)
+      bottles.pick(pick)
+    }
     if (e.button === 0) book.pick(pick, run)
     return pick.target
   }
@@ -627,9 +637,13 @@ function start() {
     const target = start ?? targetAt(e, hit)
     if (target?.kind === 'monster') return targetMonster(target.index)
     if (aiming) return notify('请点选怪物')
+    if (target?.kind === 'supply') {
+      const bottle = run?.bottles[target.index]
+      return go(bottle ?? gallery.supplies[target.index], e.button === 0 ? bottle : undefined)
+    }
     const orb = target && prizes.destination(target.index, run)
     if (e.button === 0) {
-      if (orb && run) return go(orb, target.index)
+      if (orb && run) return go(orb, run.balls[target.index])
       select()
       if (orb) prizes.select(target.index)
       // Only an explicit pickup can start a left-click route in a hunt.
@@ -647,7 +661,6 @@ function start() {
         run &&
         !vision.active &&
         !story.busy() &&
-        !quest.dialog.open &&
         !menu.dialog.open &&
         !log.dialog.open &&
         !map.dialog.open &&
@@ -726,7 +739,7 @@ function start() {
     )
   }
   let skipClock = true
-  for (const dialog of [quest.dialog, menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
+  for (const dialog of [menu.dialog, map.dialog, book.dialog, log.dialog, log.launch]) {
     dialog.addEventListener('close', () => {
       skipClock = true
     })
@@ -742,7 +755,6 @@ function start() {
     if (
       log.launch.open ||
       story.busy() ||
-      quest.dialog.open ||
       menu.dialog.open ||
       map.dialog.open ||
       book.dialog.open ||
@@ -773,7 +785,7 @@ function start() {
     for (let tick = 0; tick < ticks; tick++) {
       time += dt / ticks
       advance(dt / ticks, activeSeconds / ticks)
-      if (run?.outcome || run?.offer) break
+      if (run?.outcome) break
     }
     const alive = !run?.respawning
     if (hero.root.visible !== alive) {
@@ -838,6 +850,7 @@ function start() {
     menu.update()
     flutter(time)
     prizes.update(time, run, hero.palms)
+    bottles.update(time, run, hero.palms)
     mist(run)
     log.update()
     quest.update()

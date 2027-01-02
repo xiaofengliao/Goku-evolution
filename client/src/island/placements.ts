@@ -13,7 +13,8 @@ import {
   type Point,
 } from './plan.ts'
 import { passage } from './ridges.ts'
-import { distance, driller, profiles, informant, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { distance, driller, profiles, patrolSpokes, idleYaw, type Spawn } from './encounters.ts'
+import { supplies, supplyKinds, type Bottle } from './supplies.ts'
 import type { Navigation } from './navigation.ts'
 
 export type Layout = {
@@ -21,6 +22,7 @@ export type Layout = {
   start?: Point
   orbs: Point[]
   wildlife: Spawn[]
+  supplies?: Bottle[]
 }
 
 export const formatSeed = (seed: number) => String(seed).padStart(8, '0')
@@ -28,8 +30,6 @@ export const parseSeed = (s: string | null) => (s && /^[0-9]{1,8}$/.test(s) ? Nu
 const possibilities = 100_000_000
 const nearStar = 18
 const rivalCount = wildlife.filter(({ id }) => id === 0).length
-const smallSlots = wildlife.map(({ id }, i) => ({ id, i })).filter(({ id }) => id >= 5)
-
 export function randomSeed(previous?: number) {
   const value = Math.floor(Math.random() * possibilities)
   return value === previous ? (value + 1) % possibilities : value
@@ -72,14 +72,8 @@ function open(nav: Navigation, { x, z }: Point) {
   return true
 }
 
-// Reuse the same actor slots in the gallery and every seeded hunt.
-const regulars = Array.from({ length: 5 }, (_, group) =>
-  wildlife.filter((m) => group === 0 || m.id !== 0).map((m) => m.id),
-).flat()
-const roster = regulars.concat(
-  Array(15).fill(informant),
-  regulars.filter((id) => id === 2).map(() => driller),
-)
+// Display and hunt use the same ordering for the three active species.
+const patrolTypes: number[] = [...Array(10).fill(2), ...Array(10).fill(driller)]
 const sitesByIsland = new WeakMap<Navigation, Point[]>()
 function openSites(nav: Navigation) {
   const cached = sitesByIsland.get(nav)
@@ -104,16 +98,11 @@ export function dropSite(nav: Navigation, death: Point, occupied: Point[], rando
   return options[Math.floor(random() * options.length)]
 }
 
-function fillIsland(nav: Navigation, base: Layout): Layout {
+function fillIsland(nav: Navigation, base: Layout) {
   const spawn = base.start ?? village
   const fields = openSites(nav).filter((p) => !inRange(spawn, p, 1.05))
   const random = randomSource((base.seed ?? 42) ^ 0x4d39ea1)
-  // Fixed model slots are shared by the gallery and live runs. Replace the
-  // former crossing posts with free patrols, leaving the indices intact.
-  const homes: Spawn[] = []
-  base.wildlife.forEach((p, i) => {
-    if (p.id !== 2) homes[i] = p
-  })
+  const homes = base.wildlife.filter((m) => m.id === 0)
   const balls = base.orbs
   function pick<T>(sites: T[], accept: (site: T) => boolean) {
     const start = Math.floor(random() * sites.length)
@@ -122,56 +111,50 @@ function fillIsland(nav: Navigation, base: Layout): Layout {
       if (accept(site)) return site
     }
   }
-  const space = (p: Point, gap: number) =>
-    homes.every((m) => (p.x - m.x) ** 2 + (p.z - m.z) ** 2 >= gap * gap)
-  const slots = roster.map((id, i) => ({ id, i })).filter(({ i }) => !homes[i])
-  // Reserve a nearby informant before long patrols fill a narrow starting bay.
-  const firstInformant = regulars.length
-  const priority = ({ id, i }: { id: number; i: number }) =>
-    i === firstInformant ? -2 : profiles[id].attack ? -1 : id
-  slots.sort((a, b) => priority(a) - priority(b))
-  const protectedStars = balls.filter((b) => homes.some((m) => m.id !== 0 && distance(m, b) <= nearStar))
-  for (const { id, i } of slots) {
-    if (profiles[id].attack) {
-      // A couple of stars have a nearby threat, but bridges and tunnels remain clear.
-      const patrol = (p: Point) =>
-        space(p, 10) &&
-        homes.every((m) => !profiles[m.id].attack || distance(m, p) > 26) &&
-        [...bridges, ...tunnels].every((c) => distance(p, c) > 15) &&
-        !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
-      const star =
-        i < base.wildlife.length
-          ? protectedStars.splice(Math.floor(random() * protectedStars.length), 1)[0]
-          : undefined
-      const site =
-        (star &&
-          pick(
-            fields,
-            (p) =>
-              distance(p, star) >= 5 &&
-              distance(p, star) < 7 &&
-              patrol(p) &&
-              nav.clear(p, star) &&
-              balls.every((b) => b === star || distance(b, p) > nearStar),
-          )) ||
-        pick(fields, (p) => patrol(p) && balls.every((b) => distance(b, p) > nearStar))
-      if (!site) throw new Error('No open attack patrol')
-      homes[i] = { ...site, id }
-      continue
-    }
-    const valid = (p: Point) =>
-      space(p, 11) &&
-      balls.every((b) => distance(b, p) > nearStar) &&
+  const guarded = balls.filter((b) => homes.every((m) => distance(m, b) > 3))
+  if (random() < 0.25) guarded.splice(Math.floor(random() * guarded.length), 1)
+  // Keep one patrol near most loose pearls. Leave space to collect without
+  // pulling two patrols at once. The other patrols roam away from the prizes.
+  for (const id of patrolTypes) {
+    const i = homes.length
+    const patrol = (p: Point) =>
+      homes.every((m) => distance(p, m) > (m.id === 0 ? 10 : 26)) &&
+      [...bridges, ...tunnels].every((c) => distance(p, c) > 15) &&
       !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
-    const home =
-      (id === informant &&
-        i === firstInformant &&
-        pick(fields, (p) => inRange(spawn, p, senseRange) && valid(p))) ||
-      pick(fields, valid)
-    if (!home) throw new Error('No open patrol area')
-    homes[i] = { ...home, id }
+    const star = guarded.shift()
+    const site =
+      (star &&
+        pick(fields, (p) => {
+          const d = distance(p, star)
+          return d >= 5 && d < (i < rivalCount + 2 ? 7 : 16) && nav.clear(p, star) && patrol(p)
+        })) ||
+      (star && pick(fields, (p) => distance(p, star) <= nearStar && distance(p, star) > 6 && patrol(p))) ||
+      pick(fields, (p) => balls.every((b) => distance(b, p) > nearStar) && patrol(p))
+    if (!site) throw new Error('No open attack patrol')
+    homes.push({ ...site, id })
   }
-  return { ...base, wildlife: homes }
+
+  const bottles: Bottle[] = []
+  const sites = openSites(nav)
+  for (const kind of supplyKinds) {
+    const spec = supplies[kind]
+    for (let i = 0; i < spec.count; i++) {
+      const valid = (p: Point) =>
+        distance(p, spawn) > 4 &&
+        balls.every((b) => distance(b, p) > 4) &&
+        homes.every((m) => distance(m, p) > 5) &&
+        bottles.every((b) => distance(p, b) >= 11)
+      const nearby = (kind === 'dew' || kind === 'tonic') && i === 0
+      const startWater = spec.resource === 'water' && i === 0
+      const point =
+        (nearby && pick(sites, (p) => distance(p, spawn) < 12 && nav.clear(spawn, p) && valid(p))) ||
+        (startWater && pick(sites, (p) => inRange(spawn, p, senseRange) && valid(p))) ||
+        pick(sites, valid)
+      if (!point) throw new Error('No accessible supply site')
+      bottles.push({ ...point, kind })
+    }
+  }
+  return { ...base, wildlife: homes, supplies: bottles }
 }
 
 export function roamLayout(nav: Navigation) {
@@ -187,11 +170,6 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     z: snap(c.z + (random() * 2 - 1) * h),
   })
   const anywhere = () => box({ x: midX, z: midZ }, limits.x, limits.z)
-  const around = (p: Point, min: number, max: number) => {
-    const a = random() * Math.PI * 2,
-      r = min + random() * (max - min)
-    return { x: snap(p.x + r * Math.sin(a)), z: snap(p.z + r * Math.cos(a)) }
-  }
   function shuffle<T>(values: T[]) {
     const result = values.slice()
     for (let i = result.length - 1; i > 0; i--) {
@@ -246,56 +224,16 @@ export function scatter(nav: Navigation, seed = randomSeed()): Layout {
     return shuffle(balls)
   }
 
-  function populate(balls: Point[]) {
-    // Assign three distinct prizes before placing patrols around the other four.
-    const order = shuffle(balls)
-    const rivals = order.slice(0, rivalCount)
-    const others = order.slice(rivalCount)
-    const occupied = [...rivals]
-    const clear = (p: Point, gap: number) => occupied.every((q) => distance(p, q) >= gap)
-    // Occasionally leave one quiet star. Keep the four supply species in
-    // the same mesh slots while shuffling which species gets each job.
-    const quiet = random() < 0.25 ? others.pop() : undefined
-    const homes: Point[] = []
-    const small = shuffle(smallSlots)
-    // Guarantee two water sources within a starting scan, even with the new potion drops.
-    for (let i = others.length; i < others.length + 2; i++) {
-      const source = small.findIndex(({ id }, j) => j >= i && profiles[id].water > 0)
-      if (source < 0) return
-      ;[small[i], small[source]] = [small[source], small[i]]
-    }
-    for (const [j, { id, i }] of small.entries()) {
-      const ball = others[j]
-      const supply = j >= others.length && j < others.length + 2
-      const sample = ball
-        ? () => around(ball, 8, 16)
-        : supply
-          ? () => box(spawn, screen.x * 2.3, screen.z * 2.3)
-          : anywhere
-      const home = find(sample, (p) => {
-        if (supply && !inRange(spawn, p, senseRange)) return false
-        if (!clear(p, ball ? 14 : 21) || (quiet && distance(p, quiet) <= nearStar)) return false
-        if (!ball && balls.some((b) => distance(p, b) <= nearStar)) return false
-        if (ball && !nav.clear(p, ball)) return false
-        return !patrolSpokes(nav, p, idleYaw(i), profiles[id].radius).next().done
-      })
-      if (!home) return
-      homes[i] = home
-      occupied.push(home)
-    }
-    // Match the fixed model slots even if the gallery roster is reordered.
-    let rival = 0
-    return wildlife.map(({ id }, i) => {
-      const home = id === 0 ? rivals[rival++] : id === 2 ? wildlife[i] : homes[i]
-      return { id, ...home }
-    })
-  }
   // Reject an entire unsuitable draw rather than relaxing safety constraints.
   for (let attempt = 0; attempt < 64; attempt++) {
     const balls = stars()
     if (!balls) continue
-    const monsters = populate(balls)
-    if (monsters) return fillIsland(nav, { seed, start: { ...spawn }, orbs: balls, wildlife: monsters })
+    const carriers = shuffle(balls)
+      .slice(0, rivalCount)
+      .map((p) => ({ ...p, id: 0 }))
+    const layout = fillIsland(nav, { seed, start: { ...spawn }, orbs: balls, wildlife: carriers })
+    const quiet = balls.filter((b) => layout.wildlife.every((m) => distance(b, m) > nearStar))
+    if (quiet.length <= 1) return layout
   }
   // A tested reserve draw keeps an unlucky seed playable.
   if (seed !== 0) return { ...scatter(nav, 0), seed }

@@ -96,7 +96,7 @@ export function islandOrbs(scene: T.Scene) {
       mesh.position.x = x
       mesh.position.z = z
       mesh.position.y = rest + 0.045 * Math.sin(time * 2 + i)
-      if (palms && run?.pickup && run.pickup.ball === ball) {
+      if (palms && run?.pickup && run.pickup.item === ball) {
         const grab = palms.weight * T.MathUtils.smoothstep(run.pickup.seconds / pickupSeconds, 0.17, 0.46)
         mesh.position.lerp(palms.center, grab)
         mesh.scale.setScalar(0.87 - 0.38 * grab)

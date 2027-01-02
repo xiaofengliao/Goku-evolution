@@ -588,20 +588,7 @@ button {
   stroke: none;
   fill: #ff847a;
 }
-#signs .tag .drops svg {
-  fill: var(--sense-yellow);
-  width: 0.74em;
-  height: 1em;
-}
-#signs .tag .potion svg {
-  fill: var(--ki-blue);
-}
-#signs .tag .drops:has(svg) {
-  color: var(--sense-yellow);
-}
-#signs .tag .potion {
-  color: var(--ki-blue);
-}
+
 #signs .toadSignal {
   display: none;
 }

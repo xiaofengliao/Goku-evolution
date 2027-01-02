@@ -102,7 +102,7 @@ test('only stationary game time restores ki at 1/s, including partial seconds ac
   run.advance(run.position, 0.15)
   assert.equal(run.ki, maxKi - 1)
 })
-test('beam costs exactly 60 ki and a ranged kill returns the same drops as melee', () => {
+test('beam costs exactly 60 ki and a ranged kill does not refill ki', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters.find((m) => m.id === 8)!
   assert.ok(run.sense())
@@ -114,10 +114,10 @@ test('beam costs exactly 60 ki and a ranged kill returns the same drops as melee
   assert.ok(run.cast({ skill: 'beam', target: m }))
   assert.equal(run.ki, 0)
   run.advance(m.home, charge)
-  assert.equal(run.ki, 20)
+  assert.equal(run.ki, 0)
   assert.equal(run.water, 0)
   run.advance(m.home, 1)
-  assert.equal(run.ki, 21)
+  assert.equal(run.ki, 1)
   assert.equal(run.water, 0)
 })
 test('beam targets must be live and belong to this run, never a remote sensing record', () => {
@@ -174,11 +174,11 @@ test('one beam during windup drops the star without rewarding any water', () => 
   assert.equal(b.state, 'ground')
   assert.equal(b.seen?.state, 'ground')
   assert.equal(run.collected, 0)
-  assert.equal(run.earned, m.profile.water)
+  assert.equal(run.earned, 0)
   assert.ok(run.requestPickup(b))
   run.advance(b, 2)
   assert.equal(run.collected, 1)
-  assert.equal(run.earned, m.profile.water)
+  assert.equal(run.earned, 0)
 })
 test('a moving carrier drops its star at the point where a beam catches it', () => {
   const run = new Expedition(nav, displayLayout)

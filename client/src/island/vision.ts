@@ -1,3 +1,4 @@
+import { drawBottle } from './bottles'
 import * as T from 'three'
 import { floor, midX, midZ, trees } from './map'
 import { radiusOf, inRange, senseRange } from './placements'
@@ -156,16 +157,16 @@ export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: numbe
       ctx.save()
       ctx.translate((point.x * w) / 2, (h * (1 - point.y)) / 2 - cy)
     }
+    for (const b of run.bottles) {
+      if (b.state !== 'ground' || !inRange(center, b, senseRange * wave)) continue
+      project(b.x, b.z)
+      drawBottle(ctx, b.kind, 0, 0, 4.6)
+      ctx.restore()
+    }
     for (const m of run.monsters) {
       if (!m.hp || !inRange(center, m, senseRange * wave)) continue
       project(m.x, m.z)
-      ctx.fillStyle = m.profile.attack
-        ? '#ff5551'
-        : m.profile.water
-          ? '#ffdf54'
-          : m.profile.ki
-            ? '#40ccff'
-            : '#e29aff'
+      ctx.fillStyle = m.profile.attack ? '#ff5551' : '#e29aff'
       ctx.beginPath()
       ctx.arc(0, 0, 4, 0, tau)
       ctx.fill()

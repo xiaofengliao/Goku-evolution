@@ -1,9 +1,9 @@
-import { clueFor, rollClue, type Clue, type ClueKind } from './clues.ts'
+import { harvestSeconds, supplies, type Bottle, type SupplyKind } from './supplies.ts'
 import { viewport, inFrame, focusHeight, type Viewport } from './view.ts'
 import { floor, crossing, dry, seed as randomSource } from './map.ts'
 import { relief } from './ridges.ts'
 import type { Navigation } from './navigation.ts'
-import { distance, reach, pickupRadius, Monster, informant } from './encounters.ts'
+import { distance, reach, pickupRadius, Monster } from './encounters.ts'
 import { screen, limits, midX, midZ, spawn, type Point } from './plan.ts'
 import {
   cloudDuration,
@@ -77,6 +77,9 @@ export type Orb = Point & {
   taken?: number
   source?: 'camera' | 'sense'
 }
+export type Supply = Bottle & { state: 'ground' | 'collected'; seen?: Observation; taken?: number }
+export type Collectible = Orb | Supply
+export const pickupDuration = (item: Collectible) => ('kind' in item ? harvestSeconds : pickupSeconds)
 export type Pulse = Point & { time: number; land: number; found: number }
 export type Outcome = 'complete' | 'timeout'
 
@@ -87,6 +90,7 @@ export class Expedition {
   readonly position: Point
   readonly seed?: number
   readonly balls: Orb[]
+  readonly bottles: Supply[]
   readonly monsters: Monster[]
   private readonly nav: Navigation
   private readonly inView: (p: Point) => boolean
@@ -95,30 +99,16 @@ export class Expedition {
   fighting?: Monster
   defeated = 0
   earned = 0
-  lastReward?: { water: number; ki: number; id: number }
+  lastHarvest?: { kind: SupplyKind; amount: number }
   hp = fullHp
   deaths = 0
   respawning = 0
   lost?: number
   lastHit?: { at: number; attacker: Monster; damage: number; interrupted: boolean }
   // The command survives the approach. Only the timed part drives the HUD and pose.
-  pickupTarget?: Orb
-  pickup?: { ball: Orb; seconds: number }
-  private readonly random: () => number
+  pickupTarget?: Collectible
+  pickup?: { item: Collectible; seconds: number }
   private readonly dropRandom: () => number
-  readonly clues: Clue[] = []
-  private pendingStar?: number
-  get offer() {
-    return this.pendingStar !== undefined
-  }
-  chooseClue(kind: ClueKind) {
-    const star = this.pendingStar
-    if (star === undefined || (kind !== 'terrain' && kind !== 'building')) return
-    const clue = clueFor(star, this.balls[star], kind)
-    this.pendingStar = undefined
-    this.clues.push(clue)
-    return clue
-  }
   readonly pulses: Pulse[] = []
   private visited = new Uint8Array(cells)
   private previousCell = -1
@@ -150,7 +140,7 @@ export class Expedition {
     this.position = { ...(layout.start ?? spawn) }
     this.seed = layout.seed
     this.dropRandom = randomSource((this.seed ?? 42) ^ 0x2b735947)
-    this.random = randomSource((this.seed ?? 42) ^ 0x38b675f1)
+    this.bottles = (layout.supplies ?? []).map(({ x, z, kind }) => ({ x, z, kind, state: 'ground' }))
     this.balls = layout.orbs.map(({ x, z }) => ({ x, z, state: 'ground' }))
     this.monsters = layout.wildlife.map((m, i) => new Monster(m, i, nav))
     for (const m of this.monsters) {
@@ -324,7 +314,7 @@ export class Expedition {
     return true
   }
   nearby() {
-    if (this.outcome || this.respawning || this.offer || this.channeling) return
+    if (this.outcome || this.respawning || this.channeling) return
     let best: Monster | undefined
     for (const m of this.monsters) {
       if (!m.seen?.live || m.activity === 'sleep' || distance(this.position, m) > reach) continue
@@ -340,8 +330,7 @@ export class Expedition {
     return this.locked?.seen?.live && this.locked.hp > 0 ? this.locked : undefined
   }
   select(m?: Monster) {
-    if (m && (this.respawning || this.offer || !m.seen?.live || !this.monsters.includes(m) || !m.hp))
-      return false
+    if (m && (this.respawning || !m.seen?.live || !this.monsters.includes(m) || !m.hp)) return false
     this.cancelPickup()
     this.locked = m
     return true
@@ -351,7 +340,6 @@ export class Expedition {
       !m ||
       this.outcome ||
       this.respawning > 0 ||
-      this.offer ||
       this.fighting ||
       this.channeling ||
       !m.seen?.live ||
@@ -369,12 +357,9 @@ export class Expedition {
   pursuitRoute(target: Monster) {
     return this.nav.route(this.position, target, this.known)
   }
-  private forgetClues(star: number) {
-    for (let i = this.clues.length - 1; i >= 0; i--) if (this.clues[i].star === star) this.clues.splice(i, 1)
-  }
   // Only the renderer knows the current zoom, pitch and screen aspect ratio.
   checkEscapes() {
-    if (this.outcome || this.offer) return false
+    if (this.outcome) return false
     let escaped = false
     for (const m of this.monsters) {
       const ball = m.carrying
@@ -383,7 +368,7 @@ export class Expedition {
       if (this.fighting === m) this.fighting = undefined
       if (this.locked === m) this.locked = undefined
       if (this.lastCast?.target === m) this.lastCast.target = undefined
-      // Keep the carried orb, remaining health, sightings and clues.
+      // Keep the carried orb, remaining health, and sightings.
       m.hideWith(ball, m)
       this.observe(m)
       this.observe(ball)
@@ -392,7 +377,7 @@ export class Expedition {
     return escaped
   }
   get canSense() {
-    return !this.outcome && !this.respawning && !this.offer && !this.channeling && this.water >= cost
+    return !this.outcome && !this.respawning && !this.channeling && this.water >= cost
   }
   sense() {
     const center = this.position
@@ -404,7 +389,7 @@ export class Expedition {
     this.pulses.push(pulse)
     return pulse
   }
-  private observe(item: Monster | Orb, pulse?: Point) {
+  private observe(item: Monster | Collectible, pulse?: Point) {
     const live = inFrame(this.view, this.position, this.eye, item, item instanceof Monster ? 1 : undefined)
     if (live || (pulse && inRange(pulse, item, senseRange))) {
       if (item instanceof Monster) {
@@ -438,6 +423,7 @@ export class Expedition {
     this.eye = focusHeight(this.position)
     if (!pulse) this.surveyView()
     let found = 0
+    for (const b of this.bottles) if (b.state === 'ground') this.observe(b, pulse)
     for (const monster of this.monsters) if (monster.hp > 0) this.observe(monster, pulse)
     if (!this.selected) this.locked = undefined
     for (const ball of this.balls) {
@@ -487,38 +473,41 @@ export class Expedition {
     this.lastCast = undefined
     this.lost = undefined
     // Drop the newest prize. Keep the first discovery in the journal, but
-    // invalidate all map sightings and location clues for the old site.
+    // invalidate all map sightings for the old site.
     for (const [i, ball] of this.balls.entries()) {
       if (ball.taken !== undefined && (this.lost === undefined || ball.taken > this.balls[this.lost].taken!))
         this.lost = i
     }
     if (this.lost !== undefined) {
       const { found, source } = this.balls[this.lost]
-      const occupied = this.balls.filter((b) => b.state !== 'collected')
+      const occupied = [...this.balls, ...this.bottles].filter((b) => b.state !== 'collected')
       this.balls[this.lost] = {
         ...dropSite(this.nav, this.position, occupied, this.dropRandom),
         state: 'ground',
         found,
         source,
       }
-      this.forgetClues(this.lost)
       this.collected--
     }
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
-  requestPickup(ball: Orb) {
+  fullResource(item: Supply) {
+    return supplies[item.kind].resource === 'water' ? this.water >= maxWater : this.ki >= maxKi
+  }
+  requestPickup(item: Collectible) {
     if (
       this.outcome ||
       this.respawning ||
-      this.offer ||
       this.channeling ||
-      !this.balls.includes(ball) ||
-      ball.seen?.state !== 'ground'
+      ('kind' in item
+        ? !this.bottles.includes(item) || this.fullResource(item)
+        : !this.balls.includes(item)) ||
+      item.seen?.state !== 'ground'
     )
       return false
-    if (this.pickupTarget === ball) return true
+    if (this.pickupTarget === item) return true
     this.locked = this.pursuing = this.fighting = undefined
-    this.pickupTarget = ball
+    this.pickupTarget = item
     this.pickup = undefined
     this.gather(0)
     return true
@@ -528,27 +517,42 @@ export class Expedition {
     this.pickup = undefined
   }
   private gather(seconds: number) {
-    const ball = this.pickupTarget
-    if (!ball || ball.state !== 'ground') return
-    if (distance(this.position, ball) > pickupRadius || !this.nav.clear(this.position, ball)) {
+    const item = this.pickupTarget
+    if (!item || item.state !== 'ground') return
+    if (distance(this.position, item) > pickupRadius || !this.nav.clear(this.position, item)) {
       if (this.pickup) this.cancelPickup()
       return
     }
-    this.pickup ??= { ball, seconds: 0 }
-    this.pickup.seconds += seconds
-    if (this.pickup.seconds + 1e-9 < pickupSeconds) return
-    this.observe(ball)
-    if (ball.found === undefined) {
-      ball.found = this.elapsed
-      ball.source = 'camera'
+    // Passive recovery can fill the gauge during an approach or harvest.
+    if ('kind' in item && this.fullResource(item)) {
+      this.lastHarvest = { kind: item.kind, amount: 0 }
+      this.cancelPickup()
+      return
     }
-    ball.state = ball.seen!.state = 'collected'
-    ball.taken = this.elapsed
+    this.pickup ??= { item, seconds: 0 }
+    this.pickup.seconds += seconds
+    if (this.pickup.seconds + 1e-9 < pickupDuration(item)) return
+    this.observe(item)
     this.cancelPickup()
+    if ('kind' in item) {
+      const { resource, amount } = supplies[item.kind]
+      const gain = resource === 'water' ? Math.min(maxWater - this.water, amount) : this.gainKi(amount)
+      this.lastHarvest = { kind: item.kind, amount: gain }
+      if (resource === 'water') {
+        this.water += gain
+        this.earned += gain
+      }
+    } else if (item.found === undefined) {
+      item.found = this.elapsed
+      item.source = 'camera'
+    }
+    item.state = item.seen!.state = 'collected'
+    item.taken = this.elapsed
+    if ('kind' in item) return
     if (++this.collected === this.balls.length) this.outcome = 'complete'
   }
   advance(p: Point, seconds: number, movementSeconds = seconds, updateSight = true) {
-    if (this.outcome || this.offer) return
+    if (this.outcome) return
     if (this.elapsed + seconds >= duration) {
       this.elapsed = duration
       this.outcome = 'timeout'
@@ -623,19 +627,14 @@ export class Expedition {
         cast.target = undefined
         if (m.hp > 0) {
           m.damage(this.position, beamDamage)
-          if (!m.hp) this.reward(m)
+          if (!m.hp) this.defeatedMonster()
         }
       }
-    } while (this.elapsed < until && !this.offer)
+    } while (this.elapsed < until)
     if (updateSight && !this.respawning && !this.airborne) this.scan()
   }
-  private reward(m: Monster) {
+  private defeatedMonster() {
     this.defeated++
-    const water = Math.min(maxWater - this.water, m.profile.water)
-    this.water += water
-    this.earned += water
-    this.lastReward = { water, ki: this.gainKi(m.profile.ki), id: m.id }
-    if (m.id === informant) this.pendingStar = rollClue(this.balls, this.clues, this.random)
     this.fighting = undefined
   }
   private advanceMonsters(seconds: number, movementSeconds: number) {
@@ -649,7 +648,7 @@ export class Expedition {
         continue
       }
       m.hit(this.position, seconds)
-      if (!m.hp) this.reward(m)
+      if (!m.hp) this.defeatedMonster()
     }
   }
 }

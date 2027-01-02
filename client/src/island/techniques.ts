@@ -61,7 +61,7 @@ export function plan(run: Expedition, nav: Navigation, aim: Aim): Plan {
   const { skill } = aim
   const spec = techniques[skill]
   const invalid = (error: string) => ({ error, targets: [] })
-  if (run.respawning || run.offer) return invalid('现在无法施放')
+  if (run.respawning) return invalid('现在无法施放')
   if (run.outcome) return invalid('本局已结束')
   if (run.channeling) return invalid('正在施放招式')
   const error = run.ki < spec.cost ? '气不足 · 还差 ' + (spec.cost - run.ki) + ' 点' : undefined

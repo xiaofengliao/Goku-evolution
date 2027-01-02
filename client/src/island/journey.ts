@@ -1,3 +1,4 @@
+import { supplies } from './supplies'
 import * as T from 'three'
 import { orbImages } from '../relics'
 import { cost as senseCost, senseRange, type Expedition } from './exploration'
@@ -5,7 +6,6 @@ import {
   profiles,
   toadWindup,
   reach,
-  informant,
   rhinoDamage,
   driller,
   drillDamage,
@@ -28,11 +28,6 @@ const enemies: [number, string][] = [
   [0, `靠近后蓄力 ${toadWindup} 秒再逃，跑出画面就地睡着。击败后点击龙珠拾取。`],
   [2, `红圈内主动出拳，一击 ${rhinoDamage} 点。瞬移出圈或用太阳拳。`],
   [driller, `进入 ${drillAlertRange} 格虚线圈会被追击，${drillRange} 格红圈内钻击，一击 ${drillDamage} 点。`],
-  [informant, '击败有 1/3 概率获得线索。地形、附近建筑二选一。'],
-  [5, '血少，适合快速补神水。'],
-  [6, '会顶撞，短暂打断连拳。'],
-  [7, '击败后自动喝下小药水。'],
-  [8, '更耐打，掉落大药水。'],
 ]
 const skills = [
   ['[data-basic]', '连拳', `追到 ${reach} 格内持续出拳。移动或按 S 停手。`, 0],
@@ -51,7 +46,7 @@ const skills = [
   [
     '[data-skill="flare"]',
     '太阳拳',
-    `点一只清醒怪物，让悟空周围的清醒怪物致盲 ${blindDuration} 秒，趁机取珠。`,
+    `直接释放，致盲周围清醒的怪物  ${blindDuration} 秒，趁机取珠。`,
     techniques.flare.cost,
   ],
   [
@@ -93,34 +88,44 @@ export function journey(start: (code?: number) => void, home: () => void, report
     input.value = ''
     input.setCustomValidity('')
     el('privacy').textContent = records.persistent
-      ? '名字仅用于在本浏览器保存挑战记录。'
+      ? '名字会显示在头像旁，挑战记录仅保存在本浏览器。'
       : '浏览器未开启存储，名字和挑战记录仅本页有效。'
   }
   function briefing() {
     if (!el('guideMonsters').childElementCount) {
       for (const [id, tip] of enemies) {
         const profile = profiles[id]
-        const drop =
-          id === informant
-            ? '线索'
-            : profile.water
-              ? '神水 +' + profile.water
-              : profile.ki
-                ? '回气 +' + profile.ki
-                : '体力 ' + profile.hp
         const item = document.createElement('div')
-        if (profile.water || profile.ki) item.className = profile.water ? 'waterGuide' : 'potionGuide'
         item.innerHTML =
           '<img alt="" src="' +
           art.monster(id) +
           '"/><div><b>' +
           species[id].name +
           '</b><em>' +
-          drop +
+          '体力 ' +
+          profile.hp +
           '</em><p>' +
           tip +
           '</p></div>'
         el('guideMonsters').append(item)
+      }
+      for (const [small, large, label, tip] of [
+        [supplies.dew, supplies.spring, '神水', '攒满 50 瓶可释放神识。'],
+        [supplies.tonic, supplies.elixir, '回气药水', '采集后自动饮用，恢复气。'],
+      ] as const) {
+        const row = document.createElement('div')
+        row.className = small.resource === 'water' ? 'waterGuide' : 'potionGuide'
+        row.innerHTML =
+          '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffd099" d="M11 1h10v6H11z"/><path d="M11 7h10v5a10 10 0 1 1-10 0z" fill="currentColor" stroke="white"/><path d="M10 19q1-3 4-3" fill="none" stroke="white" stroke-linecap="round"/></svg><div><b>' +
+          label +
+          '</b><em>小瓶 +' +
+          small.amount +
+          '　大瓶 +' +
+          large.amount +
+          '</em><p>' +
+          tip +
+          '</p></div>'
+        el('guideSupplies').append(row)
       }
       for (const [selector, label, tip, cost] of skills) {
         const button = document.querySelector('#deck ' + selector)!
@@ -303,6 +308,9 @@ export function journey(start: (code?: number) => void, home: () => void, report
   }
   return {
     busy,
+    get playerName() {
+      return name
+    },
     title,
     finish,
     retry(code?: number) {

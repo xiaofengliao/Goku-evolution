@@ -163,5 +163,5 @@ export const displayLayout = { orbs, wildlife }
 export function viewpoint(p: Point): Point {
   const south = bridges[1]
   if (p === south) return { x: p.x - south.dx * 3.35, z: p.z - south.dz * 3.35 }
-  return orbs.some((o) => o === p) ? { x: p.x, z: p.z + 2.5 } : p
+  return 'kind' in p || orbs.some((o) => o === p) ? { x: p.x, z: p.z + 2.5 } : p
 }

@@ -112,7 +112,6 @@ test('carriers stop and sleep at the screen edge, keeping the prize, injury and 
   run.advance(initial, 0.1)
   assert.equal(m.activity, 'sleep')
   assert.equal(run.checkEscapes(), false)
-  run.clues.push({ star: run.balls.indexOf(b), kind: 'terrain', text: '地形', anchor: initial })
   m.damage(initial, 20)
   assert.equal(toadWindup, 2)
   for (let i = 0; i < 3; i++) {
@@ -134,7 +133,6 @@ test('carriers stop and sleep at the screen edge, keeping the prize, injury and 
     assert.ok(run.checkEscapes())
     assert.equal(run.pursuing, undefined)
     assert.equal(run.selected, undefined)
-    assert.equal(run.clues.length, 1)
     assert.equal(m.hp, 40)
     assert.equal(m.carrying, b)
     assert.equal(b.seen?.state, 'carried')
@@ -165,7 +163,7 @@ test('windup uses game time even during melee and slow frames, and only the rema
   assert.ok(Math.abs(m.walked - 0.05 * m.profile.speed) < 1e-6)
 })
 
-test('the three large species never award bottles, energy or informant clues', () => {
+test('the three large species never award bottles or energy', () => {
   for (const [id, hp] of [
     [0, 60],
     [2, 320],
@@ -174,8 +172,6 @@ test('the three large species never award bottles, energy or informant clues', (
     const run = new Expedition(nav, { orbs: [spawn], wildlife: [{ ...spawn, id }] })
     const m = run.monsters[0]
     assert.equal(m.hp, hp)
-    assert.equal(m.profile.water, 0)
-    assert.equal(m.profile.ki, 0)
     assert.equal(lootText(id), id === 0 ? '掉落龙珠' : '无掉落')
     run.sense()
     run.ki = 30
@@ -187,7 +183,6 @@ test('the three large species never award bottles, energy or informant clues', (
     assert.equal(run.earned, 0)
     assert.equal(run.water, 0)
     assert.equal(run.ki, 30)
-    assert.equal(run.offer, false)
     assert.equal(run.balls[0].state, 'ground')
   }
 })
@@ -224,7 +219,7 @@ test('resuming melee drops the star only once, and recovery still requires proxi
   assert.equal(run.earned, 0)
   assert.ok(run.engage())
   run.advance(run.position, 5)
-  assert.equal(run.water, m.profile.water)
+  assert.equal(run.water, 0)
   assert.equal(m.seen, undefined)
   assert.equal(b.state, 'ground')
   assert.equal(run.collected, 0)
@@ -235,9 +230,9 @@ test('resuming melee drops the star only once, and recovery still requires proxi
   run.advance(b, 20)
   assert.equal(run.collected, 1)
   assert.equal(run.defeated, 1)
-  assert.equal(run.earned, m.profile.water)
+  assert.equal(run.earned, 0)
   assert.equal(run.sense(), undefined)
-  assert.equal(run.water, m.profile.water)
+  assert.equal(run.water, 0)
 })
 test('rhinos do not block movement, interrupt collection and knock the player out after eighteen hits', () => {
   const run = new Expedition(nav, { orbs: [spawn, orbs[1]], wildlife: [{ ...spawn, id: 2 }] })
@@ -289,7 +284,6 @@ test('an interrupted pickup does not restart after the attacker is blinded', () 
 test('knockout scatters the newest prize, clears stale intel and revives in place', () => {
   const site = orbs[3]
   const run = new Expedition(nav, { orbs: [orbs[1], orbs[2], orbs[4]], wildlife: [{ ...site, id: 2 }] })
-  run.clues.push({ star: 0, kind: 'terrain', text: 'old', anchor: orbs[1] })
   for (const i of [1, 0]) {
     const ball = run.balls[i]
     run.advance(ball, 0)
@@ -309,7 +303,6 @@ test('knockout scatters the newest prize, clears stale intel and revives in plac
   assert.ok(distance(b, p) > screen.x)
   assert.ok(nav.reachable(b.x, b.z))
   assert.equal(b.seen, undefined)
-  assert.equal(run.clues.length, 0)
   assert.equal(run.balls[1].state, 'collected')
   run.advance(spawn, 5)
   assert.deepEqual(run.position, p)
@@ -407,24 +400,6 @@ test('timeout freezes an unfinished fight and a fresh hunt restores the original
   )
   assert.equal(fresh.balls.filter((b) => b.state === 'ground').length, 4)
 })
-test('water from small monsters alone can pay for a second scan, without a free refill', () => {
-  const wildlife = Array.from({ length: 9 }, () => ({ ...spawn, id: 6 }))
-  const run = new Expedition(nav, { orbs, wildlife })
-  assert.ok(run.sense())
-  for (const m of run.monsters) {
-    const p = { x: m.x, z: m.z }
-    run.advance(p, 0)
-    assert.ok(!run.sense())
-    assert.ok(run.engage(m))
-    run.advance(p, 3)
-  }
-  assert.equal(run.water, 50)
-  assert.equal(cost, 50)
-  assert.ok(run.sense())
-  assert.equal(run.water, 0)
-  assert.equal(run.pulses.length, 2)
-})
-
 test('locking a visible sleeper does not wake it, and leaving the camera clears the lock', () => {
   const run = new Expedition(nav, displayLayout)
   const m = run.monsters[0]
@@ -523,7 +498,7 @@ test('one boar counter delays melee by 0.35 seconds across frame rates unless bl
       assert.ok(m.hp > 0 && m.hp < 0.21)
       run.advance(p, 0.03)
       assert.equal(m.hp, 0)
-      assert.equal(run.earned, 6)
+      assert.equal(run.earned, 0)
       assert.equal(run.defeated, 1)
     }
 })
@@ -556,65 +531,4 @@ test('the alert fades and crossing the dashed line wakes a sleeping toad without
   }
   assert.notEqual(m.activity, 'sleep')
   assert.ok(distance(pos, end) < 0.1)
-})
-
-test('small and large monsters retaliate and give only their water or potion reward', () => {
-  for (const [id, hp, water, ki] of [
-    [5, 7.5, 3, 0],
-    [7, 12.5, 0, 10],
-    [6, 15, 6, 0],
-    [8, 25, 0, 20],
-  ]) {
-    const run = new Expedition(nav, displayLayout)
-    const m = run.monsters.find((m) => m.id === id)!
-    assert.equal(m.maxHp, hp)
-    assert.equal(shownHp(m.hp), hp)
-    assert.ok(run.sense())
-    run.advance(m.home, 0)
-    run.ki = 40
-    assert.ok(run.engage(m))
-    run.advance(m.home, 3)
-    assert.equal(m.hp, 0)
-    assert.equal(run.ki, 40 + 3 + ki)
-    assert.equal(run.water, water)
-    assert.deepEqual(run.lastReward, { id, water, ki })
-    assert.ok(run.hp < fullHp && run.hp >= fullHp - 4)
-    run.advance(m.home, 1)
-    assert.equal(run.ki, 40 + 4 + ki)
-    assert.equal(run.defeated, 1)
-    assert.equal(run.earned, water)
-  }
-})
-
-test('water and ki are capped independently and only credited rewards count', () => {
-  const run = new Expedition(nav, displayLayout)
-  assert.equal(run.water, 50)
-  const first = run.monsters.find((m) => m.id === 8)!,
-    second = run.monsters.find((m) => m.id === 6)!
-  run.advance(first.home, 0)
-  run.ki = 90
-  assert.ok(run.engage(first))
-  run.advance(first.home, 2.5)
-  assert.equal(run.ki, 100)
-  assert.equal(run.water, 50)
-  assert.equal(run.earned, 0)
-  assert.deepEqual(run.lastReward, { id: 8, water: 0, ki: 8 })
-  run.ki = 99
-  run.advance(first.home, 0.5)
-  assert.equal(run.ki, 99)
-  assert.ok(run.sense())
-  run.water = 49
-  assert.equal(run.sense(), undefined)
-  assert.equal(run.water, 49)
-  const p = { x: second.x, z: second.z }
-  run.advance(p, 0)
-  assert.ok(run.engage(second))
-  run.advance(p, 3)
-  assert.equal(run.ki, 100)
-  assert.equal(run.water, 50)
-  assert.equal(run.earned, 1)
-  assert.deepEqual(run.lastReward, { id: 6, water: 1, ki: 0 })
-  assert.ok(run.sense())
-  assert.equal(run.water, 0)
-  assert.equal(run.sense(), undefined)
 })

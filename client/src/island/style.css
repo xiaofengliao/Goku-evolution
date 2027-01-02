@@ -76,6 +76,32 @@ strong {
   font-weight: 850;
   letter-spacing: 0.04em;
 }
+#hunterName {
+  max-width: min(10em, calc(100vw - var(--chart) - 126px));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (orientation: landscape) and (max-width: 900px) {
+  #hunterName {
+    max-width: clamp(86px, calc(50vw - 225px), 10em);
+  }
+}
+#region {
+  position: absolute;
+  right: var(--pad);
+  top: calc(var(--pad) + var(--chart) + 6px);
+  width: var(--chart);
+  padding: 3px 0;
+  border-radius: 20px;
+  background: #132f30ed;
+  color: #ffe9ae;
+  border: 1px solid #f7d783ab;
+  text-align: center;
+  font-size: clamp(12px, 1.1vw, 15px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
 #chart {
   position: absolute;
   top: var(--pad);
@@ -138,6 +164,7 @@ svg {
   transition: opacity 0.45s;
 }
 .hidden .nameplate,
+.hidden #region,
 .hidden #chart,
 .hidden #hint,
 .hidden nav button:not(#hide) {
