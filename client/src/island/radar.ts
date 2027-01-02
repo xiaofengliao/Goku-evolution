@@ -91,6 +91,33 @@ function chart() {
         c.globalAlpha = 1
       }
     }
+  for (const t of tunnels) {
+    c.save()
+    c.translate(t.x, t.z)
+    c.rotate(t.angle)
+    c.fillStyle = '#553c32'
+    c.fillRect(-t.length, -2.4, t.length * 2, 4.8)
+    c.fillStyle = '#fcd178'
+    for (let j = -t.length; j <= t.length; j += 3) c.fillRect(j, -0.4, 1.6, 0.8)
+    c.restore()
+  }
+  for (const b of bridges) {
+    c.save()
+    c.translate(b.x, b.z)
+    c.rotate(b.angle)
+    c.fillStyle = '#663929'
+    c.fillRect(-deckLength, -1.55, deckLength * 2, 3.1)
+    c.fillStyle = '#f2ae55'
+    for (let j = -deckLength; j < deckLength; j++) c.fillRect(j, -1, 0.85, 2)
+    c.restore()
+  }
+  // Save a clean, low-resolution terrain layer before adding props and markers.
+  const terrain = document.createElement('canvas')
+  terrain.width = grid.width
+  terrain.height = grid.height
+  const terrainCtx = terrain.getContext('2d')!
+  terrainCtx.imageSmoothingQuality = 'high'
+  terrainCtx.drawImage(base, 0, 0, grid.width, grid.height)
   const dot = (x: number, z: number, r: number, color: string) => {
     c.fillStyle = color
     c.beginPath()
@@ -122,26 +149,6 @@ function chart() {
       r * 0.78,
       t.variety === 4 ? '#ffafa0' : t.variety === 10 ? '#f59832' : t.variety === 7 ? '#669694' : '#56974a',
     )
-  }
-  for (const t of tunnels) {
-    c.save()
-    c.translate(t.x, t.z)
-    c.rotate(t.angle)
-    c.fillStyle = '#553c32'
-    c.fillRect(-t.length, -2.4, t.length * 2, 4.8)
-    c.fillStyle = '#fcd178'
-    for (let j = -t.length; j <= t.length; j += 3) c.fillRect(j, -0.4, 1.6, 0.8)
-    c.restore()
-  }
-  for (const b of bridges) {
-    c.save()
-    c.translate(b.x, b.z)
-    c.rotate(b.angle)
-    c.fillStyle = '#663929'
-    c.fillRect(-deckLength, -1.55, deckLength * 2, 3.1)
-    c.fillStyle = '#f2ae55'
-    for (let j = -deckLength; j < deckLength; j++) c.fillRect(j, -1, 0.85, 2)
-    c.restore()
   }
   // The same fixed landmarks exist before and after a scan. Ink them into
   // the base once, independently of the randomized spawns and sightings.
@@ -187,7 +194,7 @@ function chart() {
     }
     c.restore()
   }
-  return base
+  return { base, terrain }
 }
 function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, yaw: number, s: number) {
   ctx.save()
@@ -272,7 +279,7 @@ function itinerary(c: CanvasRenderingContext2D, pos: Point, path: Point[]) {
 }
 type Mode = 'sense' | 'cloud' | 'walk'
 const button = (id: string) => document.getElementById(id) as HTMLButtonElement
-const localWidth = 100
+const localWidth = 300
 export function radar(
   canvas: HTMLCanvasElement,
   pos: Point,
@@ -281,7 +288,7 @@ export function radar(
   jump: (p: Point) => void,
   onFly: () => void,
 ) {
-  const base = chart(),
+  const { base, terrain } = chart(),
     mini = canvas.getContext('2d')!
   const dialog = document.getElementById('surveyMap') as HTMLDialogElement
   const sheet = document.getElementById('atlasMap') as HTMLCanvasElement
@@ -300,35 +307,34 @@ export function radar(
   film.height = grid.height
   const paint = film.getContext('2d')!
   const mask = paint.createImageData(grid.width, grid.height)
+  const pixels = new Uint32Array(mask.data.buffer)
+  const dark = new Uint32Array(Uint8Array.of(9, 31, 51, 138).buffer)[0]
   let last = -1,
-    full = -1,
+    atlasMask = false,
     filter = -1
   let planned: Point[] | undefined
-  // Update only the minimap footprint during play. A complete pass is only
-  // needed on opening the atlas or confirming a survey.
+  // The atlas pauses play, so both views can reuse one canvas. In the small
+  // map, even the cutouts for buried balls are part of the explored terrain.
   function shade(all: boolean) {
-    if (!run || (all ? full : last) === run.revision) return
+    if (!run || (atlasMask === all && last === run.revision)) return
     last = run.revision
-    if (all) full = last
-    const radius = localWidth / 2 + 3
-    const left = all ? 0 : Math.max(0, Math.floor(pos.x - grid.west - radius))
-    const top = all ? 0 : Math.max(0, Math.floor(pos.z - grid.north - radius))
-    const right = all ? grid.width : Math.min(grid.width, left + 2 * radius)
-    const bottom = all ? grid.height : Math.min(grid.height, top + 2 * radius)
-    for (let j = top; j < bottom; j++)
-      for (let i = left; i < right; i++) {
-        const k = j * grid.width + i,
-          blue = run.cleared[k] === 1
+    atlasMask = all
+    if (!all) {
+      for (let k = 0; k < pixels.length; k++) pixels[k] = run.fog[k] || run.cleared[k] ? 0 : dark
+    } else {
+      for (let k = 0; k < run.clarity.length; k++) {
+        const blue = run.cleared[k] === 1
         mask.data[k * 4] = blue ? 20 : 12
         mask.data[k * 4 + 1] = blue ? 185 : 37
         mask.data[k * 4 + 2] = blue ? 255 : 55
         mask.data[k * 4 + 3] = blue
-          ? (i + j) % 12 < 3
+          ? ((k % grid.width) + Math.floor(k / grid.width)) % 12 < 3
             ? 158
             : 90
           : Math.round((255 - run.clarity[k]) * 0.48)
       }
-    paint.putImageData(mask, 0, 0, left, top, right - left, bottom - top)
+    }
+    paint.putImageData(mask, 0, 0)
   }
   function circle(
     c: CanvasRenderingContext2D,
@@ -346,50 +352,46 @@ export function radar(
     c.strokeStyle = color
     c.stroke()
   }
-  function marks(c: CanvasRenderingContext2D, local: boolean, time: number) {
+  function atlasMarks(c: CanvasRenderingContext2D, time: number) {
     if (run) c.drawImage(film, 0, 0, w, h)
-    itinerary(c, pos, local ? path : (planned ?? path))
-    if (!local) {
-      c.font = 'bold 40px system-ui'
-      c.lineWidth = 7
-      c.lineJoin = 'round'
-      c.textAlign = 'center'
-      for (const p of sites) {
-        c.fillStyle = '#fffad8'
-        c.strokeStyle = '#153538bf'
-        c.strokeText(p.name, px(p.x), py(p.z) - 43)
-        c.fillText(p.name, px(p.x), py(p.z) - 43)
-      }
+    itinerary(c, pos, planned ?? path)
+    c.font = 'bold 40px system-ui'
+    c.lineWidth = 7
+    c.lineJoin = 'round'
+    c.textAlign = 'center'
+    for (const p of sites) {
+      c.fillStyle = '#fffad8'
+      c.strokeStyle = '#153538bf'
+      c.strokeText(p.name, px(p.x), py(p.z) - 43)
+      c.fillText(p.name, px(p.x), py(p.z) - 43)
     }
-    if (!local) {
-      c.font = 'bold 34px system-ui'
-      c.lineWidth = 6
-      for (const p of [...bridges, ...tunnels]) {
-        c.fillStyle = '#ffdf82'
-        c.strokeStyle = '#163133'
-        c.strokeText(p.name, px(p.x), py(p.z) - 36)
-        c.fillText(p.name, px(p.x), py(p.z) - 36)
-        const tunnel = 'length' in p
-        circle(c, p, 7, '#ffe7a0', tunnel ? '#592f27' : '#164c65', 4)
-        c.save()
-        c.translate(px(p.x), py(p.z))
-        c.fillStyle = '#fff3c9'
-        if (tunnel) {
-          c.fill(new Path2D('M-17 13V0A17 17 0 0 1 17 0V13H9V0A9 9 0 0 0 -9 0V13Z'))
-        } else {
-          c.fill(new Path2D('M-19 11V-3Q0 -17 19 -3V11H12V1Q0 -7 -12 1V11Z M-17 17H17V13H-17Z'))
-        }
-        c.restore()
+    c.font = 'bold 34px system-ui'
+    c.lineWidth = 6
+    for (const p of [...bridges, ...tunnels]) {
+      c.fillStyle = '#ffdf82'
+      c.strokeStyle = '#163133'
+      c.strokeText(p.name, px(p.x), py(p.z) - 36)
+      c.fillText(p.name, px(p.x), py(p.z) - 36)
+      const tunnel = 'length' in p
+      circle(c, p, 7, '#ffe7a0', tunnel ? '#592f27' : '#164c65', 4)
+      c.save()
+      c.translate(px(p.x), py(p.z))
+      c.fillStyle = '#fff3c9'
+      if (tunnel) {
+        c.fill(new Path2D('M-17 13V0A17 17 0 0 1 17 0V13H9V0A9 9 0 0 0 -9 0V13Z'))
+      } else {
+        c.fill(new Path2D('M-19 11V-3Q0 -17 19 -3V11H12V1Q0 -7 -12 1V11Z M-17 17H17V13H-17Z'))
       }
+      c.restore()
     }
     if (run) {
       for (const m of run.monsters) {
         const p = m.seen
-        if (!p || !m.hp || (local && (Math.abs(pos.x - p.x) > 54 || Math.abs(pos.z - p.z) > 54))) continue
+        if (!p || !m.hp) continue
         const id = partFor(m.id)
-        if (!local && (filter === -1 ? !p.live : filter >= 0 && filter !== id)) continue
+        if (filter === -1 ? !p.live : filter >= 0 && filter !== id) continue
         const part = id < 0 ? guardMark : parts[id],
-          r = local ? 13 : filter >= 0 ? 15 : 11
+          r = filter >= 0 ? 15 : 11
         c.globalAlpha = p.live ? 1 : 0.88
         c.beginPath()
         c.arc(px(p.x), py(p.z), r, 0, Math.PI * 2)
@@ -408,50 +410,51 @@ export function radar(
         if (hint) {
           c.shadowColor = '#ff8c00'
           c.shadowBlur = 8
-          circle(c, hint, clueRadius, '#6b3600', '#ffad0c66', local ? 8 : 12)
+          circle(c, hint, clueRadius, '#6b3600', '#ffad0c66', 12)
           circle(
             c,
             hint,
             clueRadius,
             '#ffef79',
             'rgba(255,217,42,' + (0.17 + 0.1 * Math.sin(time * 4)) + ')',
-            local ? 4 : 7,
+            7,
           )
           c.shadowBlur = 0
         }
       c.setLineDash([14, 10])
-      circle(c, pos, radarRadius, '#ccfff3', 'transparent', local ? 3 : 4)
+      circle(c, pos, radarRadius, '#ccfff3', 'transparent', 4)
       c.setLineDash([])
     } else
       for (const p of orbs) {
         c.fillStyle = '#ff8531'
         c.beginPath()
-        c.arc(px(p.x), py(p.z), local ? 8 : 14, 0, Math.PI * 2)
+        c.arc(px(p.x), py(p.z), 14, 0, Math.PI * 2)
         c.fill()
       }
-    arrow(c, px(pos.x), py(pos.z), facing, local ? 0.98 : 1.7)
+    arrow(c, px(pos.x), py(pos.z), facing, 1.7)
   }
-  function draw(yaw: number, route: Point[], time: number, warp: boolean) {
+  function draw(yaw: number, warp: boolean) {
     facing = yaw
-    path = route
     shade(false)
     mini.fillStyle = '#195b73'
     mini.fillRect(0, 0, canvas.width, canvas.height)
-    mini.save()
-    mini.translate(canvas.width / 2, canvas.height / 2)
-    const factor = canvas.width / (localWidth * scale)
-    mini.scale(factor, factor)
-    mini.translate(-px(pos.x), -py(pos.z))
-    mini.drawImage(base, 0, 0)
-    marks(mini, true, time)
+    const cx = canvas.width / 2,
+      cy = canvas.height / 2
+    const factor = canvas.width / localWidth
+    const left = pos.x - grid.west - localWidth / 2,
+      top = pos.z - grid.north - localWidth / 2
+    const layer = (image: HTMLCanvasElement) =>
+      mini.drawImage(image, left, top, localWidth, localWidth, 0, 0, canvas.width, canvas.height)
+    layer(terrain)
+    if (run) layer(film)
     if (warp) {
       mini.strokeStyle = '#8ffffa'
-      mini.lineWidth = 1.8
+      mini.lineWidth = 2
       mini.beginPath()
-      mini.arc(px(pos.x), py(pos.z), scale * techniques.warp.range, 0, Math.PI * 2)
+      mini.arc(cx, cy, factor * techniques.warp.range, 0, Math.PI * 2)
       mini.stroke()
     }
-    mini.restore()
+    arrow(mini, cx, cy, facing, 0.75)
     compass(mini, canvas.width / 2, canvas.height / 2, canvas.width / 2 - 20, true)
   }
   function warpPoint(e: MouseEvent) {
@@ -464,7 +467,7 @@ export function radar(
   function redraw(now = performance.now()) {
     shade(true)
     atlas.drawImage(base, 0, 0)
-    marks(atlas, false, now / 1000)
+    atlasMarks(atlas, now / 1000)
     compass(atlas, 156, 156, 105)
     if (!target) return
     if (mode === 'sense') {
@@ -658,7 +661,7 @@ export function radar(
     warpPoint,
     setRun(session?: Expedition) {
       run = session
-      full = last = -1
+      last = -1
     },
   }
 }

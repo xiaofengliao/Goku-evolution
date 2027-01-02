@@ -44,6 +44,15 @@ export const ridges: Line[] = [
   [[97,270],[118,304],[148,334],[184,356],[225,372],[269,379],[310,382]],
   [[358,382],[397,375],[432,361],[465,340],[491,318],[510,290],[522,263]],
 ]
+// Width of each section at the seven knots, in tiles. Keep the pass
+// aligned to its knot even when the two flanks meander independently.
+export const ridgeWidths = [
+  [20, 32, 44, 56, 47, 35, 24],
+  [26, 46, 60, 36, 32, 42, 20],
+  [22, 31, 42, 49, 60, 33, 20],
+  [20, 32, 37, 45, 54, 39, 24],
+]
+export const passKnot = 3
 // prettier-ignore
 export const rivers: Line[] = [
   [[176,178],[208,171],[245,178],[281,185],[322,181],[359,170],[396,172],[435,179]],
@@ -58,8 +67,10 @@ function crossingAt(line: Line, i: number, name: string) {
 }
 export const bridges = [crossingAt(rivers[0], 2, '北溪桥'), crossingAt(rivers[1], 5, '南溪桥')]
 export const tunnels = ridges.map((line, i) => ({
-  ...crossingAt(line, 3, ['西北隧道', '东北隧道', '西南隧道', '东南隧道'][i]),
-  length: 21,
+  ...crossingAt(line, passKnot, ['西北隧道', '东北隧道', '西南隧道', '东南隧道'][i]),
+  // The open lane extends beyond both portals and the mountain footprint.
+  length: ridgeWidths[i][passKnot] / 2 + 5,
+  depth: ridgeWidths[i][passKnot] / 2 - 2.6,
 }))
 export function along(p: Point & { dx: number; dz: number }, distance: number, offset = 0) {
   return { x: p.x + p.dx * distance - p.dz * offset, z: p.z + p.dz * distance + p.dx * offset }

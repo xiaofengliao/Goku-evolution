@@ -99,6 +99,27 @@ test('normal sections measure 20–60 for ridges and 10–30 for rivers, with a 
 })
 
 const nav = new Navigation()
+test('passes span different wide sections, with level floors and solid rock beside each portal', () => {
+  const spans = tunnels.map((t) => 2 * t.depth)
+  assert.equal(new Set(spans).size, 4)
+  assert.ok(Math.min(...spans) > 25 && Math.max(...spans) > 45)
+  for (const t of tunnels) {
+    const y = height(t.x, t.z)
+    for (let d = -t.depth; d <= t.depth; d += 0.5) {
+      const p = along(t, d)
+      assert.ok(Math.abs(height(p.x, p.z) - y) < 0.001)
+    }
+    for (const face of [-1, 1]) {
+      const outside = along(t, face * t.length)
+      assert.ok(relief(outside.x, outside.z) < -2)
+      for (const side of [-1, 1]) {
+        const wall = along(t, face * t.depth, side * 3)
+        assert.ok(relief(wall.x, wall.z) > 0)
+      }
+    }
+  }
+})
+
 test('all four tunnels are open in both directions and ridge walls require detours', () => {
   assert.equal(tunnels.length, 4)
   for (const t of tunnels) {

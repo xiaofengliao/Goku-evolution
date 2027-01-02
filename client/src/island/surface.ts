@@ -123,9 +123,17 @@ export function paint(canvas: HTMLCanvasElement | OffscreenCanvas, ox: number, o
     dab(x, z, r, r, g, opacity)
   }
   for (const tunnel of tunnels)
-    if (abs(ox + 12 - tunnel.x) < 18 && abs(oz + 12 - tunnel.z) < 18) {
+    if (abs(ox + 12 - tunnel.x) < 16 + tunnel.depth && abs(oz + 12 - tunnel.z) < 16 + tunnel.depth) {
       for (let i = 0; i <= 12; i++)
-        dab(tunnel.x, tunnel.z, 2.1 + 0.055 * i, 7.5 + 0.12 * i, '#20131f', 0.092, tunnel.angle - Math.PI / 2)
+        dab(
+          tunnel.x,
+          tunnel.z,
+          2.1 + 0.055 * i,
+          tunnel.depth + 0.1 + 0.12 * i,
+          '#20131f',
+          0.092,
+          tunnel.angle - Math.PI / 2,
+        )
     }
   for (const p of stones) shade(p.x, p.z, p.rx * 1.74, 0.89)
   for (const p of trees) {

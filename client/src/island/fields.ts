@@ -6,7 +6,7 @@ export function spline(line: Line, closed = false) {
   const p = line.map(([x, z]) => point(x, z)),
     n = p.length
   const get = (i: number) => p[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]
-  const result: Point[] = [p[0]]
+  const result = [{ ...p[0], knot: 0 }]
   for (let i = 0; i < n - (closed ? 0 : 1); i++) {
     const a = get(i - 1),
       b = get(i),
@@ -19,7 +19,7 @@ export function spline(line: Line, closed = false) {
         v = t * t * (3 - 2 * t)
       const calc = (k: keyof Point) =>
         b[k] + (c[k] - b[k]) * v + 0.46 * t * u * ((c[k] - a[k]) * u - (d[k] - b[k]) * t)
-      result.push({ x: calc('x'), z: calc('z') })
+      result.push({ x: calc('x'), z: calc('z'), knot: i + t })
     }
   }
   return result
@@ -87,9 +87,12 @@ export function field(lines: Line[], closed: boolean, reach: number) {
   }
 }
 
-// Measure width normal to arc length, not along X or Z. Two full cycles
-// give every chain the same mean width, including the short eastern arcs.
-export function ribbon(line: Line, minimum: number, phase = 0) {
+// Measure the two banks independently along the local normal. Sections
+// meet at round end caps, so the end samples use the same radius on both sides.
+export function ribbon(
+  line: Line,
+  section: (knot: number, distance: number, fraction: number) => [number, number],
+) {
   const path = spline(line)
   const lengths = [0]
   for (let i = 1; i < path.length; i++) {
@@ -102,16 +105,16 @@ export function ribbon(line: Line, minimum: number, phase = 0) {
       a = path[Math.max(i - 1, 0)],
       b = path[Math.min(i + 1, path.length - 1)]
     const angle = Math.atan2(b.z - a.z, b.x - a.x)
-    const r = minimum * (1 - 0.5 * Math.cos((4 * Math.PI * lengths[i]) / lengths.at(-1)! + phase))
-    const offset = (turn: number): [number, number] => [
+    const [left, right] = section(p.knot, lengths[i], lengths[i] / lengths.at(-1)!)
+    const offset = (turn: number, r: number): [number, number] => [
       p.x + limits.x + r * Math.cos(angle + turn),
       p.z + limits.z + r * Math.sin(angle + turn),
     ]
-    sides[0].push(offset(-Math.PI / 2))
-    sides[1].push(offset(Math.PI / 2))
+    sides[0].push(offset(-Math.PI / 2, left))
+    sides[1].push(offset(Math.PI / 2, right))
     if (i === 0 || i === path.length - 1) {
       for (let k = 1; k < 24; k++)
-        caps[i === 0 ? 0 : 1].push(offset(((i === 0 ? 1 : -1) * Math.PI) / 2 + (k * Math.PI) / 24))
+        caps[i === 0 ? 0 : 1].push(offset(((i === 0 ? 1 : -1) * Math.PI) / 2 + (k * Math.PI) / 24, left))
     }
   }
   return [...sides[0], ...caps[1], ...sides[1].reverse(), ...caps[0]]

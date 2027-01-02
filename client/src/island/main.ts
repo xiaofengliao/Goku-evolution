@@ -45,7 +45,7 @@ function start() {
   const scene = new T.Scene()
   scene.background = new T.Color(0x185678)
   const hero = new Walker(heroScale)
-  const locate = playerLocator(scene)
+  const locator = playerLocator(scene)
   const landscape = terrain(hero.root.position)
   const ground = landscape.group
   scene.add(ground)
@@ -598,7 +598,7 @@ function start() {
     if (target?.kind === 'monster') return targetMonster(target.index, e)
     if (aiming) return notify('请点选怪物')
     if (e.button !== 2 && e.pointerType === 'mouse') return select()
-    if (hit) go({ x: hit.point.x, z: hit.point.z })
+    if (hit) go(locator.walkTarget(ray, hit))
   }
   window.addEventListener('blur', releaseInputs)
   document.addEventListener('visibilitychange', () => {
@@ -744,7 +744,7 @@ function start() {
     run?.setView(view)
     const destination = run?.channeling && run.lastCast?.skill === 'cloud' ? run.lastCast.to : undefined
     landscape.update(pos, groundWindow(camera, pitch, groundY), Math.max(18, view.halfX + 1), destination)
-    locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
+    locator.update(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle || run?.channeling || hero.gathering || run?.digging)
       renderer.shadowMap.needsUpdate = true
@@ -784,7 +784,7 @@ function start() {
     rotateMill(time)
     breeze.breeze.value = time
     breeze.update(pos, view.halfX, view.halfY / view.sin + 12)
-    map.draw(hero.root.rotation.y, route, time, aiming === 'warp')
+    map.draw(hero.root.rotation.y, aiming === 'warp')
     renderer.render(scene, camera)
     if (run?.outcome) story.finish(run)
     requestAnimationFrame(frame)

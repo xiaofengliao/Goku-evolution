@@ -35,7 +35,12 @@ const sea = field([shoreline], true, 10)
 const roads = field(trails, false, 7)
 export const coast = (x: number, z: number) => -sea(x, z)
 export const bank = field(
-  rivers.map((line) => ribbon(line, 10, -Math.PI / 2)),
+  rivers.map((line) =>
+    ribbon(line, (_knot, _distance, fraction) => {
+      const radius = 10 - 5 * sin(4 * Math.PI * fraction)
+      return [radius, radius]
+    }),
+  ),
   true,
   10,
 )
@@ -97,6 +102,8 @@ export function height(x: number, z: number) {
   if (hills > 0) {
     const pad = plaza(x, z)
     hills *= smooth(5.8, 10, pad) * smooth(13, 22, hypot(x - spawn.x, z - spawn.z))
+    // Keep the entire tunnel floor flush with the foundations of the arch.
+    hills *= smooth(2.5, 5, roads(x, z))
   }
   const ux = abs(x - shrine.x),
     v = z - shrine.z

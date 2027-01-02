@@ -118,16 +118,16 @@ export function tunnelArch(scene: T.Scene, moss: T.BufferGeometry, snow: T.Buffe
     wood = '#913e2b',
     trim = '#ffa83f'
   const stone = ['#74605b', '#997b66', '#ac9372', '#68595b']
-  for (const { x, z, angle } of tunnels) {
+  for (const { x, z, angle, depth } of tunnels) {
     const frame = new T.Group()
     frame.position.set(x, height(x, z), z)
     frame.rotation.y = Math.PI / 2 - angle
-    const depth = 7.4
+    const rows = Math.ceil((2 * depth) / 1.34)
     for (const side of [-1, 1]) {
       for (let j = 0; j < 4; j++) {
         b.box(side * (w + 0.49), 0.105 + j * 0.495, 0, 1.01, 0.51, 2 * depth, stone[j])
       }
-      for (let i = 0; i < 33; i++) {
+      for (let i = 0; i < 3 * rows; i++) {
         const u = side * (2.83 + 0.86 * r()),
           v = 2 * depth * (r() - 0.5)
         b.oval(u, 2.5 + r() * 0.62, v, 0.68 + r() * 0.47, 1.1 + 0.86 * r(), 1.05, stone[i % 4])
@@ -155,12 +155,12 @@ export function tunnelArch(scene: T.Scene, moss: T.BufferGeometry, snow: T.Buffe
     const cap = new T.InstancedMesh(
       zone(x, z) === 0 ? snow : moss,
       new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
-      66,
+      rows * 6,
     )
     cap.castShadow = cap.receiveShadow = true
-    for (let j = 0; j < 66; j++) {
+    for (let j = 0; j < rows * 6; j++) {
       const u = ((j % 6) - 2.5) * 1.23 + 0.25 * r(),
-        v = (Math.floor(j / 6) - 5) * 1.34 + 0.11 * r()
+        v = depth * ((2 * Math.floor(j / 6) + 1) / rows - 1) + 0.11 * r()
       const h = 4.07 + 0.19 * cos(u * 1.6) + 0.25 * r()
       const m = new T.Matrix4().makeRotationY(j * 2.34)
       m.scale(new T.Vector3(1.17, 0.78 + 0.5 * r(), 1.03))

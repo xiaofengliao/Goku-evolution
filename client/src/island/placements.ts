@@ -68,7 +68,14 @@ function habitat(nav: Navigation) {
   // Merge narrow coast and ridge fragments before populating. Retain the
   // merged sector identity when a patrol is replenished.
   const groups = sectors.map((_, i) => i)
-  const core = sectors.map((s, i) => (s.length >= 62 ? i : -1)).filter((i) => i >= 0)
+  // Keep two guards and one of each part per zone as the mountain footprints
+  // change. Merge the least usable sectors into the 48 roomiest ones.
+  const zoneCount = guards.reduce((sum, g) => sum + g.count, 0) / 2
+  const core = sectors
+    .map((_, i) => i)
+    .sort((a, b) => sectors[b].length - sectors[a].length)
+    .slice(0, zoneCount)
+    .sort((a, b) => a - b)
   for (const [i, points] of sectors.entries()) {
     if (!points.length || core.includes(i)) continue
     const metric = (j: number) =>

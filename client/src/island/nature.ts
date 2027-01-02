@@ -439,8 +439,8 @@ export function woodland(scene: T.Scene) {
       )
   }
   const rocks = [boulder(2), boulder(47), boulder(95, 48, 24)]
-  const frosted = boulder(95, 48, 24, true)
-  tunnelArch(scene, rocks[2], frosted)
+  const frosted = boulder(95, 28, 14, true)
+  tunnelArch(scene, boulder(95, 28, 14), frosted)
   const conifers = Array.from({ length: 11 }, (_, i) => tree(i))
   for (const p of trees) {
     const g = conifers[p.variety]

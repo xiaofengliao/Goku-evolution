@@ -1,10 +1,41 @@
 import { field, ribbon } from './fields.ts'
-import { ridges, tunnels } from './plan.ts'
+import { ridges, ridgeWidths, tunnels, passKnot } from './plan.ts'
 
 const { min, max, abs, sin, cos } = Math
 export const halfWidth = 2
+const ease = (v: number) => v * v * (3 - 2 * v)
+// Seeded smooth noise keeps terrain identical across sessions, workers and the atlas.
+function noise(seed: number, x: number) {
+  const sample = (i: number) => {
+    let n = Math.imul(seed ^ i, 0x45d9f3b)
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b)
+    return (n ^ (n >>> 16)) / 0x80000000
+  }
+  const i = Math.floor(x),
+    f = ease(x - i)
+  return (1 - f) * sample(i) + f * sample(i + 1)
+}
+function flank(index: number) {
+  const widths = ridgeWidths[index],
+    end = widths.length - 1
+  return (knot: number, distance: number): [number, number] => {
+    const i = min(end - 1, Math.floor(knot)),
+      t = ease(knot - i)
+    const radius = ((1 - t) * widths[i] + t * widths[i + 1]) / 2
+    // Ease back to the designed width at the portals and both ends.
+    const weight = ease(min(1, 3 * knot, 3 * (end - knot), 3 * abs(knot - passKnot)))
+    function side(seed: number) {
+      const swell =
+        4.6 * noise(seed, distance / 19) +
+        2.1 * noise(seed + 1, distance / 8) +
+        0.85 * noise(seed + 2, distance / 4)
+      return min(30, max(10, radius + weight * swell))
+    }
+    return [side(100 * (index + 1)), side(100 * (index + 1) + 10)]
+  }
+}
 const rock = field(
-  ridges.map((line) => ribbon(line, 20)),
+  ridges.map((line, i) => ribbon(line, flank(i))),
   true,
   32,
 )
