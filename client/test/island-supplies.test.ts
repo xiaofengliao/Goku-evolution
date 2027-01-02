@@ -97,10 +97,10 @@ test('full meters keep bottles on the map, partial gains are capped, and water c
   const [water] = run.bottles
   run.water = cost
   assert.equal(run.requestPickup(water), false)
-  run.water = 49
+  run.water = 29
   assert.ok(run.requestPickup(water))
   run.advance(spawn, 3)
-  assert.equal(run.water, 50)
+  assert.equal(run.water, 30)
   assert.equal(run.earned, 1)
   assert.ok(run.sense())
   assert.equal(run.water, 0)
@@ -137,4 +137,38 @@ test('leaving the pickup radius discards progress and a second attempt requires 
   assert.equal(run.collected, 0)
   run.advance(b, 0.01)
   assert.equal(run.collected, 1)
+})
+
+test('healing fills at most 120 HP after three seconds and preserves a full-health bottle', () => {
+  for (const hp of [100, fullHp - 12]) {
+    const run = session('remedy')
+    const [b] = run.bottles
+    assert.equal(run.requestPickup(b), false)
+    assert.equal(b.state, 'ground')
+    run.hp = hp
+    assert.ok(run.requestPickup(b))
+    run.advance(spawn, 2.99)
+    assert.equal(run.hp, hp)
+    run.advance(spawn, 0.01)
+    assert.equal(run.hp, Math.min(fullHp, hp + 120))
+    assert.equal(run.water, 0)
+    assert.equal(run.ki, 13)
+    assert.equal(run.earned, 0)
+    assert.equal(run.lastHarvest?.amount, run.hp - hp)
+    assert.equal(run.collected, 0)
+    assert.equal(b.state, 'collected')
+    assert.equal(run.requestPickup(b), false)
+  }
+})
+test('only thirty bottles can be held and each survey spends the whole reserve', () => {
+  const run = session('dew')
+  assert.equal(cost, 30)
+  run.water = 29
+  assert.equal(run.canSense, false)
+  assert.equal(run.sense(), undefined)
+  assert.ok(run.requestPickup(run.bottles[0]))
+  run.advance(spawn, 3)
+  assert.equal(run.water, 30)
+  assert.ok(run.sense())
+  assert.equal(run.water, 0)
 })

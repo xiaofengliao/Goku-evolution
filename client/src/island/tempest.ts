@@ -68,15 +68,15 @@ export function tempest(scene: T.Scene, halo: T.SpriteMaterial) {
     return band
   })
   return (t: number, pearl: T.Vector3) => {
-    storm.visible = t > 21.5 && t < 30.1
+    storm.visible = t > 17.5 && t < 26.1
     if (!storm.visible) return
-    const charge = ease(t, 21.5, 24.2),
-      collapse = ease(t, 26.25, 27.68)
+    const charge = ease(t, 17.5, 20.2),
+      collapse = ease(t, 22.25, 23.68)
     const power = charge * (1 - collapse)
-    const dark = charge * (1 - ease(t, 28.38, 30.1))
+    const dark = charge * (1 - ease(t, 24.38, 26.1))
     let flash = 0
     for (const [i, bolt] of bolts.entries()) {
-      const age = t - [23.42, 23.54, 24.95, 25.09, 26.5, 26.58][i]
+      const age = t - [19.42, 19.54, 20.95, 21.09, 22.5, 22.58][i]
       const s = age < 0 ? 0 : 1 - ease(age, 0.045, 0.59)
       bolt.visible = s > 0
       bolt.material.opacity = s

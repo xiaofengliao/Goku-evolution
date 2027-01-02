@@ -239,7 +239,15 @@
 .pages .waterGuide em {
   color: var(--sense-yellow);
 }
-.pages .potionGuide em {
+.pages .hpGuide svg {
+  background: #662032;
+  border-color: #ff9f92;
+}
+.pages .hpGuide em,
+.pages .hpGuide svg {
+  color: #ff8791;
+}
+.pages .kiGuide em {
   color: var(--ki-blue);
 }
 .pages img {

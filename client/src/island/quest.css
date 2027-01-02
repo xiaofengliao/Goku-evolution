@@ -92,6 +92,9 @@
 #overlay.hunt:has(#pickup:not([hidden]), #damage:not([hidden])) #hint.feedback {
   display: none;
 }
+#pickup[data-resource='hp'] i {
+  background: linear-gradient(90deg, #a62241, #eb4d5c);
+}
 #pickup[data-resource='water'] i {
   background: linear-gradient(90deg, #925514, #daa422);
 }
@@ -122,4 +125,8 @@
   #overlay.hunt:has(#pickup:not([hidden])) #news {
     opacity: 0;
   }
+}
+
+#overlay.hunt #pickup.flying {
+  top: calc(var(--pad) + 54px);
 }

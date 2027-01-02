@@ -1,3 +1,4 @@
+import { senseRadius as compassRange } from './placements'
 import { supplyText, harvestSeconds, type Bottle } from './supplies'
 import { drawBottle } from './bottles'
 import { techniques, cloudCharge } from './techniques'
@@ -70,7 +71,9 @@ function chart() {
   c.globalAlpha = 1
   c.translate(w / 2 - midX * scale, h / 2 - midZ * scale)
   c.scale(scale, scale)
-  const step = 0.5
+  // Overlap fractional cells by one pixel to avoid seams in the aerial texture.
+  const step = 0.5,
+    tile = step + 1 / scale
   for (let z = midZ - 160; z < midZ + 160; z += step)
     for (let x = midX - 212; x < midX + 212; x += step) {
       const land = coast(x, z)
@@ -87,7 +90,7 @@ function chart() {
       if (h > -0.28) tint = h > 4 ? (zone(x, z) === 0 ? '#ffffff' : '#e4c592') : h > 2 ? '#b38d65' : '#725550'
       if (zone(x, z) === 8 && tint === '#f4d896') tint = '#c78c70'
       c.fillStyle = tint
-      c.fillRect(x, z, 0.51, 0.51)
+      c.fillRect(x, z, tile, tile)
       if (h > 0) {
         c.fillStyle = relief(x - 0.5, z - 0.3) > h ? '#45233438' : '#fffad444'
         c.fillRect(x, z, 0.51, 0.51)
@@ -256,8 +259,6 @@ export function radar(
   const base = chart()
   const orbIcon = new Image()
   orbIcon.src = orbImages[0]
-  // Increase the displayed area by 50% without changing detection or skill ranges.
-  const compassRange = 64 * Math.sqrt(1.5)
   const radius = canvas.width / 2
   const zoom = radius / (compassRange * scale)
   const ctx = canvas.getContext('2d')!
@@ -474,7 +475,8 @@ export function radar(
       // Keep a bearing for every discovered pearl, even beyond the compass.
       // Separate coincident arrows without changing the actual atlas coordinates.
       const rim = compassRange - 10
-      if (compass && Math.hypot(x - pos.x, z - pos.z) > rim) {
+      const dist = Math.hypot(x - pos.x, z - pos.z)
+      if (compass && dist > compassRange) {
         const dir = Math.atan2(z - pos.z, x - pos.x)
         let angle = dir
         for (let k = 1; k <= 12 && bearings.some((a) => Math.cos(a - angle) > 0.984); k++) {
@@ -500,7 +502,14 @@ export function radar(
         continue
       }
       const r = compass ? 25 : mini ? 13 : 32
-      drawOrb(ctx, ball.seen, r, live, state === 'carried', compass ? time : undefined)
+      // Keep the complete icon inside the circular clip, including edge hits
+      // from divine sight. Only genuine off-map contacts get a direction arrow.
+      const inset = compassRange - (1.25 * r) / scale
+      const point =
+        compass && dist > inset
+          ? { x: pos.x + ((x - pos.x) * inset) / dist, z: pos.z + ((z - pos.z) * inset) / dist }
+          : ball.seen
+      drawOrb(ctx, point, r, live, state === 'carried', compass ? time : undefined)
     }
     const selected = run.selected
     if (selected) {
@@ -592,7 +601,7 @@ export function radar(
     trip.textContent =
       message ??
       (run
-        ? '黄瓶补神水 · 蓝瓶回气 · 点选瓶子可前往采集'
+        ? '黄瓶补神水 · 蓝瓶回气 · 红瓶回血'
         : showSamples
           ? '示例布点 · 点选龙珠或补给看景'
           : '点击地名或空地规划路线')
@@ -805,8 +814,18 @@ export function radar(
     ctx.textAlign = 'center'
     ctx.strokeStyle = '#234130'
     ctx.lineWidth = 3
-    ctx.strokeText('N', radius, 30)
-    ctx.fillText('N', radius, 30)
+    if (
+      !run?.balls.some(
+        (b) =>
+          b.seen &&
+          b.state !== 'collected' &&
+          Math.abs(b.seen.x - pos.x) < 9 &&
+          b.seen.z < pos.z - compassRange + 21,
+      )
+    ) {
+      ctx.strokeText('N', radius, 30)
+      ctx.fillText('N', radius, 30)
+    }
   }
   function localMap(surface: HTMLCanvasElement) {
     const g = surface.getContext('2d')!

@@ -23,11 +23,12 @@ import { travelHeight } from './pace.ts'
 import { radiusOf, inRange, senseRange, scatter, dropSite, type Layout } from './placements.ts'
 
 export { screen, inRange, senseRange, pickupRadius }
-export const maxWater = 50
+export const maxWater = 30
 export const cost = maxWater
 export const duration = 8 * 60
 export const pickupSeconds = 2
 export const fullHp = 600
+const resourceCaps = { water: maxWater, ki: maxKi, hp: fullHp }
 export const reviveSeconds = 5
 const absent = { x: Infinity, z: Infinity }
 export const grid = {
@@ -492,7 +493,8 @@ export class Expedition {
     for (const m of this.monsters) m.strike(absent, this.nav, 0, false)
   }
   fullResource(item: Supply) {
-    return supplies[item.kind].resource === 'water' ? this.water >= maxWater : this.ki >= maxKi
+    const resource = supplies[item.kind].resource
+    return this[resource] >= resourceCaps[resource]
   }
   requestPickup(item: Collectible) {
     if (
@@ -536,12 +538,11 @@ export class Expedition {
     this.cancelPickup()
     if ('kind' in item) {
       const { resource, amount } = supplies[item.kind]
-      const gain = resource === 'water' ? Math.min(maxWater - this.water, amount) : this.gainKi(amount)
+      const gain = Math.min(resourceCaps[resource] - this[resource], amount)
+      if (resource === 'ki') this.gainKi(gain)
+      else this[resource] += gain
       this.lastHarvest = { kind: item.kind, amount: gain }
-      if (resource === 'water') {
-        this.water += gain
-        this.earned += gain
-      }
+      if (resource === 'water') this.earned += gain
     } else if (item.found === undefined) {
       item.found = this.elapsed
       item.source = 'camera'

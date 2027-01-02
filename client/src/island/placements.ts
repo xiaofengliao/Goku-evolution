@@ -39,6 +39,7 @@ export const clusterRange = 1
 export const senseRange = 2.5
 // Use the width of one reference screen in both world axes.
 export const radiusOf = (range: number) => screen.x * range
+export const senseRadius = radiusOf(senseRange)
 export function inRange(a: Point, b: Point, range = clusterRange) {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= radiusOf(range) ** 2
 }

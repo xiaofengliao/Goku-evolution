@@ -1,5 +1,5 @@
 import { orbImages } from '../relics'
-import { supplies } from './supplies'
+import { supplies, resourceNames } from './supplies'
 import { clock, maxWater, type Expedition } from './exploration'
 import { charge, blindDuration } from './techniques'
 import { formatSeed } from './placements'
@@ -126,7 +126,7 @@ export function journal(
     if (gain || defeated !== run.defeated) {
       if (gain) {
         const { resource, name } = supplies[gain.kind]
-        const gauge = resource === 'ki' ? '气' : '神水'
+        const gauge = resourceNames[resource]
         news.textContent = gain.amount
           ? name + ' · ' + gauge + ' +' + gain.amount
           : gauge + '已满 · 补给已保留'

@@ -10,7 +10,20 @@ export const charge = 0.8
 export const beamDuration = charge + 0.4
 export const blindDuration = 7.5
 export const cloudCharge = 1.5
-export const cloudDuration = cloudCharge + 0.75
+// Touchdown, including the descent, is the first moment the player can act or be hit.
+export const cloudFlight = 1.25
+export const cloudDuration = cloudCharge + cloudFlight
+export function flightPhase(age: number) {
+  const u = (age - cloudCharge) / cloudFlight
+  function ramp(start: number, end: number) {
+    const f = Math.min(1, Math.max(0, (u - start) / (end - start)))
+    return f * f * (3 - 2 * f)
+  }
+  return {
+    travel: ramp(0.19, 0.72),
+    lift: ramp(0, 0.33) * (1 - ramp(0.6, 1)),
+  }
+}
 export const techniques = {
   cloud: { name: '筋斗云', cost: 80, range: Infinity },
   warp: { name: '瞬间移动', cost: 30, range: 18 },

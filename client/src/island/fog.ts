@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cloudCharge, cloudDuration } from './techniques'
 import { grid, type Expedition } from './exploration'
 import { coast, midX, midZ } from './map'
 
@@ -51,7 +52,7 @@ export function veil(scene: T.Scene) {
     depthTest: false,
     depthWrite: false,
     transparent: true,
-    uniforms: { survey: { value: mask } },
+    uniforms: { survey: { value: mask }, opacity: { value: fogOpacity } },
     vertexShader: `varying vec2 tile;
     void main(){
       tile=vec2(uv.x,1.-uv.y);
@@ -59,10 +60,11 @@ export function veil(scene: T.Scene) {
     }`,
     fragmentShader: `varying vec2 tile;
     uniform sampler2D survey;
+    uniform float opacity;
     void main(){
       float known=texture2D(survey,tile).r;
       if(known>.999) discard;
-      gl_FragColor=vec4(.019,.067,.082,${fogOpacity}*(1.-smoothstep(.0,1.,known)));
+      gl_FragColor=vec4(.019,.067,.082,opacity*(1.-smoothstep(.0,1.,known)));
       #include <colorspace_fragment>
     }`,
   })
@@ -73,7 +75,18 @@ export function veil(scene: T.Scene) {
   let owner: Expedition | undefined,
     version = -1
   return (run?: Expedition) => {
-    mesh.visible = !!run
+    // The camera passes above the mist. Only fade the decorative sheet:
+    // the expedition still records no sightings until the cloud lands.
+    let fade = 1
+    if (run?.lastCast?.skill === 'cloud') {
+      const age = run.elapsed - run.lastCast.at
+      fade =
+        1 -
+        T.MathUtils.smoothstep(age, cloudCharge, cloudCharge + 0.24) +
+        T.MathUtils.smoothstep(age, cloudDuration, cloudDuration + 0.25)
+    }
+    mat.uniforms.opacity.value = fogOpacity * fade
+    mesh.visible = !!run && fade > 0
     if (run && (run !== owner || version !== run.revision)) {
       owner = run
       version = run.revision

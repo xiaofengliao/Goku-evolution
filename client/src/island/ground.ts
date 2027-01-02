@@ -88,19 +88,24 @@ export function terrain(feet: T.Vector3) {
   let worker: Worker | undefined,
     busy = false
   const center = { x: 0, z: 0 }
+  // While the cloud charges keep the current view and warm the landing site.
+  // Never paint every tile between them on the main thread.
+  let destination: Point | undefined
   let preload = 33
   function retained(x: number, z: number) {
-    return abs(center.x - x) < 51 && abs(center.z - z) < preload + span / 2 + 6
+    const near = (p: Point) => abs(p.x - x) < 51 && abs(p.z - z) < preload + span / 2 + 6
+    return near(center) || (!!destination && near(destination))
   }
   function prefetch() {
     if (!worker || busy) return
+    const focus = destination ?? center
     let distance = Infinity,
       next: Point | undefined
-    for (let j = floor((center.z - preload) / span); j <= floor((center.z + preload) / span); j++)
-      for (let i = floor((center.x - 33) / span); i <= floor((center.x + 33) / span); i++) {
+    for (let j = floor((focus.z - preload) / span); j <= floor((focus.z + preload) / span); j++)
+      for (let i = floor((focus.x - 33) / span); i <= floor((focus.x + 33) / span); i++) {
         const x = i * span,
           z = j * span
-        const d = Math.max(abs(center.x - x - span / 2), abs(center.z - z - span / 2))
+        const d = Math.max(abs(focus.x - x - span / 2), abs(focus.z - z - span / 2))
         if (d >= distance || cache.has(key(x, z))) continue
         distance = d
         next = { x, z }
@@ -128,8 +133,14 @@ export function terrain(feet: T.Vector3) {
       worker = undefined
     }
   }
-  function update(p: Point, { north, south }: { north: number; south: number }, halfWidth: number) {
+  function update(
+    p: Point,
+    { north, south }: { north: number; south: number },
+    halfWidth: number,
+    landing?: Point,
+  ) {
     // Center the tile cache on the visible ground, which shifts north at low pitches.
+    destination = landing && { x: landing.x, z: landing.z + (south - north) / 2 }
     center.x = p.x
     center.z = p.z + (south - north) / 2
     preload = Math.max(33, (north + south) / 2 + 10)

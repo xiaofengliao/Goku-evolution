@@ -452,11 +452,3 @@
   font-size: clamp(12px, 2.5dvh, 18px);
   color: white;
 }
-#cloudSlip {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(165deg, #fffad900 0px, #fffdf478 2px, #fffdfa00 6px, #fffefa00 45px),
-    radial-gradient(ellipse at 65% 45%, #fffce6, #ffe7a3 48%, #e6a44c);
-}

@@ -6,7 +6,12 @@ import type { ScenePick } from './picking'
 import type { Walker } from './walker'
 
 const size = (kind: SupplyKind) => (kind === 'spring' || kind === 'elixir' ? 1.34 : 1)
-const tint = (kind: SupplyKind) => (supplies[kind].resource === 'water' ? '#ffda38' : '#36ceff')
+const palette = {
+  water: { map: '#ffda38', glass: 0xffb200, light: 0x773100, gem: 0xd26907 },
+  ki: { map: '#36ceff', glass: 0x049fee, light: 0x004477, gem: 0x106bbf },
+  hp: { map: '#ff4b62', glass: 0xf2254a, light: 0x89091d, gem: 0xc6193c },
+}
+const tint = (kind: SupplyKind) => palette[supplies[kind].resource].map
 
 // Same vial silhouette on the minimap, full map and divine view.
 export function drawBottle(ctx: CanvasRenderingContext2D, kind: SupplyKind, x: number, y: number, r: number) {
@@ -27,20 +32,24 @@ export function drawBottle(ctx: CanvasRenderingContext2D, kind: SupplyKind, x: n
   ctx.fill()
   ctx.fillStyle = '#fff5cf'
   ctx.fillRect(-0.42, -1.34, 0.84, 0.4)
-  ctx.fillRect(-0.58, -0.18, 0.29, 0.5)
+  if (supplies[kind].resource === 'hp') {
+    ctx.fillRect(-0.18, -0.4, 0.36, 1.2)
+    ctx.fillRect(-0.6, 0.02, 1.2, 0.36)
+  } else ctx.fillRect(-0.58, -0.18, 0.29, 0.5)
   ctx.restore()
 }
 
 function model(kind: SupplyKind) {
-  const water = supplies[kind].resource === 'water'
+  const resource = supplies[kind].resource
+  const colors = palette[resource]
   const group = new T.Group()
   const lacquer = (color: number | string) =>
     new T.MeshPhongMaterial({ color, shininess: 65, specular: 0xfffbea })
   const gold = lacquer(0xf5a644)
   const rim = lacquer(0xfff3c2)
   const liquid = new T.MeshPhongMaterial({
-    color: water ? 0xffb200 : 0x049fee,
-    emissive: water ? 0x773100 : 0x004477,
+    color: colors.glass,
+    emissive: colors.light,
     specular: 0xffffff,
     shininess: 35,
   })
@@ -74,17 +83,25 @@ function model(kind: SupplyKind) {
   band(0.4, 0.202, 0.11, gold)
   band(0.49, 0.21, 0.08, rim)
   band(0.605, 0.145, 0.16, lacquer(0xbd5830))
-  const label = new T.Mesh(new T.SphereGeometry(0.152, 16, 10), rim)
+  const gem = new T.MeshBasicMaterial({ color: colors.gem })
+  const healing = resource === 'hp'
+  const label = new T.Mesh(new T.SphereGeometry(healing ? 0.19 : 0.152, 16, 10), healing ? gem : rim)
   label.scale.z = 0.36
   label.position.set(0, 0, 0.419)
   group.add(label)
-  const emblem = new T.Mesh(
-    new T.OctahedronGeometry(0.1),
-    new T.MeshBasicMaterial({ color: water ? 0xd26907 : 0x106bbf }),
-  )
-  emblem.position.set(0, 0, 0.47)
-  emblem.scale.set(0.79, 1.18, 0.32)
-  group.add(emblem)
+  if (healing) {
+    for (const rotation of [0, Math.PI / 2]) {
+      const bar = new T.Mesh(new T.BoxGeometry(0.078, 0.28, 0.032), rim)
+      bar.position.set(0, 0, 0.49)
+      bar.rotation.z = rotation
+      group.add(bar)
+    }
+  } else {
+    const emblem = new T.Mesh(new T.OctahedronGeometry(0.1), gem)
+    emblem.position.set(0, 0, 0.47)
+    emblem.scale.set(0.79, 1.18, 0.32)
+    group.add(emblem)
+  }
   const gleam = new T.Mesh(new T.SphereGeometry(0.065, 12, 8), new T.MeshBasicMaterial({ color: 0xffffff }))
   gleam.position.set(-0.24, 0.165, 0.3)
   gleam.scale.y = 1.6
@@ -93,10 +110,9 @@ function model(kind: SupplyKind) {
 }
 
 export function islandBottles(scene: T.Scene, samples: Bottle[]) {
-  const water = model('dew'),
-    ki = model('tonic')
+  const models = { water: model('dew'), ki: model('tonic'), hp: model('remedy') }
   const items = samples.map(({ kind }) => {
-    const group = (supplies[kind].resource === 'water' ? water : ki).clone()
+    const group = models[supplies[kind].resource].clone()
     group.visible = false
     scene.add(group)
     return group

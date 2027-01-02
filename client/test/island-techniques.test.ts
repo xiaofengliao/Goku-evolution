@@ -8,6 +8,10 @@ import { Navigation } from '../src/island/navigation.ts'
 import { bridges, onBridge, spawn } from '../src/island/map.ts'
 import {
   beamDamage,
+  cloudFlight,
+  cloudCharge,
+  cloudDuration,
+  flightPhase,
   beamDuration,
   blindDuration,
   charge,
@@ -283,7 +287,11 @@ test('cloud ride charges on site, flies over fog and reveals only the landing', 
   run.advance(mid, 0.02)
   assert.equal(run.airborne, true)
   assert.equal(run.balls[0].seen, undefined)
-  run.advance(mid, 0.75)
+  run.advance(mid, cloudFlight - 0.15)
+  assert.equal(run.airborne, true)
+  assert.equal(run.balls[0].seen, undefined)
+  assert.equal(run.balls[1].seen, undefined)
+  run.advance(mid, 0.15)
   assert.equal(run.channeling, false)
   assert.deepEqual(run.position, to)
   assert.ok(run.balls[0].seen?.live)
@@ -303,4 +311,20 @@ test('a knockout during the cloud charge cancels takeoff', () => {
   assert.equal(run.lastCast, undefined)
   assert.deepEqual(run.position, start)
   assert.equal(run.balls[0].seen, undefined)
+})
+
+test('cloud flight keeps the destination in view throughout the final descent', () => {
+  assert.equal(cloudCharge, 1.5)
+  assert.deepEqual(flightPhase(cloudCharge), { travel: 0, lift: 0 })
+  assert.deepEqual(flightPhase(cloudDuration), { travel: 1, lift: 0 })
+  let previous = 0
+  for (let i = 0; i <= 100; i++) {
+    const { travel, lift } = flightPhase(cloudCharge + (cloudFlight * i) / 100)
+    assert.ok(travel >= previous && travel - previous < 0.03)
+    if (travel > 0 && travel < 1) assert.ok(lift > 0.5)
+    previous = travel
+  }
+  const landing = flightPhase(cloudDuration - 0.25)
+  assert.equal(landing.travel, 1)
+  assert.ok(landing.lift > 0.45 && landing.lift < 0.55)
 })

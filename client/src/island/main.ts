@@ -1,7 +1,8 @@
-import { divineView } from './vision'
+import { divineView, islandRelief } from './vision'
+import { cloudRide } from './cloud-ride'
 import { focusHeight, initialZoom, minZoom, viewport } from './view'
 import { islandBottles } from './bottles'
-import { supplies } from './supplies'
+import { supplies, resourceNames } from './supplies'
 import { questUi } from './quest-ui'
 import { techniqueMenu, shortcut } from './tech-menu'
 import { techniqueEffects } from './tech-effects'
@@ -43,6 +44,7 @@ function start() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
+  scene.background = new T.Color(0x185678)
   const hero = new Walker(heroScale)
   const locate = playerLocator(scene)
   const landscape = terrain(hero.root.position)
@@ -158,7 +160,7 @@ function start() {
       if (run.pickupTarget === item) return
       if (!run.requestPickup(item)) {
         if ('kind' in item && run.fullResource(item))
-          return notify(supplies[item.kind].resource === 'water' ? '神水已满' : '气已满')
+          return notify(resourceNames[supplies[item.kind].resource] + '已满')
         return notify('kind' in item ? '补给已采集' : '龙珠已不在地面')
       }
       hint.style.opacity = '0'
@@ -201,7 +203,11 @@ function start() {
     select,
     () => onCast('cloud'),
   )
-  const vision = divineView(scene, map.base, map.scale)
+  const ride = cloudRide(scene)
+  let relief: ReturnType<typeof islandRelief> | undefined
+  const aerialTerrain = () => (relief ??= islandRelief(map.base, map.scale))
+  const vision = divineView(scene, aerialTerrain)
+  let backdrop: ReturnType<typeof islandRelief> | undefined
   function activateSense() {
     if (!run?.canSense || vision.active) return
     pauseInput()
@@ -227,6 +233,16 @@ function start() {
       cancelAttack()
       route = []
       pace.stop()
+    }
+    if (skill === 'cloud' && !backdrop) {
+      // A low-resolution continuous mesh fills gaps between the two cached
+      // sites. It draws behind the ordinary ground and never affects picking.
+      backdrop = aerialTerrain().clone()
+      backdrop.material = backdrop.material.clone()
+      backdrop.material.depthWrite = false
+      backdrop.renderOrder = -10
+      backdrop.visible = false
+      scene.add(backdrop)
     }
     if (skill === 'warp') {
       const dest = run!.position
@@ -461,7 +477,6 @@ function start() {
   byId('hide').onclick = hide
   window.addEventListener('keydown', (e) => {
     if (vision.active) {
-      if (!e.repeat && ['Escape', 'KeyF', 'Space', 'Enter'].includes(e.code)) vision.close()
       e.preventDefault()
       return
     }
@@ -799,23 +814,28 @@ function start() {
       }
     }
     taps.clear()
-    const y = focusHeight(pos)
+    const aerial = ride(run, hero.root)
+    if (backdrop) backdrop.visible = !!aerial
+    const focus = aerial ?? pos
+    const groundY = focusHeight(pos)
+    const y = aerial?.y ?? groundY
     const pitch = T.MathUtils.degToRad(angle.degrees)
-    camera.position.set(pos.x, y + 90 * Math.sin(pitch), pos.z + 90 * Math.cos(pitch))
-    camera.lookAt(pos.x, y, pos.z)
+    camera.position.set(focus.x, y + 90 * Math.sin(pitch), focus.z + 90 * Math.cos(pitch))
+    camera.lookAt(focus.x, y, focus.z)
     camera.zoom = T.MathUtils.damp(camera.zoom, zoom, 16, dt)
     if (Math.abs(camera.zoom - zoom) < 0.0001) camera.zoom = zoom
     camera.updateProjectionMatrix()
     const view = currentView(pitch)
     // Discover only once per displayed frame, never along simulation substeps.
     run?.setView(view)
-    landscape.update(pos, groundWindow(camera, pitch, y), Math.max(18, view.halfX + 1))
+    const destination = run?.channeling && run.lastCast?.skill === 'cloud' ? run.lastCast.to : undefined
+    landscape.update(pos, groundWindow(camera, pitch, groundY), Math.max(18, view.halfX + 1), destination)
     locate(camera, hero.root.position, hero.root.visible && !overlay.classList.contains('hidden'))
     if (x !== pos.x || z !== pos.z) settle = time + 0.31
     if (time <= settle || run?.channeling || hero.gathering || run?.pickup)
       renderer.shadowMap.needsUpdate = true
-    const sx = Math.round(pos.x),
-      sz = Math.round(pos.z)
+    const sx = Math.round(focus.x),
+      sz = Math.round(focus.z)
     sun.position.set(sx - 15, 24, sz + 6)
     sun.target.position.set(sx, 0, sz)
     marker.visible = route.length > 0
@@ -829,7 +849,7 @@ function start() {
     if (time > expires && hint.style.opacity !== '0') hint.style.opacity = '0'
     camera.updateMatrixWorld()
     const pursued = run?.pursuing
-    if (run?.checkEscapes()) {
+    if (!aerial && run?.checkEscapes()) {
       if (pursued && !run.pursuing) route = []
       renderer.shadowMap.needsUpdate = true
     }

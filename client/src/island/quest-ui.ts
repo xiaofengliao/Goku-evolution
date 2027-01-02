@@ -1,4 +1,4 @@
-import { cloudCharge } from './techniques'
+import { cloudCharge, cloudDuration } from './techniques'
 import { fullHp, pickupDuration, type Expedition } from './exploration'
 import { rhinoDamage } from './encounters'
 import { orbs } from './plan'
@@ -47,6 +47,7 @@ export function questUi(getRun: () => Expedition | undefined) {
     }
     const cloud = run.channeling && run.lastCast?.skill === 'cloud'
     pickup.classList.toggle('summoning', !!cloud)
+    pickup.classList.toggle('flying', run.airborne)
     const target = run.pickup?.item
     const resource = target && 'kind' in target ? supplies[target.kind].resource : ''
     if (pickup.dataset.resource !== resource) pickup.dataset.resource = resource
@@ -55,7 +56,11 @@ export function questUi(getRun: () => Expedition | undefined) {
       const t = run.elapsed - run.lastCast!.at
       label(
         pickup.querySelector('b')!,
-        t >= cloudCharge ? '筋斗云 · 腾空！' : '召唤筋斗云 · ' + (cloudCharge - t).toFixed(1) + ' 秒',
+        t >= cloudCharge
+          ? t >= cloudDuration - 0.48
+            ? '筋斗云 · 降落'
+            : '筋斗云 · 腾空！'
+          : '召唤筋斗云 · ' + (Math.ceil((cloudCharge - t) * 10) / 10).toFixed(1) + ' 秒',
       )
       pickup.querySelector('i')!.style.width = 100 * Math.min(1, t / cloudCharge) + '%'
     }

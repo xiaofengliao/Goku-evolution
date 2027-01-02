@@ -55,7 +55,7 @@ const skills = [
     '全岛选点，蓄力 1.5 秒后飞越山海。可飞进迷雾，途中不探查。',
     techniques.cloud.cost,
   ],
-  ['#sense', '神识', `原地升高镜头，探明周围半径 ${senseRange} 屏，龙珠位置永久记在地图上。`, senseCost],
+  ['#sense', '神识', `探明周围半径 ${senseRange} 屏，永久标记龙珠。点击画面返回。`, senseCost],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {
@@ -110,18 +110,18 @@ export function journey(start: (code?: number) => void, home: () => void, report
         el('guideMonsters').append(item)
       }
       for (const [small, large, label, tip] of [
-        [supplies.dew, supplies.spring, '神水', '攒满 50 瓶可释放神识。'],
+        [supplies.dew, supplies.spring, '神水', '攒满 ' + senseCost + ' 瓶可释放神识。'],
         [supplies.tonic, supplies.elixir, '回气药水', '采集后自动饮用，恢复气。'],
+        [supplies.remedy, undefined, '回血药水', '红瓶可恢复生命，满血时保留。'],
       ] as const) {
         const row = document.createElement('div')
-        row.className = small.resource === 'water' ? 'waterGuide' : 'potionGuide'
+        row.className = small.resource + 'Guide'
+        const gain = large ? '小瓶 +' + small.amount + '　大瓶 +' + large.amount : '生命 +' + small.amount
         row.innerHTML =
           '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffd099" d="M11 1h10v6H11z"/><path d="M11 7h10v5a10 10 0 1 1-10 0z" fill="currentColor" stroke="white"/><path d="M10 19q1-3 4-3" fill="none" stroke="white" stroke-linecap="round"/></svg><div><b>' +
           label +
-          '</b><em>小瓶 +' +
-          small.amount +
-          '　大瓶 +' +
-          large.amount +
+          '</b><em>' +
+          gain +
           '</em><p>' +
           tip +
           '</p></div>'

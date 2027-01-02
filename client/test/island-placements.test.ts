@@ -86,8 +86,8 @@ test('scattered hunts balance coverage, reachable clustered finds, carriers and 
       monsters.map((m) => m.id),
       [0, 0, 0, ...Array(10).fill(2), ...Array(10).fill(driller)],
     )
-    assert.equal(run.bottles.length, 95)
-    for (const [kind, count] of Object.entries({ dew: 30, spring: 20, tonic: 25, elixir: 20 }))
+    assert.equal(run.bottles.length, 110)
+    for (const [kind, count] of Object.entries({ dew: 30, spring: 20, tonic: 25, elixir: 20, remedy: 15 }))
       assert.equal(run.bottles.filter((b) => b.kind === kind).length, count)
     for (const [index, b] of run.bottles.entries()) {
       assert.ok(nav.reachable(b.x, b.z))

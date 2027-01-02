@@ -1,19 +1,18 @@
 import { drawBottle } from './bottles'
 import * as T from 'three'
 import { floor, midX, midZ, trees } from './map'
-import { radiusOf, inRange, senseRange } from './placements'
+import { senseRadius as radius, inRange, senseRange } from './placements'
 import { focusHeight } from './view'
 import type { Expedition, Pulse } from './exploration'
 import { orbImages } from '../relics'
 
-const radius = radiusOf(senseRange)
 const smooth = T.MathUtils.smoothstep
 const tau = 2 * Math.PI
 
 // The overhead camera sees dozens of terrain tiles at once. Use the island's
 // public terrain colours on a coarse relief mesh instead of baking distant
 // high-resolution tiles just for this brief shot.
-function distantGround(base: HTMLCanvasElement, scale: number) {
+export function islandRelief(base: HTMLCanvasElement, scale: number) {
   const width = base.width / scale,
     height = base.height / scale
   const geo = new T.PlaneGeometry(width, height, width / 2, height / 2).rotateX(-Math.PI / 2)
@@ -23,15 +22,14 @@ function distantGround(base: HTMLCanvasElement, scale: number) {
   geo.computeVertexNormals()
   const texture = new T.CanvasTexture(base)
   texture.colorSpace = T.SRGBColorSpace
+  return new T.Mesh(geo, new T.MeshLambertMaterial({ map: texture }))
+}
+function distantGround(surface: ReturnType<typeof islandRelief>) {
   const distant = new T.Scene()
   distant.background = new T.Color(0x185678)
   const sun = new T.DirectionalLight(0xfff2c5, 1.65)
   sun.position.set(-7, 12, 5)
-  distant.add(
-    new T.Mesh(geo, new T.MeshLambertMaterial({ map: texture })),
-    sun,
-    new T.HemisphereLight(0xffffff, 0x8793bd, 1.92),
-  )
+  distant.add(surface, sun, new T.HemisphereLight(0xffffff, 0x8793bd, 1.92))
   // At this height a full-resolution forest would submit thousands of draw
   // calls. Keep the silhouette and regional canopy colours in one batch.
   const crowns = new T.InstancedMesh(
@@ -67,7 +65,7 @@ function distantGround(base: HTMLCanvasElement, scale: number) {
   return distant
 }
 
-export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: number) {
+export function divineView(scene: T.Scene, getTerrain: () => ReturnType<typeof islandRelief>) {
   let relief: ReturnType<typeof distantGround> | undefined
   const layer = document.getElementById('vision') as HTMLButtonElement
   const hud = layer.querySelector('canvas')!
@@ -77,6 +75,8 @@ export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: numbe
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let pulse: Pulse | undefined,
     age = 0
+  let returning = false
+  let lift = 0
   let oldZoom = 1
   const point = new T.Vector3()
   function start(run: Expedition, zoom: number) {
@@ -84,22 +84,28 @@ export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: numbe
     pulse = run.sense()
     if (!pulse) return
     if (!relief) {
-      relief = distantGround(base, scale)
+      relief = distantGround(getTerrain())
     }
     oldZoom = zoom
     layer.hidden = false
     age = 0
+    returning = false
+    lift = 0
     layer.focus({ preventScroll: true })
   }
-  function close() {
-    if (pulse && age >= 0.9) age = Math.max(age, 5.8)
+  layer.onclick = () => {
+    if (pulse) returning = true
   }
-  layer.onclick = close
   function draw(camera: T.OrthographicCamera, run: Expedition, dt: number, pitch: number) {
     if (!pulse || !relief) return
     age += dt
-    const end = 6.55
-    const mix = reduced.matches ? 1 : smooth(age, 0, 0.9) - smooth(age, 5.8, end)
+    // Hold the survey at full height until the player clicks the view.
+    lift = reduced.matches
+      ? returning
+        ? 0
+        : 1
+      : T.MathUtils.clamp(lift + (returning ? -dt / 0.75 : dt / 0.9), 0, 1)
+    const mix = smooth(lift, 0, 1)
     const w = innerWidth,
       h = innerHeight
     const full = Math.min(w, h) * 0.419
@@ -187,7 +193,7 @@ export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: numbe
     const result = wave === 1 ? '新发现 ' + pulse.found + ' 颗龙珠　·　点击返回' : '感知中…'
     const status = layer.querySelector('span')!
     if (status.textContent !== result) status.textContent = result
-    if (age >= end) {
+    if (returning && lift === 0) {
       pulse = undefined
       layer.hidden = true
       camera.zoom = oldZoom
@@ -197,7 +203,6 @@ export function divineView(scene: T.Scene, base: HTMLCanvasElement, scale: numbe
   return {
     start,
     draw,
-    close,
     get active() {
       return !!pulse
     },
