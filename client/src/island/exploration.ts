@@ -111,7 +111,7 @@ export class Expedition {
   pursuing?: Monster
   fighting?: Monster
   defeated = 0
-  lastDefeat?: { id: number; part?: number; stored: boolean }
+  lastDefeat?: { id: number; repairedPart?: number }
   readonly gear = new Gear()
   private readonly breakRandom: () => number
   private readonly patrolRandom: () => number
@@ -604,8 +604,7 @@ export class Expedition {
   private defeatedMonster(m: Monster) {
     const part = partFor(m.id)
     m.seen = undefined
-    this.lastDefeat =
-      part < 0 ? { id: m.id, stored: false } : { id: m.id, part, stored: this.gear.take(part) }
+    this.lastDefeat = this.gear.install(part) ? { id: m.id, repairedPart: part } : { id: m.id }
     this.respawns.set(this.monsters.indexOf(m), this.elapsed + restockSeconds)
     this.defeated++
     this.fighting = undefined

@@ -1,76 +1,53 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Gear, capacity, partFor } from '../src/island/gear.ts'
+import { Gear, partFor, parts } from '../src/island/gear.ts'
 
-test('the device starts complete, weighs nothing and has four equally probable damage counts', () => {
+test('the device starts complete and rolls one to four different failures with equal probability', () => {
   for (let i = 0; i < 4; i++) {
     for (const roll of [i / 4, (i + 1) / 4 - 1e-6]) {
       const g = new Gear()
       assert.ok(g.complete)
-      assert.equal(g.load, 0)
       const broken = g.use(() => roll)!
       assert.equal(broken.length, i + 1)
       assert.equal(new Set(broken).size, i + 1)
-      assert.ok(broken.every((k) => !g.installed[k]))
-      assert.equal(g.load, 0)
-      assert.equal(
-        g.use(() => 0),
-        undefined,
-      )
+      assert.ok(broken.every((k) => g.needs(k)))
+      assert.equal(g.use(() => 0), undefined)
       assert.equal(g.broken, i + 1)
-      assert.deepEqual(g.repair(), [])
+      assert.equal(g.repaired, 0)
     }
   }
 })
-test('five spares cover any single scan. Repair consumes one matching spare per broken component', () => {
-  for (const roll of [0, 0.25, 0.5, 0.9999]) {
-    const g = new Gear()
-    for (const id of [5, 6, 1, 3, 7]) assert.ok(g.take(partFor(id)))
-    assert.equal(capacity, 5)
-    assert.equal(g.load, 5)
-    const lost = g.use(() => roll)!
-    assert.equal(g.load, 5)
-    assert.ok(g.canRepair)
-    assert.deepEqual(g.repair(), lost.sort())
-    assert.ok(g.complete)
-    assert.equal(g.repaired, lost.length)
-    assert.equal(g.load, 5 - lost.length)
-    assert.deepEqual(
-      g.spares,
-      [0, 1, 2, 3, 4].map((k) => (lost.includes(k) ? 0 : 1)),
-    )
-    assert.ok(!g.canRepair)
-    assert.ok(g.use(() => 0))
+
+test('each matching drop fixes one failure immediately, in any order, without changing scan history', () => {
+  const g = new Gear()
+  const lost = g.use(() => 0.5)!
+  const history = [...lost]
+  for (const [i, part] of [...lost].reverse().entries()) {
+    assert.ok(!g.complete)
+    assert.ok(g.install(part))
+    assert.ok(!g.needs(part))
+    assert.ok(!g.install(part))
+    assert.equal(g.repaired, i + 1)
   }
+  assert.ok(g.complete)
+  assert.deepEqual(lost, history)
+  assert.ok(g.use(() => 0))
+  assert.ok(!g.complete)
+  assert.equal(g.broken, 4)
+  assert.equal(g.repaired, 3)
 })
-test('a partial match cannot repair. A full pack can trade a duplicate for the missing spare', () => {
+
+test('unneeded and duplicate drops cannot be saved for a future scan', () => {
   const g = new Gear()
-  const lost = g.use(() => 0.25)!
-  for (let i = 0; i < 5; i++) assert.ok(g.take(lost[0]))
-  assert.equal(g.take(lost[1]), false)
-  assert.equal(g.load, 5)
-  assert.equal(g.canRepair, false)
-  const before = JSON.stringify(g)
-  assert.deepEqual(g.repair(), [])
-  assert.equal(JSON.stringify(g), before)
-  assert.ok(g.discard(lost[0]))
-  assert.equal(g.pending, undefined)
-  assert.equal(g.load, 5)
-  assert.deepEqual(g.repair(), lost.sort())
-  assert.equal(g.load, 3)
-})
-test('pending drops never create a sixth slot and do not survive the next scan', () => {
-  const g = new Gear()
-  for (let i = 0; i < 5; i++) g.take(0)
-  assert.equal(g.take(1), false)
-  assert.equal(g.take(3), false)
-  assert.equal(g.pending, 3)
-  g.use(() => 0)
-  assert.equal(g.pending, undefined)
-  assert.equal(g.load, 5)
-  g.take(2)
-  g.repair()
-  assert.deepEqual(g.spares, [4, 0, 1, 0, 0])
-  assert.equal(g.pending, undefined)
-  assert.equal(g.load, 5)
+  for (const { monster } of parts) assert.ok(!g.install(partFor(monster)))
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(g.use(() => 0), [0])
+    assert.ok(!g.install(partFor(2)))
+    assert.ok(!g.install(partFor(6)))
+    assert.ok(g.needs(0))
+    assert.ok(g.install(partFor(5)))
+    assert.ok(!g.install(partFor(5)))
+    assert.ok(g.complete)
+  }
+  assert.equal(g.repaired, 2)
 })

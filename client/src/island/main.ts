@@ -178,7 +178,7 @@ function start() {
   function activateSense() {
     if (run?.stunned) return
     if (!run?.canSense)
-      return notify(run?.gear.complete ? '请等当前动作完成' : '寻珠仪缺件 · 修好后才能施放神识')
+      return notify(run?.gear.complete ? '请等当前动作完成' : '寻珠仪缺件 · 击败对应小怪自动补齐')
     pauseInput()
     log.dismissHint()
     map.open(route, 'sense')
@@ -406,7 +406,7 @@ function start() {
     () => reset('title'),
     log.open,
   )
-  const equipment = equipmentHud(() => run, notify)
+  const equipment = equipmentHud(() => run)
   const quest = questUi(() => run)
   function currentView(pitch = T.MathUtils.degToRad(angle.degrees)) {
     return viewport(camera.right - camera.left, camera.top - camera.bottom, camera.zoom, pitch)

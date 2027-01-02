@@ -39,8 +39,9 @@ test('invalid previews spend nothing, warp cancels a windup and has its own cool
   run.advance(point, 11.01, 0)
   assert.ok(run.cast({ skill: 'warp', point: { ...spawn, x: spawn.x + 3 } }))
 })
-test('a beam needs a live target, locks movement and awards only its component', () => {
+test('a beam needs a live target, locks movement and repairs a matching component', () => {
   const run = new Expedition(nav, {
+    seed: 0,
     orbs: [],
     wildlife: [
       { ...spawn, id: 5 },
@@ -48,7 +49,8 @@ test('a beam needs a live target, locks movement and awards only its component',
     ],
   })
   const [near, far] = run.monsters
-  run.sense()
+  const pulse = run.sense()!
+  assert.ok(pulse.lost.includes(0) && pulse.lost.length > 1)
   assert.ok(far.seen && !far.seen.live)
   assert.ok(!run.cast({ skill: 'beam', target: far }))
   assert.ok(run.cast({ skill: 'beam', target: near }))
@@ -57,8 +59,9 @@ test('a beam needs a live target, locks movement and awards only its component',
   assert.deepEqual(run.position, spawn)
   run.advance(spawn, 0.02)
   assert.equal(near.hp, 0)
-  assert.equal(run.gear.spares[0], 1)
-  assert.ok(!run.gear.complete)
+  assert.equal(run.gear.repaired, 1)
+  assert.ok(!run.gear.needs(0))
+  assert.ok(!run.canSense)
   assert.ok(run.dig())
   assert.equal(run.cooldown('beam'), 0)
 })

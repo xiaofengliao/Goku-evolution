@@ -1,4 +1,4 @@
-import { parts, capacity, partName } from './gear'
+import { parts } from './gear'
 import { skills, type Skill } from './techniques'
 import { species } from './creatures'
 import type { Expedition } from './exploration'
@@ -10,43 +10,17 @@ const el = (id: string) => document.getElementById(id)!
 function label(node: Element, text: string) {
   if (node.textContent !== text) node.textContent = text
 }
-export function equipmentHud(session: () => Expedition | undefined, hint: (s: string) => void) {
-  let discard = -1,
-    until = 0,
-    owner: Expedition | undefined
-  const rows = parts.map(({ key, name, monster, color }, i) => {
-    const row = document.createElement('button')
+export function equipmentHud(session: () => Expedition | undefined) {
+  const instrument = el('instrument')
+  const missing = el('missingParts')
+  const rows = parts.map(({ key, name, monster, color }) => {
+    const row = document.createElement('li')
     row.style.setProperty('--part', color)
-    row.innerHTML = '<strong>' + key + '</strong><b>' + name + '</b><em></em>'
-    row.title = species[monster].name + '掉落 · 点击管理备件'
-    row.onclick = () => {
-      const run = session()
-      if (!run || run.respawning) return
-      const g = run.gear
-      if (!g.spares[i]) return hint(partName(i) + ' · 击败' + species[monster].name + '获得')
-      if (discard === i && until > run.elapsed) {
-        const pending = g.pending
-        g.discard(i)
-        discard = -1
-        hint(pending === undefined ? '丢弃 ' + name : '换入 ' + partName(pending))
-      } else {
-        discard = i
-        until = run.elapsed + 3
-        hint('再次点击' + name + (g.pending === undefined ? '丢弃一件备件' : '换入 ' + partName(g.pending)))
-      }
-    }
-    el('parts').append(row)
+    row.innerHTML =
+      '<strong>' + key + '</strong><b>' + name + '</b><span>击败' + species[monster].name + '</span>'
+    missing.append(row)
     return row
   })
-  const repair = el('repair') as HTMLButtonElement
-  repair.onclick = () => {
-    const run = session()
-    if (!run || run.respawning || run.outcome) return
-    const g = run.gear
-    discard = -1
-    const used = g.repair()
-    if (used.length) hint('寻珠仪已修复 · 消耗 ' + used.length + ' 件备件')
-  }
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#deck [data-skill]'), (button) => {
     const timer = document.createElement('b')
     timer.className = 'cooldown'
@@ -56,34 +30,16 @@ export function equipmentHud(session: () => Expedition | undefined, hint: (s: st
   function update() {
     const run = session()
     if (!run) return
-    const g = run.gear
-    if (owner !== run || until <= run.elapsed) {
-      discard = -1
-      owner = run
-    }
-    label(el('weight'), g.load + '/' + capacity)
-    const broken = !g.complete
-    const damaged: string[] = []
-    const needed: string[] = []
+    const gear = run.gear
+    let count = 0
     rows.forEach((row, i) => {
-      const failed = !g.installed[i]
-      if (failed) {
-        damaged.push(parts[i].key)
-        if (!g.spares[i]) needed.push(parts[i].key)
-      }
-      row.classList.toggle('damaged', failed)
-      row.classList.toggle('ready', failed && g.spares[i] > 0)
-      row.classList.toggle('discard', discard === i)
-      label(row.children[2], discard === i ? '确认' : '×' + g.spares[i])
+      const needed = gear.needs(i)
+      if (needed) count++
+      if (row.hidden === needed) row.hidden = !needed
     })
-    el('gearState').classList.toggle('broken', broken)
-    label(el('gearLabel'), broken ? '已损坏' : '组件完好')
-    label(el('gearDetail'), broken ? damaged.join(' ') : '已装 5 件')
-    const tip = broken ? (needed.length ? '还缺 ' + needed.join(' ') : '备件已齐') : '点零件查看来源'
-    if (repair.hidden !== !broken) repair.hidden = !broken
-    const unavailable = !!run.respawning || !!run.outcome || !g.canRepair
-    if (repair.disabled !== unavailable) repair.disabled = unavailable
-    label(el('packHint'), g.pending === undefined ? tip : '换入 ' + partName(g.pending))
+    if (missing.hidden !== gear.complete) missing.hidden = gear.complete
+    instrument.classList.toggle('broken', !gear.complete)
+    label(el('gearState'), gear.complete ? '完好' : '缺 ' + count + ' 件')
     for (const { button, timer, skill } of buttons) {
       const left = Math.ceil(skill === 'dig' ? run.digReady - run.elapsed : run.cooldown(skill))
       const disabled = left > 0 || !!run.respawning || run.stunned || run.channeling

@@ -29,19 +29,16 @@
         <div id="slots" aria-label="龙珠收集进度"></div>
         <b id="count">0 / 7</b>
       </div>
-      <aside id="pack" aria-label="寻珠仪与零件背包">
+      <aside id="instrument" aria-label="寻珠仪状态" aria-live="polite">
         <header>
           <strong><svg aria-hidden="true" viewBox="0 0 32 32">
             <circle cx="16" cy="17" r="13" fill="#103032" stroke="currentColor" stroke-width="2"/>
             <circle cx="16" cy="17" r="9" fill="#276960" stroke="#7adab8" stroke-dasharray="3 2"/>
             <path fill="currentColor" d="M12 1h8v4h-8zM16 9l2.5 5.5L24 17l-5.5 2.5L16 25l-2.5-5.5L8 17l5.5-2.5z"/>
           </svg>寻珠仪</strong>
-          <span>背包 <b id="weight"></b></span>
+          <span id="gearState">完好</span>
         </header>
-        <div id="gearState"><span id="gearLabel"></span><span id="gearDetail"></span></div>
-        <div id="parts"></div>
-        <button id="repair" aria-describedby="packHint" hidden disabled>修复仪器</button>
-        <div id="packHint"></div>
+        <ul id="missingParts" aria-label="损坏组件和对应小怪" hidden></ul>
       </aside>
       <div id="detector" role="status">
         <i></i><div><b id="signal">雷达待机</b><div id="bars"><s></s><s></s><s></s><s></s><s></s></div></div>
@@ -265,13 +262,13 @@
       </p>
       <div class="pages">
         <section>
-          <h3>小怪 · 每只掉一件配件</h3>
+          <h3>小怪 · 对应组件</h3>
           <p id="smallStats"></p>
           <div id="guideMonsters"></div>
           <h3>大怪 · 主动攻击，无掉落</h3>
           <div id="guideGuards"></div>
-          <h3>寻珠仪 · 组件维修</h3>
-          <p>每次神识随机损坏 1–4 个组件。背包只能放 5 件备件，寻珠仪不占格。集齐损坏组件的同型号备件，点「修复仪器」后可再次探查。</p>
+          <h3>寻珠仪 · 自动补件</h3>
+          <p>每次神识随机损坏 1–4 个组件。按左侧缺件清单击败对应小怪，自动补上组件。补齐后即可再次探查，多余组件不会保留。</p>
           <p>脱战 5 秒后每秒回 15 生命。倒地 5 秒原地复活，已得龙珠会随机重埋一颗。</p>
         </section>
         <section>

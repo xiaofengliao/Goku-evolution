@@ -57,7 +57,7 @@ const skills = [
     techniques.cloud.cooldown,
   ],
   ['#dig', '挖掘', '原地挖 1.5 秒，半径 2 格。移动或受击会中断，挖空也会冷却。', 10],
-  ['#sense', '神识', '探查自身周围 100 格。确认后要修好寻珠仪才能再用。', '损坏 1–4 件'],
+  ['#sense', '神识', '探查自身周围 100 格。击败对应小怪补齐组件后可再次探查。', '损坏 1–4 件'],
 ] as const
 
 export function journey(start: (code?: number) => void, home: () => void, report: () => void) {

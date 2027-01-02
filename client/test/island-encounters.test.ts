@@ -283,16 +283,20 @@ test('a dodge interrupts the stomp and a stun cancels digging, melee, a pending 
   }
 })
 
-test('one part per small kill, no duplicate drops, same species returns by 20 seconds', () => {
+test('all five species patch their own missing part on defeat and respawn after 20 seconds', () => {
   for (const [i, id] of [5, 6, 1, 3, 7].entries()) {
     const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id }] })
     const m = run.monsters[0]
+    const rolls = [0, (i + 0.5) / 5]
+    assert.deepEqual(run.gear.use(() => rolls.shift()!), [i])
+    assert.ok(!run.canSense)
     m.hp = 10
     assert.ok(run.engage())
     run.advance(spawn, 1.01)
     assert.equal(m.hp, 0)
-    assert.equal(run.gear.spares[i], 1)
-    assert.equal(run.gear.load, 1)
+    assert.deepEqual(run.lastDefeat, { id, repairedPart: i })
+    assert.ok(run.canSense)
+    assert.equal(run.gear.repaired, 1)
     run.advance(spawn, 19.98)
     assert.equal(run.monsters[0], m)
     run.advance(spawn, 0.02)
@@ -301,7 +305,7 @@ test('one part per small kill, no duplicate drops, same species returns by 20 se
     assert.equal(replacement.id, id)
     assert.equal(replacement.hp, profiles[id].hp)
     assert.equal(run.defeated, 1)
-    assert.equal(run.gear.load, 1)
+    assert.equal(run.gear.repaired, 1)
   }
 })
 test('all five small species have the same health and only retaliate for two damage', () => {
@@ -314,30 +318,30 @@ test('all five small species have the same health and only retaliate for two dam
     run.advance(spawn, 2.4)
     assert.equal(run.hp, fullHp - 2)
     assert.equal(m.hp, 0)
-    assert.deepEqual(run.lastDefeat, { id, part, stored: true })
+    assert.deepEqual(run.lastDefeat, { id })
+    assert.equal(run.gear.repaired, 0)
     assert.equal(lootText(id)[0], 'ABCDE'[part])
   }
 })
 
-test('big guards give no parts or exchange offers, but still count as defeats and respawn', () => {
+test('big guards cannot fix a broken device, but still count as defeats and respawn', () => {
   for (const id of [2, driller, earthshaker]) {
     for (const beam of [false, true]) {
       const run = new Expedition(nav, { orbs: [], wildlife: [{ ...spawn, id }] })
       const m = run.monsters[0]
       m.hp = 10
+      assert.ok(run.sense())
       if (beam) {
         m.dazzle(2)
-        for (let i = 0; i < 5; i++) run.gear.take(i)
-        run.gear.take(3)
         assert.ok(run.cast({ skill: 'beam', target: m }))
       } else assert.ok(run.engage())
-      const before = JSON.stringify(run.gear)
       run.advance(spawn, beam ? 1.2 : 1.01)
       assert.equal(run.defeated, 1)
       assert.equal(m.hp, 0)
       assert.equal(lootText(id), '无掉落')
-      assert.deepEqual(run.lastDefeat, { id, stored: false })
-      assert.equal(JSON.stringify(run.gear), before)
+      assert.deepEqual(run.lastDefeat, { id })
+      assert.equal(run.gear.repaired, 0)
+      assert.ok(!run.canSense)
       run.advance(spawn, 20)
       assert.notEqual(run.monsters[0], m)
       assert.equal(run.monsters[0].id, id)
@@ -355,7 +359,7 @@ test('boar counter delays punches unless blinded', () => {
     assert.ok(m.hp > 0)
     run.advance(p, 0.16)
     assert.equal(m.hp, 0)
-    assert.equal(run.gear.spares[1], 1)
+    assert.equal(run.gear.repaired, 0)
   }
 })
 test('a lethal hit interrupts a dig, reburies one prize, then revives on the same spot', () => {

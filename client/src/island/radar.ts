@@ -279,7 +279,7 @@ function itinerary(c: CanvasRenderingContext2D, pos: Point, path: Point[]) {
 }
 type Mode = 'sense' | 'cloud' | 'walk'
 const button = (id: string) => document.getElementById(id) as HTMLButtonElement
-const localWidth = 300
+const localWidth = senseRadius * 2
 export function radar(
   canvas: HTMLCanvasElement,
   pos: Point,

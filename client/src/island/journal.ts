@@ -19,7 +19,7 @@ function report(run: Expedition) {
     metric('陆地探索', pct(run.coverage)),
     metric('移动距离', Math.round(run.distance) + ' 格'),
     metric('重复路程', pct(run.retrace)),
-    metric('击败 / 修复', run.defeated + ' 只 / ' + run.gear.repaired + ' 件'),
+    metric('击败 / 补件', run.defeated + ' 只 / ' + run.gear.repaired + ' 件'),
   ].join('')
   el('timeline').innerHTML =
     '<table><thead><tr><th>龙珠</th><th>首次定位</th><th>状态</th><th>收集</th></tr></thead><tbody>' +
@@ -48,7 +48,7 @@ function report(run: Expedition) {
     run.deaths +
     ' 次　寻珠仪损坏零件 ' +
     run.gear.broken +
-    ' 件　维修 ' +
+    ' 件　已补齐 ' +
     run.gear.repaired +
     ' 件</div><b>招式使用</b><div>瞬移 ' +
     warp +
@@ -143,12 +143,9 @@ export function journal(
         )
     }
     if (defeated !== run.defeated && run.lastDefeat) {
-      const { id, part, stored } = run.lastDefeat
-      notify(
-        part === undefined
-          ? '击败' + species[id].name + ' · 无掉落'
-          : species[id].name + ' · ' + partName(part) + (stored ? ' 已入包' : ' · 背包满，点备用件交换'),
-      )
+      const { id, repairedPart } = run.lastDefeat
+      if (repairedPart === undefined) notify('击败' + species[id].name)
+      else notify('已补上 ' + partName(repairedPart) + (run.gear.complete ? ' · 神识已恢复' : ''))
       defeated = run.defeated
     }
     if (run.lastDig && run.lastDig !== lastDig) {

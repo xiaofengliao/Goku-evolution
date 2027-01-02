@@ -87,8 +87,8 @@ test('survey follows the player, tests exact radius and keeps one offset clue pe
   const d = Math.hypot(hint.x - a.x, hint.z - a.z)
   assert.ok(d > 0 && d <= 15)
   assert.equal(run.sense(), undefined)
-  for (const part of pulse.lost) run.gear.take(part)
-  run.gear.repair()
+  for (const part of pulse.lost) assert.ok(run.gear.install(part))
+  assert.ok(run.canSense)
   run.advance({ x: 1.35, z: 0.4 }, 0)
   const second = run.sense()!
   assert.deepEqual([second.x, second.z], [1.35, 0.4])

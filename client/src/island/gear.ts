@@ -1,5 +1,3 @@
-// The device has its own slots. Only loose spares count toward capacity.
-export const capacity = 5
 export const maxBroken = 4
 export const parts = [
   { key: 'A', name: '叶芯', color: '#99ed79', monster: 5 },
@@ -12,65 +10,30 @@ export const partFor = (monster: number) => parts.findIndex((p) => p.monster ===
 export const partName = (i: number) => parts[i].key + '·' + parts[i].name
 
 export class Gear {
-  readonly installed = parts.map(() => true)
-  readonly spares = parts.map(() => 0)
-  pending?: number
-  repaired = 0
+  private readonly damaged = new Set<number>()
   broken = 0
-  get load() {
-    return this.spares.reduce((a, b) => a + b, 0)
-  }
   get complete() {
-    return this.installed.every(Boolean)
+    return this.damaged.size === 0
   }
-  get canRepair() {
-    return !this.complete && this.installed.every((ok, i) => ok || this.spares[i] > 0)
+  get repaired() {
+    return this.broken - this.damaged.size
+  }
+  needs(part: number) {
+    return this.damaged.has(part)
   }
   use(random: () => number) {
     if (!this.complete) return
     const count = 1 + Math.floor(random() * maxBroken)
-    const available = parts.map((_, i) => i),
-      lost: number[] = []
+    const available = parts.map((_, i) => i)
     for (let i = 0; i < count; i++) {
       const [part] = available.splice(Math.floor(random() * available.length), 1)
-      this.installed[part] = false
-      lost.push(part)
+      this.damaged.add(part)
     }
     this.broken += count
-    // The exchange offer is outside the pack and cannot act as a sixth slot.
-    this.pending = undefined
-    return lost
+    return [...this.damaged]
   }
-  private storePending() {
-    if (this.pending !== undefined && this.load < capacity) {
-      this.spares[this.pending]++
-      this.pending = undefined
-    }
-  }
-  take(i: number) {
-    if (!parts[i]) return false
-    // A full pack can exchange one spare for the latest unclaimed drop.
-    this.pending = i
-    this.storePending()
-    return this.pending === undefined
-  }
-  discard(i: number) {
-    if (!this.spares[i]) return false
-    this.spares[i]--
-    this.storePending()
-    return true
-  }
-  repair() {
-    if (!this.canRepair) return []
-    const used: number[] = []
-    for (let i = 0; i < parts.length; i++)
-      if (!this.installed[i]) {
-        this.installed[i] = true
-        this.spares[i]--
-        used.push(i)
-      }
-    this.repaired += used.length
-    this.storePending()
-    return used
+  // Only a currently missing part can be installed. Extra drops never carry over.
+  install(part: number) {
+    return this.damaged.delete(part)
   }
 }
