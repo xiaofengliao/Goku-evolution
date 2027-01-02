@@ -50,9 +50,9 @@ test('scattered balls, patrols and random starts are reachable on the oval islan
       1: 48,
       3: 48,
       7: 48,
-      2: 74,
-      4: 74,
-      9: 44,
+      2: 50,
+      4: 40,
+      9: 40,
     })
     const areas = new Map<ReturnType<typeof patrolArea>, number[]>()
     for (const p of wildlife) {
@@ -64,9 +64,8 @@ test('scattered balls, patrols and random starts are reachable on the oval islan
     }
     assert.equal(areas.size, 48)
     for (const ids of areas.values()) {
-      assert.equal(ids.length, 9)
       const guards = ids.filter((id) => [2, 4, 9].includes(id))
-      assert.equal(guards.length, 4)
+      assert.ok(guards.length === 2 || guards.length === 3)
       assert.ok(new Set(guards).size >= 2)
       assert.ok([5, 6, 1, 3, 7].every((id) => ids.includes(id)))
     }

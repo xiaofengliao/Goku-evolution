@@ -37,9 +37,9 @@ const rhinoSpeed = 2.1
 const patrolPause = 4.5
 export const driller = 4
 export const earthshaker = 9
-export const slam = { range: guardRange, damage: 100, name: '震地', windup: 1.5, period: 2, stun: 1 }
-export const drillRange = 3
-export const drillDamage = 200
+export const slam = { range: guardRange, damage: 80, name: '震地', windup: 1.5, period: 2, stun: 1 }
+export const drillRange = 4
+export const drillDamage = 150
 export const profiles: Record<
   number,
   {

@@ -39,9 +39,9 @@ export const restockSeconds = 20
 // Keep the same 48 supply regions as guard density changes.
 const zoneCount = 48
 export const guards = [
-  { id: 2, count: 74 },
-  { id: driller, count: 74 },
-  { id: earthshaker, count: 44 },
+  { id: 2, count: 50 },
+  { id: driller, count: 40 },
+  { id: earthshaker, count: 40 },
 ] as const
 const west = midX - limits.x,
   north = midZ - limits.z
@@ -138,8 +138,8 @@ function populate(nav: Navigation, start: Point, random: () => number) {
     bins.get(k)!.push(site)
     wildlife.push({ ...site, id })
   }
-  // Visit a seeded permutation cyclically. Each sector gets four
-  // guards with at least two species. Keep the actor IDs stable across runs.
+  // Cycle through shuffled sectors so guard counts differ by at most one.
+  // Keep the actor IDs stable across runs.
   const sectors = habitat(nav).sectors.filter((s) => s.length)
   for (let i = sectors.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))
